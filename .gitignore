@@ -1,0 +1,4 @@
+# Local working copies; the documents are read from the links in artifacts.md
+/artifacts/
+/jira/
+/IMS-document-links.md
