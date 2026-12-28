@@ -156,9 +156,6 @@ The live board is the truth for order and status. This table is only a guide.
 |---|---|
 | `M:\IMS` (this folder) | The root of the code repository: https://github.com/kamrandebugging/ims (private). Create `apps/`, `packages/` and `infra/` here, not in an inner folder |
 | `artifacts.md` | Links to all 11 design documents |
-| `artifacts/` | Local editing copy of the documents, not in GitHub. Use it only when the owner asks to change and republish a document |
-| `competitor-research-pakistan.md` | Market research |
-| `jira/` | Old import files and description sources. **Outdated; do not use for story work** |
 
 ## Still undecided
 
