@@ -1,0 +1,25 @@
+name: Set up the workspace
+description: Node.js, the pnpm version from package.json, the Turborepo cache and a locked install.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .node-version
+
+    - name: Install pnpm
+      shell: bash
+      run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+
+    # Turborepo skips a task when its files, dependencies and settings are unchanged.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/cache
+        key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+        restore-keys: turbo-${{ runner.os }}-${{ github.job }}-
+
+    # Fails when pnpm-lock.yaml does not match the package.json files.
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

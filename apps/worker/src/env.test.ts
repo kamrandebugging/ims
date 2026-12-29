@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readEnv } from './env.js';
+import { loadEnvFile, readEnv } from './env.js';
 import { testEnv } from './test-env.js';
 
 describe('readEnv', () => {
@@ -15,5 +18,23 @@ describe('readEnv', () => {
     const read = () => readEnv({ ...testEnv, DATABASE_URL: 'secret-value' });
     expect(read).toThrow(/DATABASE_URL/);
     expect(read).not.toThrow(/secret-value/);
+  });
+});
+
+describe('loadEnvFile', () => {
+  it('reads the file without replacing real variables, and ignores a missing file', () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'ims-env-'));
+    const file = path.join(folder, '.env');
+    writeFileSync(file, 'IMS_TEST_NEW=from-file\nIMS_TEST_SET=from-file\n');
+    process.env.IMS_TEST_SET = 'real';
+
+    loadEnvFile(file);
+    loadEnvFile(path.join(folder, 'missing'));
+
+    expect(process.env.IMS_TEST_NEW).toBe('from-file');
+    expect(process.env.IMS_TEST_SET).toBe('real');
+    delete process.env.IMS_TEST_NEW;
+    delete process.env.IMS_TEST_SET;
+    rmSync(folder, { recursive: true });
   });
 });

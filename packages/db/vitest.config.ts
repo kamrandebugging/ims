@@ -1,12 +1,9 @@
-import { existsSync } from 'node:fs';
+import { unitTest } from '@ims/config/vitest';
 import { defineConfig } from 'vitest/config';
 
-// Real environment variables, for example in CI, win over the local file.
-if (existsSync('.env')) process.loadEnvFile('.env');
-
 export default defineConfig({
-  test: {
-    include: ['test/**/*.int.test.ts'],
-    environment: 'node',
-  },
+  test: unitTest({
+    include: ['src/**/*.test.{ts,tsx}'],
+    coverageInclude: ['src/**/*.{ts,tsx}'],
+  }),
 });

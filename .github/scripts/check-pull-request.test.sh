@@ -75,6 +75,11 @@ printf '<<<<<<< HEAD\n' >conflict.txt && git add conflict.txt
 check fail Dev Kamran "$kamran"
 git rm -q -f conflict.txt
 
+# Nothing may tell GitHub to skip the checks.
+check fail Dev Kamran "$kamran" "IMS-1 Title [skip ci]"
+check fail Dev Kamran "$kamran" "IMS-1 Title" "Done. [CI SKIP]"
+check fail Dev Kamran "$kamran" "IMS-1 Title" "skip-checks: true"
+
 # Work that has reached Dev is shared.
 ref Dev "$usman"
 check pass Kamran story/kamran/01-a "$mixed"
