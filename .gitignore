@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Real settings and secrets. Only the .env.example files are committed.
+.env
+.env.*
+!.env.example
+
+# Files for one computer only
+CLAUDE.local.md
+.claude/settings.local.json
+.pnpm-store/
+
+# Python scheduling service
+__pycache__/
+.venv/
+
+*.log
+.DS_Store
+Thumbs.db
+generated/

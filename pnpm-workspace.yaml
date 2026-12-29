@@ -1,0 +1,19 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Always write exact versions, never ^ or ~.
+saveExact: true
+engineStrict: true
+
+# A new release waits one day before we can install it, because most harmful
+# packages are found within hours. Do not add exceptions.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+
+# Only these packages may run a script during installation.
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: false
+  msgpackr-extract: false
+  prisma: true
