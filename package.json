@@ -8,12 +8,17 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "pnpm services:up && turbo run dev",
     "build": "turbo run build",
     "lint": "turbo run lint && prettier --check .",
     "format": "prettier --write .",
     "test": "turbo run test",
-    "typecheck": "turbo run typecheck"
+    "test:integration": "pnpm services:up && turbo run test:integration",
+    "typecheck": "turbo run typecheck",
+    "env:create": "node infra/scripts/create-env-files.mjs",
+    "services:up": "pnpm env:create && docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml up -d --wait",
+    "services:down": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml down",
+    "services:status": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml ps -a"
   },
   "devDependencies": {
     "prettier": "3.10.3",

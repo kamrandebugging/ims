@@ -1,0 +1,59 @@
+# Settings shared by every environment. Local ports are in compose.local.yaml.
+name: ims
+
+services:
+  postgres:
+    image: postgres:18.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set it in .env}
+      POSTGRES_DB: ims
+      IMS_MIGRATOR_PASSWORD: ${IMS_MIGRATOR_PASSWORD:?Set it in .env}
+      IMS_APP_PASSWORD: ${IMS_APP_PASSWORD:?Set it in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres/create-roles.sh:/docker-entrypoint-initdb.d/create-roles.sh:ro
+    healthcheck:
+      # A real login, so a half-finished first start does not count as healthy.
+      # Over TCP, because the first start runs a temporary server on the socket only.
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$$IMS_APP_PASSWORD" psql -h 127.0.0.1 -U ims_app -d ims -tAc 'SELECT 1'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    networks: [data]
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.2-p0
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ims
+      DB_USER: ims_app
+      DB_PASSWORD: ${IMS_APP_PASSWORD:?Set it in .env}
+      AUTH_TYPE: scram-sha-256
+      LISTEN_PORT: 6432
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 500
+      DEFAULT_POOL_SIZE: 20
+    healthcheck:
+      # A real query, so a broken connection to PostgreSQL also counts as unhealthy.
+      test:
+        - CMD-SHELL
+        - PGPASSWORD="$$DB_PASSWORD" psql -h 127.0.0.1 -p 6432 -U ims_app -d ims -tAc 'SELECT 1'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+
+volumes:
+  pgdata:
+
+networks:
+  data:

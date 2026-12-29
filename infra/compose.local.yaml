@@ -1,0 +1,9 @@
+# Only for a developer's computer. Ports are open to this computer alone.
+services:
+  postgres:
+    ports:
+      - 127.0.0.1:${IMS_POSTGRES_PORT:-5434}:5432
+
+  pgbouncer:
+    ports:
+      - 127.0.0.1:${IMS_PGBOUNCER_PORT:-6432}:6432

@@ -25,3 +25,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 generated/
+
+# Written by "next dev" on each computer
+apps/web/AGENTS.md

@@ -4,9 +4,13 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3002),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
 });
 
 export type Env = z.infer<typeof schema>;
+
+/** Injection token for the checked settings. */
+export const ENV = Symbol('ENV');
 
 /** Reads the settings once at start-up. A missing or wrong value stops the app. */
 export function readEnv(source: NodeJS.ProcessEnv = process.env): Env {
