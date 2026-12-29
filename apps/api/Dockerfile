@@ -12,7 +12,7 @@ RUN pnpm install --offline --frozen-lockfile \
   && pnpm turbo run build --filter=@ims/api \
   && pnpm --filter @ims/api deploy --prod /out
 
-FROM ${NODE_IMAGE} AS run
+FROM node:24.0.0-bookworm-slim AS run
 # Debian security fixes, and no package managers in the running image.
 RUN apt-get update && apt-get upgrade -y \
   && rm -rf /var/lib/apt/lists/* /opt/yarn* /usr/local/lib/node_modules \
