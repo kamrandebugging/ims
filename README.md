@@ -76,6 +76,7 @@ apps/
 packages/
   db/         Prisma schema, migrations, seed, database client
   contracts/  Zod schemas and types shared by the apps
+  server/     What the API and worker share: errors, logs, request numbers
   ui/         React components
   config/     Lint and TypeScript settings
 infra/        Docker services and scripts
