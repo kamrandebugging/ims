@@ -1,0 +1,5 @@
+/** Settings for unit tests. Nothing listens on port 1, so no test can reach a real service. */
+export const testEnv = {
+  NODE_ENV: 'test',
+  DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
+};
