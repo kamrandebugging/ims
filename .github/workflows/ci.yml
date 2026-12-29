@@ -93,6 +93,20 @@ jobs:
       # Builds the three images, starts them and waits until each one reports healthy.
       - run: pnpm images:check
 
+  contract:
+    name: API contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      # A pull request is compared with its target branch, a merge with the commit before it.
+      - run: pnpm openapi:check
+        env:
+          OPENAPI_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'HEAD^1' }}
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-24.04

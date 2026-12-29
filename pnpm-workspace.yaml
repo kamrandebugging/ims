@@ -14,6 +14,8 @@ minimumReleaseAgeStrict: true
 # Only these packages may run a script during installation.
 allowBuilds:
   '@prisma/engines': true
+  # Only sends usage statistics. It comes with the documentation page.
+  '@scarf/scarf': false
   esbuild: false
   msgpackr-extract: false
   prisma: true

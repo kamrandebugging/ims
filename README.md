@@ -45,6 +45,8 @@ Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm se
 | `pnpm typecheck`         | Check the types                                              |
 | `pnpm test`              | Unit tests. They need no Docker services                     |
 | `pnpm test:integration`  | Tests against the real local PostgreSQL, PgBouncer and Redis |
+| `pnpm openapi`           | Write the API document from the code                         |
+| `pnpm openapi:check`     | See that it is current and breaks no client                  |
 | `pnpm images:check`      | Build the three Docker images and see that they are healthy  |
 | `pnpm scan:secrets`      | Look for keys and passwords in the commits                   |
 | `pnpm scan:dependencies` | Check packages for vulnerabilities and licences              |
@@ -56,7 +58,7 @@ Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm se
 
 ## Checks before a merge
 
-Every pull request runs ten checks, and all must pass. [docs/ci.md](docs/ci.md) lists them, how to run each one on your computer, how security exceptions work and how to add a check. Before you push, run:
+Every pull request runs eleven checks, and all must pass. [docs/ci.md](docs/ci.md) lists them, how to run each one on your computer, how security exceptions work and how to add a check. Before you push, run:
 
 ```sh
 pnpm lint
@@ -64,6 +66,15 @@ pnpm typecheck
 pnpm test
 pnpm test:integration
 ```
+
+## Writing backend code
+
+- **Input:** give every body, query and route parameter a Zod schema from `packages/contracts`: `@Body({ schema })`. An input without one is refused, and so is a field that the schema does not have.
+- **Output:** name the success shape with `@ApiOkResponse({ standardSchema })`, then run `pnpm openapi` and commit `apps/api/openapi.json`.
+- **Errors:** throw `AppError` from `@ims/server`. Its words are sent to the user. The message of any other error is never sent.
+- **Logs:** use the NestJS `Logger`. Lines are JSON with the request number; phone numbers and secrets are removed.
+
+Outside production, the API documentation is at <http://localhost:3001/api/v1/docs>.
 
 ## Structure
 
