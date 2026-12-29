@@ -1,11 +1,12 @@
 name: Pull request rules
 
 # Enforces the branch flow in CLAUDE.md:
-# story branch -> Kamran or Usman -> Dev (pull request) -> main.
+# story branch -> own Kamran or Usman (direct merge) -> Dev -> main (pull requests).
+# Pull requests into other branches are optional, but follow the same rules.
 # Lint, type, test, build and security checks are added in story 02.
 on:
   pull_request:
-    branches: [Dev, main]
+    branches: [Dev, main, Kamran, Usman, 'story/**']
     types: [opened, edited, reopened, synchronize]
 
 permissions:
@@ -13,15 +14,23 @@ permissions:
 
 jobs:
   rules:
-    name: Pull request rules
+    # GitHub stores a result on the commit, not on the pull request. The target
+    # in the name keeps a pass for Kamran from counting as a pass for Dev.
+    name: Pull request rules (${{ github.base_ref }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The branch owner check compares every branch.
+          fetch-depth: 0
+      - name: Test the rule scripts
+        run: bash .github/scripts/check-pull-request.test.sh
       - name: Check branch, title, description and conflict markers
         env:
           BASE: ${{ github.base_ref }}
           HEAD: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPO: ${{ github.repository }}
           TITLE: ${{ github.event.pull_request.title }}
