@@ -13,8 +13,8 @@ import { problemSchema } from '@ims/contracts';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { requestId } from '../http/request-id.js';
 import { ServerModule } from '../server.module.js';
+import { setUpServer } from '../set-up-server.js';
 import { AppError, type ErrorStatus } from './app-error.js';
 
 const SECRET = 'SELECT * FROM users at C:\\app\\db.js postgres:5432';
@@ -54,7 +54,10 @@ class FailingController {
   }
 }
 
-@Module({ imports: [ServerModule], controllers: [FailingController] })
+@Module({
+  imports: [ServerModule.register({ service: 'api', level: 'silent' })],
+  controllers: [FailingController],
+})
 class TestModule {}
 
 describe('the error format', () => {
@@ -63,7 +66,7 @@ describe('the error format', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [TestModule] }).compile();
     app = module.createNestApplication<INestApplication<Server>>({ logger: false });
-    app.use(requestId);
+    setUpServer(app);
     await app.init();
   });
 

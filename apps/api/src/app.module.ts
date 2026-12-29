@@ -10,7 +10,7 @@ export class AppModule {
   static register(env: Env): DynamicModule {
     return {
       module: AppModule,
-      imports: [ServerModule, DatabaseModule],
+      imports: [ServerModule.register({ service: 'api', level: env.LOG_LEVEL }), DatabaseModule],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],
       exports: [ENV],
