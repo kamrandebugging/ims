@@ -60,7 +60,7 @@ After the end date the scan fails until the entry is removed or approved again. 
 
 ## Branch protection
 
-GitHub rulesets on `Dev` and `main` require a pull request, require the ten checks, require the branch to be up to date, and block force pushes and deletion. Nobody can bypass them.
+GitHub rulesets on `Dev` and `main` require a pull request, require the ten checks, and block force pushes and deletion. A branch does not have to be up to date with its target, because code does not flow back from `Dev`; the checks that run on `Dev` and `main` after every merge catch two changes that break each other. Nobody can bypass them.
 
 Rulesets are free on a public repository. On a private repository they need a paid GitHub plan ([pricing](https://github.com/pricing)). Ask the owner before paying, and before making the repository private.
 
