@@ -34,5 +34,6 @@
         "CACHE_REDIS_URL"
       ]
     }
-  }
+  },
+  "globalPassThroughEnv": ["CI", "GITHUB_ACTIONS"]
 }

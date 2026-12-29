@@ -16,8 +16,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "lint": "eslint .",
-    "test:integration": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "test:integration": "vitest run --config vitest.int.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -26,6 +27,7 @@
   "devDependencies": {
     "@ims/config": "workspace:*",
     "@types/node": "24.19.5",
+    "@vitest/coverage-v8": "4.1.12",
     "eslint": "10.17.0",
     "prisma": "7.10.1",
     "tsx": "4.23.16",
