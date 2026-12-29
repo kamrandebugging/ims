@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "pnpm services:up && turbo run dev",
     "build": "turbo run build",
-    "lint": "turbo run lint && prettier --check .",
+    "lint": "turbo run lint && eslint infra && prettier --check .",
     "format": "prettier --write .",
     "test": "turbo run test",
     "test:integration": "pnpm services:up && turbo run test:integration",
@@ -21,6 +21,8 @@
     "services:status": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml ps -a"
   },
   "devDependencies": {
+    "@ims/config": "workspace:*",
+    "eslint": "10.17.0",
     "prettier": "3.10.3",
     "turbo": "2.11.17"
   }

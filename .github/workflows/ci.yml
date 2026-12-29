@@ -1,0 +1,50 @@
+name: CI
+
+# Every job is a required check on Dev and main. See docs/ci.md before changing a job name.
+# Never add "paths", "if:" or "needs" to a job: a skipped required check counts as passed.
+on:
+  pull_request:
+    branches: [Dev, main]
+  # The same checks run again after every merge.
+  push:
+    branches: [Dev, main]
+  # Weekly on main (scheduled runs use the default branch), so new vulnerabilities are found.
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request cancels the old run. Runs after a merge are never cancelled.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DO_NOT_TRACK: '1'
+  NEXT_TELEMETRY_DISABLED: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      # Prettier names only the files. This shows the lines.
+      - name: Show the format changes that are needed
+        if: failure()
+        run: pnpm format && git diff
+
+  typecheck:
+    name: Type check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck

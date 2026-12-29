@@ -10,7 +10,8 @@
     }
   },
   "scripts": {
-    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "generate": "prisma generate",
+    "build": "tsc -p tsconfig.build.json",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
@@ -30,5 +31,8 @@
     "tsx": "4.23.16",
     "typescript": "6.0.3",
     "vitest": "4.1.12"
-  }
+  },
+  "files": [
+    "dist"
+  ]
 }
