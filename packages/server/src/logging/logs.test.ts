@@ -12,6 +12,7 @@ import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ServerModule } from '../server.module.js';
 import { setUpServer } from '../set-up-server.js';
 import { LogContext } from './log-context.js';
@@ -23,7 +24,7 @@ class ThingsController {
   constructor(@Inject(LogContext) private readonly context: LogContext) {}
 
   @Post()
-  create(@Body() body: { phone: string }) {
+  create(@Body({ schema: z.looseObject({ phone: z.string() }) }) body: { phone: string }) {
     this.logger.log(`Saving for ${body.phone}`);
     this.logger.log({ body, msg: 'The body' });
     this.logger.warn(JSON.stringify(body));

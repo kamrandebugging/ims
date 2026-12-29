@@ -13,6 +13,7 @@ import { problemSchema } from '@ims/contracts';
 import type { Server } from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { ServerModule } from '../server.module.js';
 import { setUpServer } from '../set-up-server.js';
 import { AppError, type ErrorStatus } from './app-error.js';
@@ -22,7 +23,7 @@ const SECRET = 'SELECT * FROM users at C:\\app\\db.js postgres:5432';
 @Controller('fail')
 class FailingController {
   @Get('app/:status')
-  app(@Param('status') status: string): never {
+  app(@Param('status', { schema: z.string() }) status: string): never {
     throw new AppError({
       status: Number(status) as ErrorStatus,
       code: 'INVOICE_ALREADY_PAID',
@@ -49,7 +50,7 @@ class FailingController {
   }
 
   @Post('echo')
-  echo(@Body() body: unknown) {
+  echo(@Body({ schema: z.looseObject({}) }) body: unknown) {
     return body;
   }
 }

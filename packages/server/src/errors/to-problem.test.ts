@@ -21,7 +21,7 @@ it('treats a status on an unknown error as our fault unless Express marked it', 
 });
 
 it('lists the wrong fields', () => {
-  const errors = [{ field: 'name', message: 'Required' }];
+  const errors = [{ field: 'name', code: 'invalid_type', message: 'Required' }];
   const error = new AppError({
     status: 400,
     code: 'INVALID_INPUT',

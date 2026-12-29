@@ -3,6 +3,8 @@ import { z } from 'zod';
 /** One wrong input field. */
 export const fieldErrorSchema = z.object({
   field: z.string(),
+  /** The kind of mistake, for example "too_small". */
+  code: z.string(),
   message: z.string(),
 });
 
