@@ -79,7 +79,7 @@ const scans = {
     run('docker', [
       ...['run', '--rm', ...trustRepo, '-v', `${root}:/src:ro`, '-w', '/src', scanners.semgrep],
       ...['semgrep', 'scan', ...rules.map((name) => `--config=p/${name}`)],
-      ...['--severity=ERROR', '--error', '--disable-nosem', '--metrics=off'],
+      ...['--severity=WARNING', '--severity=ERROR', '--error', '--disable-nosem', '--metrics=off'],
       ...ignored.map((id) => `--exclude-rule=${id}`),
     ]);
   },
