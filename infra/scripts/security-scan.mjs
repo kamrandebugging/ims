@@ -66,7 +66,16 @@ const scans = {
 
   /** Unsafe patterns in our own code, Dockerfiles and workflows. */
   code(ignored) {
-    const rules = ['javascript', 'typescript', 'nodejs', 'dockerfile', 'github-actions'];
+    const rules = [
+      'security-audit',
+      'owasp-top-ten',
+      'javascript',
+      'typescript',
+      'nodejs',
+      'expressjs',
+      'dockerfile',
+      'github-actions',
+    ];
     run('docker', [
       ...['run', '--rm', ...trustRepo, '-v', `${root}:/src:ro`, '-w', '/src', scanners.semgrep],
       ...['semgrep', 'scan', ...rules.map((name) => `--config=p/${name}`)],
