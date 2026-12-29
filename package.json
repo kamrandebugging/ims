@@ -18,7 +18,8 @@
     "env:create": "node infra/scripts/create-env-files.mjs",
     "services:up": "pnpm env:create && docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml up -d --wait",
     "services:down": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml down",
-    "services:status": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml ps -a"
+    "services:status": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml ps -a",
+    "images:check": "pnpm services:up && node infra/scripts/check-images.mjs"
   },
   "devDependencies": {
     "@ims/config": "workspace:*",

@@ -25,6 +25,8 @@ env:
   DO_NOT_TRACK: '1'
   NEXT_TELEMETRY_DISABLED: '1'
   TURBO_TELEMETRY_DISABLED: '1'
+  # Images are tagged with the commit they were built from.
+  IMAGE_TAG: ${{ github.sha }}
 
 jobs:
   lint:
@@ -79,3 +81,14 @@ jobs:
       - name: Show the service logs
         if: failure()
         run: docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml logs --tail 100
+
+  build:
+    name: Production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      # Builds the three images, starts them and waits until each one reports healthy.
+      - run: pnpm images:check
