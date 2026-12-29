@@ -1,7 +1,8 @@
 name: Pull request rules
 
 # Enforces the branch flow in CLAUDE.md:
-# story branch -> Kamran or Usman -> Dev -> main, each by pull request.
+# story branch -> own Kamran or Usman (direct merge) -> Dev -> main (pull requests).
+# Pull requests into other branches are optional, but follow the same rules.
 # Lint, type, test, build and security checks are added in story 02.
 on:
   pull_request:
