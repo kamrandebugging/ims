@@ -1,6 +1,6 @@
 name: Branch owner
 
-# GitHub cannot stop a local merge between two story branches, so this turns red
+# GitHub cannot stop a wrong direct merge into a story or personal branch, so this turns red
 # when one developer's branch receives the other's commits outside Dev.
 on:
   push:
