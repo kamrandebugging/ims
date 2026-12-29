@@ -52,8 +52,33 @@ services:
       retries: 12
     networks: [data]
 
+  redis-queue:
+    image: redis:8.12
+    restart: unless-stopped
+    # Jobs must never be dropped: no eviction, and every write is saved to disk.
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    volumes:
+      - redisqueue:/data
+    healthcheck: &redis-healthcheck
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+
+  redis-cache:
+    image: redis:8.12
+    restart: unless-stopped
+    # Only copies of data live here. Old entries are dropped when the memory is full.
+    command: redis-server --save '' --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
+    # The image declares /data as a volume. Memory is enough for a cache.
+    tmpfs: /data
+    healthcheck: *redis-healthcheck
+    networks: [data]
+
 volumes:
   pgdata:
+  redisqueue:
 
 networks:
   data:

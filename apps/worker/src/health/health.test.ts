@@ -27,7 +27,7 @@ describe('health', () => {
     expect(response.body).toEqual({ status: 'ok', service: 'worker' });
   });
 
-  it('is not ready when the database is down, and does not say why', async () => {
+  it('is not ready when its services are down, and does not say why', async () => {
     const response = await request(app.getHttpServer()).get('/health/ready');
     expect(response.status).toBe(503);
     expect(JSON.stringify(response.body)).not.toContain('127.0.0.1');

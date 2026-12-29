@@ -2,4 +2,5 @@
 export const testEnv = {
   NODE_ENV: 'test',
   DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
+  QUEUE_REDIS_URL: 'redis://127.0.0.1:1',
 };
