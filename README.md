@@ -36,18 +36,34 @@ Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm se
 
 ## Common commands
 
-| Command                 | What it does                                                 |
-| ----------------------- | ------------------------------------------------------------ |
-| `pnpm dev`              | Start everything                                             |
-| `pnpm build`            | Build every app and package                                  |
-| `pnpm lint`             | Check code rules and formatting                              |
-| `pnpm format`           | Fix the formatting                                           |
-| `pnpm typecheck`        | Check the types                                              |
-| `pnpm test`             | Unit tests. They need no Docker services                     |
-| `pnpm test:integration` | Tests against the real local PostgreSQL, PgBouncer and Redis |
-| `pnpm services:up`      | Start the Docker services and wait until they are healthy    |
-| `pnpm services:down`    | Stop them. The data stays                                    |
-| `pnpm services:status`  | Show their health                                            |
+| Command                  | What it does                                                 |
+| ------------------------ | ------------------------------------------------------------ |
+| `pnpm dev`               | Start everything                                             |
+| `pnpm build`             | Build every app and package                                  |
+| `pnpm lint`              | Check code rules and formatting                              |
+| `pnpm format`            | Fix the formatting                                           |
+| `pnpm typecheck`         | Check the types                                              |
+| `pnpm test`              | Unit tests. They need no Docker services                     |
+| `pnpm test:integration`  | Tests against the real local PostgreSQL, PgBouncer and Redis |
+| `pnpm images:check`      | Build the three Docker images and see that they are healthy  |
+| `pnpm scan:secrets`      | Look for keys and passwords in the commits                   |
+| `pnpm scan:dependencies` | Check packages for vulnerabilities and licences              |
+| `pnpm scan:code`         | Look for unsafe code                                         |
+| `pnpm scan:images`       | Check the built images for vulnerabilities                   |
+| `pnpm services:up`       | Start the Docker services and wait until they are healthy    |
+| `pnpm services:down`     | Stop them. The data stays                                    |
+| `pnpm services:status`   | Show their health                                            |
+
+## Checks before a merge
+
+Every pull request runs ten checks, and all must pass. [docs/ci.md](docs/ci.md) lists them, how to run each one on your computer, how security exceptions work and how to add a check. Before you push, run:
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm test:integration
+```
 
 ## Structure
 

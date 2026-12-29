@@ -1,0 +1,14 @@
+# Nothing secret or built on the developer's computer goes into an image.
+**/.git
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/generated
+**/.env
+**/.env.*
+!**/.env.example
+.claude
+CLAUDE.md
+CLAUDE.local.md
