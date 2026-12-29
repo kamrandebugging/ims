@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   rules:
-    name: Pull request rules
+    # GitHub stores a result on the commit, not on the pull request. The target
+    # in the name keeps a pass for Kamran from counting as a pass for Dev.
+    name: Pull request rules (${{ github.base_ref }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
