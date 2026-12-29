@@ -60,3 +60,22 @@ jobs:
       - name: Publish the coverage table
         if: always()
         run: node .github/scripts/coverage-summary.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # The same compose files as on a developer's computer. The runner is new every
+      # time, so PostgreSQL and both Redis servers start empty.
+      - name: Start PostgreSQL, PgBouncer and Redis
+        run: pnpm services:up
+      # Story 04 (IMS-36) adds the migration check here, and story 05 (IMS-37) the isolation check.
+      - name: Apply the database migrations to the empty database
+        run: pnpm --filter @ims/db db:deploy
+      - run: pnpm test:integration
+      - name: Show the service logs
+        if: failure()
+        run: docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml logs --tail 100
