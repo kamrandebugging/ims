@@ -25,3 +25,5 @@ allowBuilds:
 overrides:
   effect: 3.22.1 # GHSA-7589-6fvf-x4pw
   mysql2: 3.25.0 # GHSA-f763-mv98-7rv9
+  # Only for the js-yaml command line tool, which is not used. Its licence is not on the allowed list.
+  'js-yaml@5>argparse': '-'

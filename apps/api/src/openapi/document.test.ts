@@ -114,6 +114,8 @@ describe('OpenAPI document', () => {
     expect((await server.get('/api/v1/docs')).status).toBe(200);
     const json = await request(app.getHttpServer()).get('/api/v1/docs-json');
     expect(json.body).toHaveProperty(['paths', '/api/v1/health']);
+    const yaml = await request(app.getHttpServer()).get('/api/v1/docs-yaml');
+    expect(yaml.text).toContain('/api/v1/health:');
   });
 
   it('shows nothing in production', async () => {
