@@ -1,0 +1,29 @@
+name: Pull request rules
+
+# Enforces the branch flow in CLAUDE.md:
+# story branch -> Kamran or Usman -> Dev (pull request) -> main.
+# Lint, type, test, build and security checks are added in story 02.
+on:
+  pull_request:
+    branches: [Dev, main]
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    name: Pull request rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check branch, title, description and conflict markers
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: bash .github/scripts/check-pull-request.sh
