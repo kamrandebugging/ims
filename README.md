@@ -1,0 +1,106 @@
+# IMS
+
+Institute Management System for academies, schools and colleges in Pakistan. This repository holds every part of the product. The rules for working in it are in [CLAUDE.md](CLAUDE.md), and the design is in [artifacts.md](artifacts.md).
+
+## What you need
+
+| Tool                                          | Version                                       | Check           |
+| --------------------------------------------- | --------------------------------------------- | --------------- |
+| Node.js                                       | 24 LTS                                        | `node -v`       |
+| pnpm                                          | 10 or newer. It switches to 12.31.0 by itself | `pnpm -v`       |
+| Docker Desktop, or Docker Engine with Compose | Running, not only installed                   | `docker info`   |
+| Git                                           | Any recent version                            | `git --version` |
+
+You need about 5 GB of free disk space. To get pnpm, run `npm install --global pnpm@12.31.0`.
+
+## First run
+
+```sh
+git clone https://github.com/kamrandebugging/ims.git
+cd ims
+pnpm install
+pnpm dev
+```
+
+`pnpm dev` creates the missing `.env` files, starts the Docker services, waits until they are healthy, and then starts the three apps. The first run takes longer, because it downloads the Docker images.
+
+| App    | Address                             | Purpose                                               |
+| ------ | ----------------------------------- | ----------------------------------------------------- |
+| web    | http://localhost:3000               | Next.js                                               |
+| api    | http://localhost:3001/api/v1/health | NestJS API                                            |
+| worker | http://localhost:3002/health        | Background jobs. This port only answers health checks |
+
+`/health` says that the process is running. `/health/ready`, on the API and worker, also checks the services they need.
+
+Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm services:down`.
+
+## Common commands
+
+| Command                 | What it does                                                 |
+| ----------------------- | ------------------------------------------------------------ |
+| `pnpm dev`              | Start everything                                             |
+| `pnpm build`            | Build every app and package                                  |
+| `pnpm lint`             | Check code rules and formatting                              |
+| `pnpm format`           | Fix the formatting                                           |
+| `pnpm typecheck`        | Check the types                                              |
+| `pnpm test`             | Unit tests. They need no Docker services                     |
+| `pnpm test:integration` | Tests against the real local PostgreSQL, PgBouncer and Redis |
+| `pnpm services:up`      | Start the Docker services and wait until they are healthy    |
+| `pnpm services:down`    | Stop them. The data stays                                    |
+| `pnpm services:status`  | Show their health                                            |
+
+## Structure
+
+```text
+apps/
+  web/        Next.js
+  api/        NestJS API
+  worker/     NestJS worker
+  scheduler/  Python scheduling service (story 43)
+packages/
+  db/         Prisma schema, migrations, seed, database client
+  contracts/  Zod schemas and types shared by the apps
+  ui/         React components
+  config/     Lint and TypeScript settings
+infra/        Docker services and scripts
+```
+
+## Local services
+
+All ports are open to your own computer only.
+
+| Service     | Port | Purpose                                                       |
+| ----------- | ---- | ------------------------------------------------------------- |
+| PostgreSQL  | 5434 | Main database. Only migrations connect here directly          |
+| PgBouncer   | 6432 | Every connection from the API and worker, in transaction mode |
+| redis-queue | 6381 | Jobs. It never drops data and saves it to disk                |
+| redis-cache | 6382 | Cache. It drops old entries when it is full                   |
+
+There are two database users. `ims_migrator` owns the tables and runs migrations. `ims_app` is used by the apps and cannot create tables or bypass Row-Level Security.
+
+## WhatsApp and payments
+
+No real provider is connected on a developer's computer. WhatsApp, JazzCash, Easypaisa and 1BILL use mock providers locally, which arrive with the stories that need them. A mock sends no message and moves no money. Mocks must be impossible to enable in production.
+
+Use fake data only. Never copy real student, parent or fee data to your computer.
+
+## Settings and secrets
+
+- Each `.env.example` file is safe to commit. Its passwords work only on your own computer.
+- The real `.env` files are ignored by Git. Never commit one, and never paste a real key into an example file, a test or Jira.
+- If a new setting appears in an `.env.example`, add it to your `.env` yourself. `pnpm dev` never changes an existing file.
+
+## Versions
+
+Dependencies use exact versions from the tech stack document, without `^`. Commit `pnpm-lock.yaml` with every change. Do not install `prisma` without a version, because the newest one is 8.
+
+## Common problems
+
+| Problem                               | What to do                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `failed to connect to the docker API` | Start Docker Desktop and wait until it says it is running                                                          |
+| `port is already allocated`           | Another program uses the port. Change it in the root `.env`, and in the `.env` files of the apps and `packages/db` |
+| `EADDRINUSE` on 3000, 3001 or 3002    | An old copy is still running. Stop it, then run `pnpm dev` again                                                   |
+| `password authentication failed`      | The database keeps the passwords from its first start. Put the old values back in `.env`                           |
+| `Wrong or missing settings`           | Compare the app's `.env` with its `.env.example`                                                                   |
+| `Unsupported engine`                  | Install Node.js 24                                                                                                 |
