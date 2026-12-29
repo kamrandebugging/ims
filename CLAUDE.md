@@ -26,9 +26,9 @@ When the owner names a story (by board number such as 04, or by key such as IMS-
    - Fix it and test again until it passes.
    - Commit it to the story branch, move it to Done, then start the next one.
 6. **Run the Verify sub-task last.** Check every acceptance criterion with real evidence.
-7. **Merge the story into the developer's personal branch.** Run all checks locally first, push the story branch, then merge it directly into `Kamran` or `Usman` and push. No pull request is needed for this step.
+7. **Merge the story into the developer's personal branch.** Run all checks locally first, push the story branch, then open a pull request into `Kamran` or `Usman` and merge it when its checks pass. GitHub blocks a direct push.
 8. **Open a pull request from the personal branch into `Dev`.** Move the story to In Review.
-9. **Wait for the CI checks.** If one fails, fix it on the story branch, merge it into the personal branch and push again.
+9. **Wait for the CI checks.** If one fails, fix it on the story branch and bring it into the personal branch with a new pull request.
 10. **When all CI checks pass, merge the pull request into `Dev`** and move the story to Done.
 11. **Report:** the pull request link, what was built, what was tested, what failed or was skipped, and the developer's next story. Then stop and wait for the owner.
 
@@ -47,15 +47,22 @@ Code moves in one direction: **story branch, then personal branch, then `Dev`, t
 
 | Step | From | Into | How |
 |---|---|---|---|
-| 1 | `story/kamran/...` or `story/usman/...` | `Kamran` or `Usman` | Direct merge, no pull request, after the checks pass locally |
+| 1 | `story/kamran/...` only into `Kamran`, `story/usman/...` only into `Usman` | `Kamran` or `Usman` | Pull request; merge when its checks pass |
 | 2 | `Kamran` or `Usman` | `Dev` | Pull request; merge only when all CI checks pass |
-| 3 | `Dev` | `main` | After final testing on `Dev`; ask the owner first |
+| 3 | `Dev` | `main` | Pull request, after final testing on `Dev`; ask the owner first |
+
+These rules are enforced on GitHub by rulesets and by the "Pull request rules" check:
+
+- A story branch goes only into its own developer's personal branch.
+- Kamran's and Usman's story branches never go into each other, and neither do `Kamran` and `Usman`. Code is shared only through `Dev`.
+- `Kamran`, `Usman`, `Dev` and `main` change only by pull request, with no force push and no deletion. Nobody can bypass this, including the owner.
+- GitHub cannot stop a local merge that is pushed to a story branch. The "Branch owner" check turns red when that happens, and such a branch cannot be merged further.
 
 - **`Dev`** is the shared staging branch. Both developers' code comes together there for local and final testing. **`main`** is production.
 - **Work only in your own branches.** Kamran's sessions use `story/kamran/...` and `Kamran`. Usman's sessions use `story/usman/...` and `Usman`. Never change the other developer's branches.
 - **Branch names:** `story/<developer>/<personal order>-S<board number>-<Jira key>-<short title>`, for example `story/kamran/04-S02-IMS-34-ci-pipeline` is Kamran's 4th story and story 02 on the board. Use the existing branch; do not create another one. List them with `git ls-remote --heads origin`.
 - **One story, one branch.** Do not create a branch for each sub-task, and never mix two stories in one branch.
-- **Bring the branch up to date before starting:** merge the latest `Dev` into the personal branch, then the personal branch into the story branch. If the story needs work that is not in `Dev` yet, for example from the other developer, say so and wait.
+- **Bring the branch up to date before starting:** open a pull request from `Dev` into the personal branch and merge it, then merge the personal branch into the story branch locally and push. If the story needs work that is not in `Dev` yet, for example from the other developer, say so and wait.
 - **Commits:** at least one for each sub-task, starting with its key, for example `IMS-162 Create tenants, branches and users`.
 - **Never commit or push directly to `Dev` or `main`.**
 - **Pull request into `Dev`:** the title has the Jira key, for example `IMS-34 Build the CI pipeline`. The description lists the completed sub-tasks, how each acceptance criterion was tested, and anything still open.
@@ -104,9 +111,9 @@ Every pull request must pass every active check before it is merged. Checks 1 to
 - No check may be optional, allowed to fail, or skipped with a label or commit message.
 - A test that sometimes fails is a bug. Fix it; do not run it again until it passes.
 - An exception to a security finding needs the owner's approval, a written reason and an end date.
-- Use free tools that work with a private repository. Confirm this on their official pages in story 02.
+- Use free tools that work with a public and a private repository. Confirm this on their official pages in story 02.
 
-The owner has approved these steps in advance: pushing a story branch, merging it into the developer's own personal branch, opening the pull request into `Dev`, and merging it after all CI checks pass. Merging `Dev` into `main` is not approved in advance.
+The owner has approved these steps in advance: pushing a story branch, opening and merging its pull request into the developer's own personal branch, bringing `Dev` into that personal branch, opening the pull request into `Dev`, and merging it after all CI checks pass. Merging `Dev` into `main` is not approved in advance.
 
 ## Design documents
 
@@ -150,7 +157,8 @@ The live board is the truth for order and status. This table is only a guide.
 - An invoice becomes paid only after server verification.
 - Side effects go through the outbox and queues, and running a job twice causes no duplicate.
 - Use the exact versions in the tech stack document. Do not upgrade to a newer major version, for example Prisma 8 or PostgreSQL 19, without approval. Check official documentation when unsure of an API.
-- No secrets, passwords or real personal data in code, Git, logs or Jira.
+- No secrets, passwords or real personal data in code, Git, logs or Jira. The repository is public, so anyone can read every commit.
+- Never commit Vyzor files while the repository is public. It is a paid template. Before story 29, ask the owner to make the repository private; the rulesets then need GitHub Pro.
 
 ## Working with the owner
 
@@ -165,7 +173,7 @@ The live board is the truth for order and status. This table is only a guide.
 
 | Path | Use |
 |---|---|
-| `M:\IMS` (this folder) | The root of the code repository: https://github.com/kamrandebugging/ims (private). Create `apps/`, `packages/` and `infra/` here, not in an inner folder |
+| `M:\IMS` (this folder) | The root of the code repository: https://github.com/kamrandebugging/ims (public since 29 December 2026). Create `apps/`, `packages/` and `infra/` here, not in an inner folder |
 | `artifacts.md` | Links to all 11 design documents |
 
 ## Still undecided
