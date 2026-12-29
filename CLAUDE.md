@@ -1,6 +1,6 @@
 # IMS project instructions
 
-IMS is a multi-tenant Institute Management System for academies, schools and colleges in Pakistan. It must be production quality, because it will be sold as a paid product. Two developers work from one Jira board, backend first.
+IMS is a multi-tenant Institute Management System for academies, schools and colleges in Pakistan. It must be production quality, because it will be sold as a paid product. Two developers, Kamran (the owner) and Usman, work from one Jira board, backend first.
 
 These are the owner's standing instructions. Follow them in every session.
 
@@ -8,7 +8,7 @@ These are the owner's standing instructions. Follow them in every session.
 
 1. Read this file.
 2. When the owner says to read the project, read **all 11 design documents** in full, from the links in [artifacts.md](artifacts.md). Do this before any story work, even if the owner forgets to ask. Reading only the parts that look relevant is not enough.
-3. Tell the owner in a few lines that the documents are read, and which story is next on the board.
+3. Tell the owner in a few lines that the documents are read, and which of the developer's own stories is next.
 4. Wait for the owner to name the story. Do not choose and start one yourself.
 
 ## The story loop
@@ -18,7 +18,7 @@ When the owner names a story (by board number such as 04, or by key such as IMS-
 1. **Fetch it live from Jira.** Read the story and every one of its sub-tasks, with full descriptions. Never work from memory or from an old local file.
 2. **Check that it can start.** Look at its Dependencies section and at the status of those stories. If something is not finished, say so and ask.
 3. **Show a short plan:** the sub-tasks in order, and anything unclear. Ask only questions that block the work.
-4. **Create the story branch** from the latest `main` (see "Branches and pull requests").
+4. **Switch to the story's existing branch** and bring it up to date (see "Branches and pull requests").
 5. **Do the sub-tasks one by one,** in key order, with the Verify sub-task last. If one depends on a later one, say so and do them in the order that works. For each sub-task:
    - Move it to In Progress.
    - Build everything under "Work to be done".
@@ -26,10 +26,11 @@ When the owner names a story (by board number such as 04, or by key such as IMS-
    - Fix it and test again until it passes.
    - Commit it to the story branch, move it to Done, then start the next one.
 6. **Run the Verify sub-task last.** Check every acceptance criterion with real evidence.
-7. **Push the branch and open one pull request into `main`.** Move the story to In Review.
-8. **Wait for the CI checks.** If one fails, fix it on the same branch and push again.
-9. **When all CI checks pass, merge the pull request into `main`** and move the story to Done.
-10. **Report:** the pull request link, what was built, what was tested, what failed or was skipped, and the next story. Then stop and wait for the owner.
+7. **Merge the story into the developer's personal branch.** Run all checks locally first, push the story branch, then merge it directly into `Kamran` or `Usman` and push. No pull request is needed for this step.
+8. **Open a pull request from the personal branch into `Dev`.** Move the story to In Review.
+9. **Wait for the CI checks.** If one fails, fix it on the story branch, merge it into the personal branch and push again.
+10. **When all CI checks pass, merge the pull request into `Dev`** and move the story to Done.
+11. **Report:** the pull request link, what was built, what was tested, what failed or was skipped, and the developer's next story. Then stop and wait for the owner.
 
 Rules for the loop:
 
@@ -40,31 +41,41 @@ Rules for the loop:
 
 ## Branches and pull requests
 
-Every story has its own branch and its own pull request. All sub-tasks of the story are built on that one branch.
+The stories are divided between Kamran and Usman. Every story already has its own branch on GitHub, and all sub-tasks of the story are built on that one branch.
 
-- **One story, one branch, one pull request.** Do not create a branch for each sub-task, and never mix two stories in one branch.
-- **Branch name:** Jira key and a short title, for example `IMS-36-create-core-tables`. The key lets Jira link the branch when GitHub is connected.
-- **Start from the latest `main`.** If the story needs work that is not merged yet, say so and wait. Do not build on another unmerged branch without approval.
+Code moves in one direction: **story branch, then personal branch, then `Dev`, then `main`.**
+
+| Step | From | Into | How |
+|---|---|---|---|
+| 1 | `story/kamran/...` or `story/usman/...` | `Kamran` or `Usman` | Direct merge, no pull request, after the checks pass locally |
+| 2 | `Kamran` or `Usman` | `Dev` | Pull request; merge only when all CI checks pass |
+| 3 | `Dev` | `main` | After final testing on `Dev`; ask the owner first |
+
+- **`Dev`** is the shared staging branch. Both developers' code comes together there for local and final testing. **`main`** is production.
+- **Work only in your own branches.** Kamran's sessions use `story/kamran/...` and `Kamran`. Usman's sessions use `story/usman/...` and `Usman`. Never change the other developer's branches.
+- **Branch names:** `story/<developer>/<personal order>-S<board number>-<Jira key>-<short title>`, for example `story/kamran/04-S02-IMS-34-ci-pipeline` is Kamran's 4th story and story 02 on the board. Use the existing branch; do not create another one. List them with `git ls-remote --heads origin`.
+- **One story, one branch.** Do not create a branch for each sub-task, and never mix two stories in one branch.
+- **Bring the branch up to date before starting:** merge the latest `Dev` into the personal branch, then the personal branch into the story branch. If the story needs work that is not in `Dev` yet, for example from the other developer, say so and wait.
 - **Commits:** at least one for each sub-task, starting with its key, for example `IMS-162 Create tenants, branches and users`.
-- **Never commit or push directly to `main`.** The only exception is the first commit that creates the repository in story 01.
-- **Pull request title:** `IMS-36 Create the core tables`. The description lists the completed sub-tasks, how each acceptance criterion was tested, and anything still open.
-- **Before opening it:** bring in the latest `main`, solve conflicts and run all tests again.
-- **Merge into `main` when all CI checks pass.** No extra approval is needed. Never merge while a check is failing, waiting or missing, and never skip, weaken or switch off a check to make it pass.
-- **Review comments:** if the other developer has left a comment, answer or fix it on the same branch before merging.
-- **Before CI exists** (story 01, and story 02 until its checks run): run the same checks locally, show the results and ask the owner before merging.
-- **After the merge:** confirm that `main` still works, delete the story branch and update Jira.
-- A story that is only research or outside work, with no files to change, needs no branch. Save its result where the story says.
+- **Never commit or push directly to `Dev` or `main`.**
+- **Pull request into `Dev`:** the title has the Jira key, for example `IMS-34 Build the CI pipeline`. The description lists the completed sub-tasks, how each acceptance criterion was tested, and anything still open.
+- **Before opening it:** bring in the latest `Dev`, solve conflicts and run all tests again.
+- **Merge into `Dev` when all CI checks pass.** No extra approval is needed. Never merge while a check is failing, waiting or missing, and never skip, weaken or switch off a check to make it pass.
+- **Review comments:** if the other developer has left a comment, answer or fix it before merging.
+- **Before CI exists** (story 01, and story 02 until its checks run): run the same checks locally, show the results and ask the owner before merging into `Dev`.
+- **After the merge:** confirm that `Dev` still works and update Jira. Never delete `Dev`, `Kamran` or `Usman`, and ask before deleting a story branch.
+- A story that is only research or outside work, with no files to change, needs no merge. Save its result where the story says.
 
-### Main is always green and production safe
+### Dev and main are always green, and main is production safe
 
-Every commit on `main` must pass all checks and be safe to deploy at any time.
+Every commit on `Dev` and `main` must pass all checks, and every commit on `main` must be safe to deploy at any time.
 
-- **Protect `main` on GitHub:** changes only through a pull request, all CI checks required, the branch must be up to date with `main`, and no force push or deletion. Set this up in story 02. If the GitHub plan does not support it, tell the owner.
+- **Protect `Dev` and `main` on GitHub:** changes only through a pull request, all CI checks required, the source branch must be up to date with the target, and no force push or deletion. Set this up in story 02. If the GitHub plan does not support it, tell the owner.
 - **No unfinished code on `main`.** A feature that is not ready for users stays switched off until it is complete.
 - **Mock providers, test accounts and debug tools must be impossible to enable in production.**
 - **Database migrations must be safe:** they work with the previous version of the code and never delete data in the same release that stops using it.
 - **New code comes with tests,** including permission and institute isolation tests where they apply. A green check without a real test is not enough.
-- **CI also runs on `main` after every merge.** If it turns red, stop all story work, tell the owner, and fix it first. If the fix is not quick, revert the merge through a pull request.
+- **CI also runs on `Dev` and `main` after every merge.** If it turns red, stop all story work, tell the owner, and fix it first. If the fix is not quick, revert the merge through a pull request.
 - **Merging is not deploying.** Production deployment always needs the owner's approval.
 
 ### Required CI checks
@@ -73,7 +84,7 @@ Every pull request must pass every active check before it is merged. Checks 1 to
 
 | No. | Check | Fails when | Required from |
 |---|---|---|---|
-| 1 | Pull request rules | The branch or title has no Jira key, or the description is empty | Story 02 |
+| 1 | Pull request rules | The title has no Jira key, or the description is empty | Story 02 |
 | 2 | Lint and format | Any rule or formatting error | Story 02 |
 | 3 | Type check | Any TypeScript error in strict mode | Story 02 |
 | 4 | Unit tests and coverage | A test fails, or coverage is below 80% | Story 02 |
@@ -95,7 +106,7 @@ Every pull request must pass every active check before it is merged. Checks 1 to
 - An exception to a security finding needs the owner's approval, a written reason and an end date.
 - Use free tools that work with a private repository. Confirm this on their official pages in story 02.
 
-The owner has approved these steps in advance: pushing a story branch, opening its pull request, and merging it after all CI checks pass.
+The owner has approved these steps in advance: pushing a story branch, merging it into the developer's own personal branch, opening the pull request into `Dev`, and merging it after all CI checks pass. Merging `Dev` into `main` is not approved in advance.
 
 ## Design documents
 
@@ -108,7 +119,7 @@ The links to all 11 documents are in [artifacts.md](artifacts.md). Open that fil
 - Board: https://aivoiceagent21.atlassian.net/jira/software/c/projects/IMS/boards/4 ("IMS Kanban board")
 - Site: `aivoiceagent21.atlassian.net`, project key `IMS`. Use the Atlassian connector.
 - Columns: To Do, In Progress, In Review, Done.
-- The number at the start of a story title (01 to 75) is the working order. The key (IMS-36) never changes. The two are different numbers.
+- The number at the start of a story title (01 to 75) is the board order. Each developer follows the personal order in their own branch names. The key (IMS-36) never changes. The board number and the key are different numbers.
 - To find a story by its number, list the stories with `project = IMS AND issuetype = Story ORDER BY Rank ASC`. To get its sub-tasks, use `parent = IMS-36 ORDER BY key ASC`.
 - Work only in project IMS. **Never touch KAN (AI Voice Agent) or SAM1.**
 - Do not delete items, add stories, invite people, assign people or start a sprint unless the owner asks.
@@ -161,7 +172,7 @@ The live board is the truth for order and status. This table is only a guide.
 
 Ask the owner when a story needs one of these:
 
-- Who the second developer is, and who leads the scheduling engine
+- How `Dev` is merged into `main` (pull request and CI checks, or another way) and who approves it
 - One real school's timetable data for the scheduling engine
 - Server location, after legal advice
 - Who pays the WhatsApp bill, plan prices and the final product name
