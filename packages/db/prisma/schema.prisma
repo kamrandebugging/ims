@@ -1,0 +1,11 @@
+// The database schema. Tables are added from story 04 onwards.
+// Connection addresses are in prisma.config.ts and in the apps' settings.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
