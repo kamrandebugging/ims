@@ -25,6 +25,20 @@ export function featureScenarios(world: SignupWorld): void {
     return { id: institute.id, cookie: await cookieOf(phone) };
   }
 
+  describe('terms', () => {
+    it.each([
+      ['academy', 'Batch', 'Course', 'بیچ'],
+      ['school', 'Class', 'Class', 'کلاس'],
+      ['college', 'Semester', 'Program', 'سمسٹر'],
+    ] as const)('of an %s say %s', async (type, group, course, urdu) => {
+      const { terms } = (await get('me', (await signUp(type)).cookie)).body as Me;
+
+      expect(terms.en).toMatchObject({ group: { one: group }, course: { one: course } });
+      expect(terms.ur.group.one).toBe(urdu);
+      expect(terms['ur-Latn'].group.one).toBe(group);
+    });
+  });
+
   describe('features', () => {
     it.each(INSTITUTE_TYPES)(
       'of a new %s are what the API allows and GET /me lists',

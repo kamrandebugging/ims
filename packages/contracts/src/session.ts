@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { FEATURES } from './features.js';
 import { INSTITUTE_TYPES } from './signup.js';
+import { localisedTermsSchema } from './terms.js';
 
 /** Shapes of the session endpoints. See the login design. */
 
@@ -27,6 +28,8 @@ export const meSchema = z.object({
   instituteType: z.enum(INSTITUTE_TYPES),
   /** What the institute can use now. The API refuses the others. */
   features: z.array(z.enum(FEATURES)),
+  /** The institute's own words, for example Batch, Class or Semester, in every language. */
+  terms: localisedTermsSchema,
 });
 
 export type Me = z.infer<typeof meSchema>;

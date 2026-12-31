@@ -953,6 +953,245 @@
                           "reports"
                         ]
                       }
+                    },
+                    "terms": {
+                      "type": "object",
+                      "properties": {
+                        "en": {
+                          "type": "object",
+                          "properties": {
+                            "group": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "course": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "batch": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "finalDocument": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "group",
+                            "course",
+                            "batch",
+                            "finalDocument"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "ur": {
+                          "type": "object",
+                          "properties": {
+                            "group": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "course": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "batch": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "finalDocument": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "group",
+                            "course",
+                            "batch",
+                            "finalDocument"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "ur-Latn": {
+                          "type": "object",
+                          "properties": {
+                            "group": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "course": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "batch": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "finalDocument": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "group",
+                            "course",
+                            "batch",
+                            "finalDocument"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "en",
+                        "ur",
+                        "ur-Latn"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -963,7 +1202,8 @@
                     "allBranches",
                     "branchIds",
                     "instituteType",
-                    "features"
+                    "features",
+                    "terms"
                   ],
                   "additionalProperties": false
                 }

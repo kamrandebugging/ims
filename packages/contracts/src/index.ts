@@ -48,6 +48,14 @@ export {
   type Feature,
   type Plan,
 } from './features.js';
+export {
+  LOCALES,
+  localisedTermsSchema,
+  TERMS,
+  termsSchema,
+  type Locale,
+  type Terms,
+} from './terms.js';
 export { messageSchema, type Message } from './message.js';
 export {
   loggedOutSchema,
