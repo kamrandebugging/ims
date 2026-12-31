@@ -9,3 +9,4 @@ export {
   type NewEvent,
   type QueueName,
 } from './job.js';
+export { auditEntrySchema, type AuditEntry } from './audit.js';
