@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedDemoData, seedInstituteId, SEED_USERS } from '../prisma/seed-data.js';
 import { createPrismaClient, type PrismaClient, recordAudit, withInstitute } from '../src/index.js';
+import { actAs } from './support/institute.js';
 
 const url = process.env['DATABASE_URL'];
 const migrationUrl = process.env['MIGRATION_DATABASE_URL'] ?? '';
@@ -69,6 +70,24 @@ describe('the audit entry of a change', () => {
       ]);
       expect(saved[1]!.oldValue).toEqual({ name: 'East' });
       expect(saved[1]!.createdAt).toBeInstanceOf(Date);
+      throw rollback;
+    });
+
+    await expect(run).rejects.toBe(rollback);
+  });
+
+  it('is seen and written by its own institute only', async () => {
+    const school = seedInstituteId(2);
+    const run = db.$transaction(async (tx) => {
+      await actAs(tx, academy);
+      const id = await recordAudit(tx, { ...entry, action: 'branch.view', recordId: academy });
+      expect(await tx.auditLog.count({ where: { id: id! } })).toBe(1);
+
+      await actAs(tx, school);
+      expect(await tx.auditLog.count({ where: { id: id! } })).toBe(0);
+      await expect(
+        recordAudit(tx, { ...entry, action: 'branch.view', recordId: academy }),
+      ).rejects.toThrow(/row-level security/);
       throw rollback;
     });
 

@@ -28,6 +28,10 @@ Row-Level Security is forced, so it also holds the migration user, which has no 
 
 `pnpm --filter @ims/db db:seed` adds two made-up institutes (an academy and a school) with two branches each. One person belongs to both. It is safe to run again, and it runs only against a local database.
 
+## Audit log
+
+Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.
+
 ## Every new table
 
 - IDs are `uuidv7()`. Times are `timestamptz`. Money is `bigint` in paisa.
