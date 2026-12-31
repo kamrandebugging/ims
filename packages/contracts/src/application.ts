@@ -92,6 +92,27 @@ export const applicationReceivedSchema = z.object({
   reference: z.string(),
 });
 
+export const DUPLICATE_REASONS = [
+  'identity_number',
+  'name_and_birth_date',
+  'name_and_guardian_phone',
+  'birth_date_and_guardian_phone',
+] as const;
+
+/** Somebody who may be the same child. The office compares and decides. */
+export const possibleDuplicateSchema = z.object({
+  kind: z.enum(['student', 'application']),
+  id: z.uuid(),
+  /** The student number, or the reference of an application that is still new. */
+  number: z.string(),
+  branchId: z.uuid(),
+  name: z.string(),
+  dateOfBirth: z.iso.date(),
+  guardians: z.array(z.object({ name: z.string(), phone: z.string() })),
+  /** What is the same. */
+  reasons: z.array(z.enum(DUPLICATE_REASONS)).min(1),
+});
+
 export const applicationSchema = z.object({
   id: z.uuid(),
   reference: z.string(),
@@ -116,6 +137,14 @@ export const applicationSchema = z.object({
   address: z.string().nullable(),
   /** The staff member who entered it. Null for the public form. */
   enteredBy: z.string().nullable(),
+  /** Compared at this moment. Null after the decision. */
+  duplicates: z
+    .object({
+      matches: z.array(possibleDuplicateSchema),
+      /** Matches in branches that this person does not see. */
+      inOtherBranches: z.int().nonnegative(),
+    })
+    .nullable(),
   /** Null while the application is new. */
   decision: z
     .object({
@@ -170,6 +199,11 @@ export const applicationListSchema = z.object({
   page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
 });
 
+export const approveApplicationSchema = z.strictObject({
+  /** Needed when possible duplicates are shown: why this is another child. */
+  duplicateReason: z.string().trim().min(3).max(500).optional(),
+});
+
 export const rejectApplicationSchema = z.strictObject({
   reason: z.string().trim().min(3).max(500),
 });
@@ -194,5 +228,7 @@ export type ApplicationList = z.infer<typeof applicationListSchema>;
 export type ApplicationListQuery = z.infer<typeof applicationListQuerySchema>;
 export type ApprovedApplication = z.infer<typeof approvedApplicationSchema>;
 export type RejectApplication = z.infer<typeof rejectApplicationSchema>;
+export type PossibleDuplicate = z.infer<typeof possibleDuplicateSchema>;
+export type ApproveApplication = z.infer<typeof approveApplicationSchema>;
 export type Application = z.infer<typeof applicationSchema>;
 export type ApplicationReceived = z.infer<typeof applicationReceivedSchema>;

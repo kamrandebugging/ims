@@ -15,6 +15,8 @@ import {
   applicationListQuerySchema,
   applicationListSchema,
   applicationSchema,
+  type ApproveApplication,
+  approveApplicationSchema,
   approvedApplicationSchema,
   type DocumentUpload,
   documentUploadSchema,
@@ -110,10 +112,11 @@ export class ApplicationsController {
   @ApiOkResponse({ standardSchema: approvedApplicationSchema })
   approve(
     @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: approveApplicationSchema }) body: ApproveApplication,
     @CurrentPrincipal() principal: Principal,
     @CurrentAccess() access: RequestAccess,
   ) {
-    return this.decisions.approve(principal, access, id);
+    return this.decisions.approve(principal, access, id, body);
   }
 
   @Post(':id/reject')

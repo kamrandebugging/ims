@@ -639,3 +639,128 @@ export function decisionScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+export function duplicateScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { enter, approve, reject, people, owner, member, post, get } = admissionClient(world);
+  const seen = async (cookie: string, id: string) =>
+    ((await get(`applications/${id}`, cookie)).body as Application).duplicates;
+  const parent = (phone: string) => ({ name: 'Parent Test', relation: 'father', phone });
+
+  describe('a possible duplicate', () => {
+    it('is shown with what is the same, and other children are not', async () => {
+      const { branchId, cookie } = await owner();
+      const phone = newPhone();
+      const born = '2016-05-04';
+      const add = async (name: string, dateOfBirth: string, more: object = {}) =>
+        (await enter(cookie, branchId, { student: { name, dateOfBirth }, ...more })).body.id;
+      const first = await add('Ayesha Khan', born, {
+        student: { name: 'Ayesha Khan', dateOfBirth: born, identityNumber: IDENTITY },
+        guardian: parent(phone),
+      });
+      const { body } = await approve(cookie, first);
+
+      const cases: [string, object, string[]][] = [
+        [
+          'the name and date',
+          { student: { name: 'Aisha Khan', dateOfBirth: born } },
+          ['name_and_birth_date'],
+        ],
+        [
+          'the name and phone',
+          { student: { name: 'Khan Ayesha', dateOfBirth: '2016-04-05' }, guardian: parent(phone) },
+          ['name_and_guardian_phone'],
+        ],
+        [
+          'a name in Urdu',
+          { student: { name: 'عائشہ خان', dateOfBirth: born }, guardian: parent(phone) },
+          ['birth_date_and_guardian_phone'],
+        ],
+        [
+          'the identity number',
+          { student: { name: 'Nida', dateOfBirth: '2015-01-01', identityNumber: IDENTITY } },
+          ['identity_number'],
+        ],
+        [
+          'a brother',
+          { student: { name: 'Bilal Khan', dateOfBirth: '2012-01-01' }, guardian: parent(phone) },
+          [],
+        ],
+        ['a namesake', { student: { name: 'Ayesha Khan', dateOfBirth: '2011-11-11' } }, []],
+        ['the same birthday', { student: { name: 'Omar Farooq', dateOfBirth: born } }, []],
+      ];
+      for (const [what, more, reasons] of cases) {
+        const { id } = (await enter(cookie, branchId, more)).body;
+        const found = (await seen(cookie, id))!;
+        expect([what, found.matches.map((match) => match.reasons)]).toEqual([
+          what,
+          reasons.length > 0 ? [reasons] : [],
+        ]);
+        if (reasons.length > 0) {
+          expect(found.matches[0]).toMatchObject({
+            kind: 'student',
+            id: body.student.id,
+            number: 'A-0001',
+            name: 'Ayesha Khan',
+            dateOfBirth: born,
+            guardians: [{ name: 'Parent Test', phone }],
+          });
+        }
+        await reject(cookie, id);
+      }
+      expect(await seen(cookie, first)).toBeNull();
+    });
+
+    it('needs a reason to continue, and nothing is merged', async () => {
+      const { id, branchId, cookie } = await owner();
+      const [one, two] = [
+        (await enter(cookie, branchId)).body,
+        (await enter(cookie, branchId)).body,
+      ];
+      expect((await seen(cookie, one.id))!.matches).toMatchObject([
+        { kind: 'application', id: two.id, number: two.reference },
+      ]);
+      expect(await approve(cookie, one.id)).toMatchObject({
+        status: 409,
+        body: { code: 'POSSIBLE_DUPLICATE' },
+      });
+      expect((await people(id)).students).toEqual([]);
+      expect((await approve(cookie, one.id, { duplicateReason: ' ' })).status).toBe(400);
+
+      const reason = { duplicateReason: 'Cousins with the same name' };
+      expect((await approve(cookie, one.id, reason)).body.student.studentNo).toBe('A-0001');
+      expect((await approve(cookie, two.id)).status).toBe(409);
+      expect((await approve(cookie, two.id, reason)).body.student.studentNo).toBe('A-0002');
+      expect((await people(id)).students).toHaveLength(2);
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'application.approve',
+        newValue: { duplicates: 1, ...reason },
+      });
+    });
+
+    it('of two approvals at the same moment stops at least one', async () => {
+      const { id, branchId, cookie } = await owner();
+      const both = [(await enter(cookie, branchId)).body, (await enter(cookie, branchId)).body];
+      const answers = await Promise.all(both.map((one) => approve(cookie, one.id)));
+      expect(answers.map(({ status }) => status)).toEqual([409, 409]);
+      expect((await people(id)).students).toEqual([]);
+    });
+
+    it('in another branch is only counted, and in another institute not at all', async () => {
+      const boss = await owner();
+      const south = (await post('branches', { name: 'South' }, boss.cookie)).body['id'] as string;
+      const hidden = (await enter(boss.cookie, south)).body;
+      const { id } = (await enter(boss.cookie, boss.branchId)).body;
+      const admin = await member(boss.id, 'admin', [boss.branchId]);
+      expect(await seen(admin, id)).toEqual({ matches: [], inOtherBranches: 1 });
+      expect((await seen(boss.cookie, id))!.matches).toMatchObject([{ id: hidden.id }]);
+      expect((await approve(admin, id)).body).toMatchObject({ code: 'POSSIBLE_DUPLICATE' });
+
+      const other = await owner();
+      const theirs = (await enter(other.cookie, other.branchId)).body;
+      expect(await seen(other.cookie, theirs.id)).toEqual({ matches: [], inOtherBranches: 0 });
+    });
+  });
+}

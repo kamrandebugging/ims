@@ -3,6 +3,12 @@ import { AppError, type ErrorStatus } from '@ims/server';
 const refusal = (status: ErrorStatus, code: string, title: string, detail: string) => () =>
   new AppError({ status, code, title, detail });
 
+export const possibleDuplicate = refusal(
+  409,
+  'POSSIBLE_DUPLICATE',
+  'Possible duplicate',
+  'This child may be here already. Compare the records, then give a reason to continue.',
+);
 export const alreadyDecided = refusal(
   409,
   'ALREADY_DECIDED',

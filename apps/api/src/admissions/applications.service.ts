@@ -15,6 +15,7 @@ import { assertInBranch, branchScope } from '../access/branch-scope.js';
 import { Keys } from '../auth/keys.js';
 import { FilesService } from '../files/files.service.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
+import { findDuplicates } from './duplicates.js';
 import { assertOpenBranch, attachDocuments, storedApplication } from './new-application.js';
 
 type Row = Prisma.ApplicationGetPayload<object>;
@@ -95,7 +96,7 @@ export class ApplicationsService {
         after: { reference, branchId, course, consentMethod },
         requestId: this.logs.requestId(),
       });
-      return this.shown(tx, row);
+      return this.shown(tx, access, row);
     });
   }
 
@@ -105,11 +106,15 @@ export class ApplicationsService {
         access,
         await tx.application.findFirst({ where: { tenantId, id } }),
       );
-      return this.shown(tx, row);
+      return this.shown(tx, access, row);
     });
   }
 
-  private async shown(tx: Prisma.TransactionClient, row: Row): Promise<Application> {
+  private async shown(
+    tx: Prisma.TransactionClient,
+    access: RequestAccess,
+    row: Row,
+  ): Promise<Application> {
     const { tenantId, id } = row;
     const linked = await tx.document.findMany({ where: { tenantId, applicationId: id } });
     const files = await tx.file.findMany({
@@ -131,6 +136,7 @@ export class ApplicationsService {
       ...row,
       createdAt: row.createdAt.toISOString(),
       enteredBy: await nameOf(row.enteredBy),
+      duplicates: row.status === 'new' ? await findDuplicates(tx, access, row) : null,
       decision: row.decidedAt && {
         by: await nameOf(row.decidedBy),
         at: row.decidedAt.toISOString(),

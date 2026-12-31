@@ -41,6 +41,7 @@ function matches(row: Row, where: Where): boolean {
     if (field === 'AND') return (wanted as Where[]).every((part) => matches(row, part));
     if (field === 'OR') return (wanted as Where[]).some((part) => matches(row, part));
     const value = row[field] ?? null;
+    if (wanted instanceof Date) return value?.valueOf() === wanted.getTime();
     if (!isPlainObject(wanted)) return value === wanted;
     if (Array.isArray(value)) return matchesList(value as Row[], wanted);
     return Object.entries(wanted).every(([test, limit]) => {

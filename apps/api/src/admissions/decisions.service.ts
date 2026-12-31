@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ApprovedApplication, RejectApplication } from '@ims/contracts';
+import type { ApproveApplication, ApprovedApplication, RejectApplication } from '@ims/contracts';
 import { nextStudentNo, type Prisma, PrismaClient, recordAudit, withInstitute } from '@ims/db';
 import { LogContext } from '@ims/server';
 import { assertInBranch } from '../access/branch-scope.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
-import { alreadyDecided } from './errors.js';
+import { findDuplicates } from './duplicates.js';
+import { alreadyDecided, possibleDuplicate } from './errors.js';
 
 type Transaction = Prisma.TransactionClient;
 type Row = Prisma.ApplicationGetPayload<object>;
@@ -22,6 +23,7 @@ export class DecisionsService {
     { tenantId, userId }: Principal,
     access: RequestAccess,
     id: string,
+    { duplicateReason }: ApproveApplication,
   ): Promise<ApprovedApplication> {
     return withInstitute(this.db, tenantId, async (tx) => {
       const row = await this.find(tx, tenantId, access, id);
@@ -34,6 +36,11 @@ export class DecisionsService {
 
       // The number comes first: its lock makes other approvals wait until this one is done.
       const studentNo = await nextStudentNo(tx, tenantId);
+      // Looked for behind that lock, so the same child in two approvals is noticed too.
+      const { matches, inOtherBranches } = await findDuplicates(tx, access, row);
+      const duplicates = matches.length + inOtherBranches;
+      if (duplicates > 0 && !duplicateReason) throw possibleDuplicate();
+
       const student = await tx.student.create({
         data: {
           tenantId,
@@ -58,6 +65,7 @@ export class DecisionsService {
         studentId: student.id,
         studentNo,
         guardianId,
+        ...(duplicates > 0 && { duplicates, duplicateReason }),
       });
       return approved(student);
     });

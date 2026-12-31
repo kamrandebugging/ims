@@ -2,6 +2,7 @@ import {
   consentScenarios,
   decisionScenarios,
   documentScenarios,
+  duplicateScenarios,
   officeScenarios,
   publicFormScenarios,
   repeatedFormScenarios,
@@ -15,3 +16,4 @@ consentScenarios(world);
 repeatedFormScenarios(world);
 officeScenarios(world);
 decisionScenarios(world);
+duplicateScenarios(world);
