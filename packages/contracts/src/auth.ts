@@ -26,6 +26,18 @@ export const resetPasswordSchema = z.strictObject({
   password,
 });
 
+/** Parents and students: a code to the phone, no password. */
+const phone = z
+  .string()
+  .trim()
+  .max(30)
+  .regex(/^\+?[\d\s()-]{7,}$/, 'Enter a phone number.');
+
+export const codeRequestSchema = z.strictObject({ phone });
+export const codeVerifySchema = z.strictObject({ phone, code });
+
+export type CodeRequest = z.infer<typeof codeRequestSchema>;
+export type CodeVerify = z.infer<typeof codeVerifySchema>;
 export type Login = z.infer<typeof loginSchema>;
 export type SecondFactor = z.infer<typeof secondFactorSchema>;
 export type ResetPassword = z.infer<typeof resetPasswordSchema>;

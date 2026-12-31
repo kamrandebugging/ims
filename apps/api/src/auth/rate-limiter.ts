@@ -17,6 +17,10 @@ export const LIMITS = {
   secondFactorAddress: { name: 'second-factor:address', max: 30, minutes: 15 },
   resetAccount: { name: 'reset:account', max: 3, minutes: 15 },
   resetAddress: { name: 'reset:address', max: 10, minutes: 15 },
+  codeRequestPhone: { name: 'code-request:phone', max: 3, minutes: 15 },
+  codeRequestAddress: { name: 'code-request:address', max: 30, minutes: 15 },
+  codeVerifyPhone: { name: 'code-verify:phone', max: 5, minutes: 15 },
+  codeVerifyAddress: { name: 'code-verify:address', max: 30, minutes: 15 },
 } satisfies Record<string, Limit>;
 
 /** Counts one attempt and returns the count and the time left, in one step. */

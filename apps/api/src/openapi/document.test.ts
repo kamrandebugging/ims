@@ -70,6 +70,8 @@ describe('OpenAPI document', () => {
     expect(Object.keys(document.paths).sort()).toEqual([
       '/api/v1/auth/login',
       '/api/v1/auth/login/second-factor',
+      '/api/v1/auth/otp/request',
+      '/api/v1/auth/otp/verify',
       '/api/v1/auth/password/forgot',
       '/api/v1/auth/password/reset',
       '/api/v1/auth/totp/setup',
