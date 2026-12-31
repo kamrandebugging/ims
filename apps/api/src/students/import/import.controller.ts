@@ -8,7 +8,12 @@ import {
   Post,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiAcceptedResponse,
+  ApiCookieAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
 import {
   EXCEL_TYPE,
   importCheckSchema,
@@ -16,6 +21,7 @@ import {
   importRequestSchema,
   type ImportUpload,
   importUploadSchema,
+  jobStartedSchema,
   uploadLinkSchema,
 } from '@ims/contracts';
 import { FilesService } from '../../files/files.service.js';
@@ -62,5 +68,19 @@ export class ImportController {
     @CurrentAccess() access: RequestAccess,
   ) {
     return this.imports.check(principal, access, body);
+  }
+
+  /** Follow the import with GET /jobs/:id. */
+  @Post()
+  @RequirePermission('student.manage')
+  @HttpCode(202)
+  @Header('Cache-Control', 'no-store')
+  @ApiAcceptedResponse({ standardSchema: jobStartedSchema })
+  start(
+    @Body({ schema: importRequestSchema }) body: ImportRequest,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    return this.imports.start(principal, access, body);
   }
 }

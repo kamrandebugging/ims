@@ -110,6 +110,15 @@ class Table {
     return Promise.resolve(found.slice(0, take));
   }
 
+  createMany({ data }: { data: Row[] }) {
+    for (const row of data) void this.create({ data: row });
+    return Promise.resolve({ count: data.length });
+  }
+
+  async count({ where }: { where: Where }) {
+    return (await this.findMany({ where })).length;
+  }
+
   updateMany({ where, data }: { where: Where; data: Row }) {
     const found = this.rows.filter((row) => matches(row, where));
     for (const row of found) change(row, data);
@@ -221,6 +230,8 @@ export class FakeDb {
   });
   readonly course = new Table({ status: 'active' });
   readonly batch = new Table({ status: 'active', teacherId: null, room: null });
+  readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
+  readonly importRow = new Table({ data: null, studentId: null });
   readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });
   readonly student = new StudentTable({
     status: 'active',

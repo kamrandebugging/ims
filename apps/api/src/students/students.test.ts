@@ -3,6 +3,7 @@ import {
   familyScenarios,
   identityScenarios,
   importCheckScenarios,
+  importStartScenarios,
   studentScenarios,
 } from '../testing/student-scenarios.js';
 
@@ -11,3 +12,4 @@ studentScenarios(world);
 familyScenarios(world);
 identityScenarios(world);
 importCheckScenarios(world);
+importStartScenarios(world);

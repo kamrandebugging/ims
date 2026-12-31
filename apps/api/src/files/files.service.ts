@@ -203,7 +203,7 @@ export class FilesService {
   }
 
   /** Best effort: the bucket removes what is left in uploads/ after a day. */
-  private async removeUpload(tenantId: string, id: string): Promise<void> {
+  async removeUpload(tenantId: string, id: string): Promise<void> {
     await this.storage.remove(uploadKey(tenantId, id)).catch(() => {
       this.logger.warn({ event: 'upload_not_removed', fileId: id });
     });

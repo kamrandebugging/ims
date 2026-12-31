@@ -1,9 +1,18 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ImportCheck, ImportRequest } from '@ims/contracts';
-import { type Prisma, PrismaClient, withInstitute } from '@ims/db';
+import type { ImportCheck, ImportData, ImportRequest, JobStarted } from '@ims/contracts';
+import {
+  addOutboxEvent,
+  lockInstitute,
+  type Prisma,
+  PrismaClient,
+  recordAudit,
+  withInstitute,
+} from '@ims/db';
+import { LogContext } from '@ims/server';
 import { assertInBranch, canSee } from '../../access/branch-scope.js';
 import { storedIdentity } from '../../admissions/identity.js';
 import { assertOpenBranch } from '../../admissions/new-application.js';
+import { notFound } from '../../auth/errors.js';
 import { Keys } from '../../auth/keys.js';
 import { notUploaded } from '../../files/errors.js';
 import { FilesService } from '../../files/files.service.js';
@@ -12,10 +21,12 @@ import {
   checkFields,
   type CheckedRow,
   findBatches,
+  type GoodRow,
   type KnownBatch,
   type KnownStudent,
   markDuplicates,
 } from './check-rows.js';
+import { nothingToImport } from './errors.js';
 import { readRows } from './workbook.js';
 
 type Transaction = Prisma.TransactionClient;
@@ -28,6 +39,7 @@ export class ImportService {
     @Inject(PrismaClient) private readonly db: PrismaClient,
     @Inject(FilesService) private readonly files: FilesService,
     @Inject(Keys) private readonly keys: Keys,
+    @Inject(LogContext) private readonly logs: LogContext,
   ) {}
 
   /** Says what an import of this file would do. Saves nothing. */
@@ -44,6 +56,109 @@ export class ImportService {
       invalid: count(({ good, duplicate }) => good === null && !duplicate),
       duplicates: count(({ duplicate }) => duplicate),
       problems: rows.flatMap(({ problems }) => problems),
+    };
+  }
+
+  /**
+   * Starts the import and answers at once. The good rows are saved for the worker, so the
+   * file with its identity numbers is not needed any more. The same file starts one job.
+   */
+  async start(
+    principal: Principal,
+    access: RequestAccess,
+    request: ImportRequest,
+  ): Promise<JobStarted> {
+    const { tenantId, userId } = principal;
+    const { fileId, branchId } = request;
+    const known = await withInstitute(this.db, tenantId, (tx) =>
+      this.startedBefore(tx, tenantId, access, fileId),
+    );
+    if (known) return known;
+
+    const rows = await this.checkedRows(principal, access, request);
+    const ready = rows.filter(({ good }) => good !== null).length;
+    if (ready === 0) throw nothingToImport();
+    const work = async (tx: Transaction): Promise<JobStarted> => {
+      await lockInstitute(tx, tenantId);
+      // The second of two taps waits here, and then finds the first.
+      const first = await this.startedBefore(tx, tenantId, access, fileId);
+      if (first) return first;
+      const { id: jobId } = await tx.job.create({
+        data: {
+          tenantId,
+          kind: 'student.import',
+          branchId,
+          fileId,
+          total: ready,
+          createdBy: userId,
+        },
+      });
+      await tx.importRow.createMany({
+        data: rows.map(({ row, good, duplicate, problems }) => ({
+          tenantId,
+          jobId,
+          row,
+          status: good ? 'waiting' : duplicate ? 'skipped' : 'invalid',
+          problems,
+          ...(good && { data: this.saved(good) }),
+        })),
+      });
+      await tx.file.updateMany({ where: { tenantId, id: fileId }, data: { status: 'removed' } });
+      await this.queue(tx, tenantId, jobId);
+      await recordAudit(tx, {
+        tenantId,
+        actor: { type: 'user', userId },
+        action: 'student.import',
+        recordType: 'job',
+        recordId: jobId,
+        after: { branchId, rows: rows.length, ready },
+        requestId: this.logs.requestId(),
+      });
+      return { jobId };
+    };
+    const started = await withInstitute(this.db, tenantId, work, { timeout: 30_000 });
+    await this.files.removeUpload(tenantId, fileId);
+    return started;
+  }
+
+  /** A job that failed goes on where it stopped. */
+  private async startedBefore(
+    tx: Transaction,
+    tenantId: string,
+    access: RequestAccess,
+    fileId: string,
+  ): Promise<JobStarted | null> {
+    const job = await tx.job.findFirst({ where: { tenantId, fileId } });
+    if (!job) return null;
+    if (!job.branchId || !canSee(access, job.branchId)) throw notFound();
+    if (job.status === 'failed') {
+      await tx.job.updateMany({ where: { tenantId, id: job.id }, data: { status: 'waiting' } });
+      await this.queue(tx, tenantId, job.id);
+    }
+    return { jobId: job.id };
+  }
+
+  private queue(tx: Transaction, tenantId: string, jobId: string) {
+    const type = 'student.import';
+    return addOutboxEvent(tx, { queue: 'documents', type, tenantId, payload: { jobId } });
+  }
+
+  private saved(good: GoodRow): ImportData {
+    return {
+      student: {
+        name: good.studentName,
+        dateOfBirth: good.dateOfBirth,
+        gender: good.gender ?? null,
+        address: good.address ?? null,
+        ...storedIdentity(this.keys.identity, good.identityNumber),
+      },
+      guardian: {
+        name: good.guardianName,
+        relation: good.relation,
+        phone: good.guardianPhone,
+        email: good.guardianEmail?.toLowerCase() ?? null,
+      },
+      batchId: good.batchId ?? null,
     };
   }
 

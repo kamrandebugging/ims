@@ -644,3 +644,95 @@ export function importCheckScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+export function importStartScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { excel, upload, owner, collector, person, get, post, inDatabase } = importClient(world);
+  const row = (name: string, day: number, number: string | null = null): ExcelRow => [
+    name,
+    `${day}/04/2015`,
+    null,
+    number,
+    'Parent',
+    'father',
+    '03000000001',
+  ];
+
+  describe('the import of an Excel file', () => {
+    it('answers with a job at once, and the same file starts one job', async () => {
+      const { id, branchId, cookie } = await collector();
+      const file = await excel([
+        row('One Child', 1, IDENTITY),
+        row('Two Child', 99),
+        row('One Child', 1),
+      ]);
+      const body = { fileId: await upload(cookie, file), branchId };
+      const [one, two] = await Promise.all([
+        post('students/import', body, cookie),
+        post('students/import', body, cookie),
+      ]);
+      expect([one.status, two.status]).toEqual([202, 202]);
+      expect(one.body).toEqual(two.body);
+      expect((await post('students/import', body, cookie)).body).toEqual(one.body);
+
+      const { jobId } = one.body as { jobId: string };
+      expect((await get(`jobs/${jobId}`, cookie)).body).toMatchObject({
+        id: jobId,
+        status: 'waiting',
+        done: 0,
+        total: 1,
+        finishedAt: null,
+        result: {
+          imported: 0,
+          skipped: 1,
+          invalid: 1,
+          problems: [
+            { row: 3, column: 'date_of_birth', code: 'date_not_valid' },
+            { row: 4, column: null, code: 'twice_in_file' },
+          ],
+        },
+      });
+      const [waiting, events] = await inDatabase(id, async (tx) => [
+        await tx.importRow.findMany({ where: { tenantId: id, status: 'waiting' } }),
+        await tx.outboxEvent.findMany({ where: { tenantId: id, type: 'student.import' } }),
+      ]);
+      expect(events).toHaveLength(1);
+      expect(waiting).toMatchObject([{ row: 2, data: { student: { name: 'One Child' } } }]);
+      expect(JSON.stringify(waiting)).not.toContain('7654321');
+    });
+
+    it('goes on after a failure when it is started again', async () => {
+      const { id, branchId, cookie } = await owner();
+      const body = { fileId: await upload(cookie, await excel([row('One Child', 1)])), branchId };
+      const { jobId } = (await post('students/import', body, cookie)).body as { jobId: string };
+      await inDatabase(id, (tx) =>
+        tx.job.updateMany({ where: { tenantId: id, id: jobId }, data: { status: 'failed' } }),
+      );
+      expect((await post('students/import', body, cookie)).body).toEqual({ jobId });
+      expect((await get(`jobs/${jobId}`, cookie)).body).toMatchObject({ status: 'waiting' });
+    });
+
+    it('is refused without a good row, and closed to other people', async () => {
+      const boss = await owner();
+      const start = async (rows: ExcelRow[]) => {
+        const fileId = await upload(boss.cookie, await excel(rows));
+        const body = { fileId, branchId: boss.branchId };
+        return { body, answer: await post('students/import', body, boss.cookie) };
+      };
+      const empty = await start([row('Bad Date', 99)]);
+      expect(empty.answer).toMatchObject({ status: 422, body: { code: 'NOTHING_TO_IMPORT' } });
+      const { body, answer } = await start([row('One Child', 1)]);
+      const { jobId } = answer.body as { jobId: string };
+      const outside = [(await owner()).cookie, (await person(boss.id, 'admin', [])).cookie];
+      for (const cookie of outside) {
+        expect((await get(`jobs/${jobId}`, cookie)).status).toBe(404);
+        expect((await post('students/import', body, cookie)).status).toBe(404);
+      }
+      const teacher = await person(boss.id, 'teacher');
+      expect((await get(`jobs/${jobId}`, teacher.cookie)).status).toBe(403);
+      expect((await post('students/import', body, teacher.cookie)).status).toBe(403);
+    });
+  });
+}

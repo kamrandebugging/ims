@@ -236,6 +236,14 @@ export {
   type UpdateStudent,
 } from './student.js';
 export {
+  IMPORT_MESSAGES,
+  importDataSchema,
+  type ImportData,
+  JOB_STATUSES,
+  jobProgressSchema,
+  type JobProgress,
+  jobStartedSchema,
+  type JobStarted,
   EXCEL_TYPE,
   IMPORT_COLUMNS,
   IMPORT_LIMITS,
@@ -250,3 +258,4 @@ export {
   type ImportRequest,
   type ImportUpload,
 } from './student-import.js';
+export { dayOf, today } from './day.js';

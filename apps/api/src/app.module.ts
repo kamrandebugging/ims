@@ -7,6 +7,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
 import { InstituteModule } from './institute/institute.module.js';
 import { StaffModule } from './staff/staff.module.js';
+import { JobsModule } from './jobs/jobs.module.js';
 import { StudentsModule } from './students/students.module.js';
 import { HealthController } from './health/health.controller.js';
 
@@ -25,6 +26,7 @@ export class AppModule {
         StaffModule,
         AdmissionsModule,
         StudentsModule,
+        JobsModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

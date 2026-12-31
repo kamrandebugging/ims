@@ -13,3 +13,9 @@ export const wrongColumns = refusal(
   'Wrong columns',
   'The first sheet does not have the headings of the template. Download the template again.',
 );
+
+export const nothingToImport = refusal(
+  'NOTHING_TO_IMPORT',
+  'Nothing to import',
+  'No row of this file can be imported. Check the file to see why.',
+);

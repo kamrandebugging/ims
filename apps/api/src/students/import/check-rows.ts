@@ -3,6 +3,7 @@ import {
   GENDERS,
   GUARDIAN_RELATIONS,
   guardianFields,
+  IMPORT_MESSAGES,
   type ImportColumn,
   type ImportProblem,
 } from '@ims/contracts';
@@ -49,22 +50,10 @@ export interface CheckedRow {
   duplicate: boolean;
 }
 
-const MESSAGES: Record<Exclude<ImportProblem['code'], 'not_valid'>, string> = {
-  required: 'Fill in this field.',
-  date_not_valid: 'Write a real date of birth, such as 25/04/2015.',
-  phone_not_valid: 'Write a phone number in Pakistan, such as 0300 0000000.',
-  identity_not_collected: 'This institute does not collect these numbers. Leave it empty.',
-  batch_unknown: 'There is no active batch with this course and name in the branch.',
-  batch_not_clear: 'More than one batch has this course and name. Add the student by hand.',
-  batch_full: 'The batch has no free place for this student.',
-  twice_in_file: 'The same student is in an earlier row.',
-  already_here: 'This student is here already.',
-};
-
 const lower = z.string().toLowerCase();
 const RULES: Record<ImportColumn, { schema: z.ZodType; message: string }> = {
   student_name: { schema: changeableFields.name, message: 'Write the full name.' },
-  date_of_birth: { schema: changeableFields.dateOfBirth, message: MESSAGES.date_not_valid },
+  date_of_birth: { schema: changeableFields.dateOfBirth, message: IMPORT_MESSAGES.date_not_valid },
   gender: { schema: lower.pipe(z.enum(GENDERS)), message: `Write ${GENDERS.join(' or ')}.` },
   identity_number: { schema: changeableFields.identityNumber, message: 'Write the 13 digits.' },
   guardian_name: { schema: guardianFields.name, message: 'Write the full name.' },
@@ -72,7 +61,7 @@ const RULES: Record<ImportColumn, { schema: z.ZodType; message: string }> = {
     schema: lower.pipe(z.enum(GUARDIAN_RELATIONS)),
     message: `Write one of: ${GUARDIAN_RELATIONS.join(', ')}.`,
   },
-  guardian_phone: { schema: z.string(), message: MESSAGES.phone_not_valid },
+  guardian_phone: { schema: z.string(), message: IMPORT_MESSAGES.phone_not_valid },
   guardian_email: { schema: guardianFields.email.unwrap(), message: 'Write a real email address.' },
   address: { schema: changeableFields.address, message: 'Write 3 to 300 letters.' },
   course: { schema: z.string().max(200), message: 'The name is too long.' },
@@ -112,11 +101,11 @@ export function checkFields(
       const report = (code: ImportProblem['code'], message: string) =>
         problems.push({ row, column: name, code, message });
       if (!text) {
-        if (required) report('required', MESSAGES.required);
+        if (required) report('required', IMPORT_MESSAGES.required);
         return;
       }
       if (name === 'identity_number' && !collectIdentity) {
-        report('identity_not_collected', MESSAGES.identity_not_collected);
+        report('identity_not_collected', IMPORT_MESSAGES.identity_not_collected);
         return;
       }
       const { schema, message } = RULES[name];
@@ -177,7 +166,7 @@ export function markDuplicates(
     if (match || twice) {
       const code = match ? 'already_here' : 'twice_in_file';
       const number = match?.studentNo ? ` The number is ${match.studentNo}.` : '';
-      refuse(checked, null, code, MESSAGES[code] + number);
+      refuse(checked, null, code, IMPORT_MESSAGES[code] + number);
       checked.duplicate = true;
       continue;
     }
@@ -196,11 +185,11 @@ export function findBatches(rows: CheckedRow[], batches: KnownBatch[]): void {
     if (!good || (!good.course && !good.batch)) continue;
     const found = byName.get(keyOf(good.course ?? '', good.batch ?? '')) ?? [];
     const [batch] = found;
-    if (!batch) refuse(checked, 'batch', 'batch_unknown', MESSAGES.batch_unknown);
+    if (!batch) refuse(checked, 'batch', 'batch_unknown', IMPORT_MESSAGES.batch_unknown);
     else if (found.length > 1) {
-      refuse(checked, 'batch', 'batch_not_clear', MESSAGES.batch_not_clear);
+      refuse(checked, 'batch', 'batch_not_clear', IMPORT_MESSAGES.batch_not_clear);
     } else if (free.get(batch.id)! < 1) {
-      refuse(checked, 'batch', 'batch_full', MESSAGES.batch_full);
+      refuse(checked, 'batch', 'batch_full', IMPORT_MESSAGES.batch_full);
     } else {
       free.set(batch.id, free.get(batch.id)! - 1);
       good.batchId = batch.id;

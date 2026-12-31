@@ -71,6 +71,8 @@ model Tenant {
   courses          Course[]
   batches          Batch[]
   enrollments      Enrollment[]
+  jobs             Job[]
+  importRows       ImportRow[]
 
   @@map("tenants")
 }
@@ -134,6 +136,7 @@ model File {
 
   logoOf   TenantSettings[]
   document Document?
+  jobs     Job[]
 
   @@unique([tenantId, id])
   @@map("files")
@@ -256,6 +259,7 @@ model Student {
   status      String            @default("active")
   enrollments Enrollment[]
   documents   Document[]
+  importRows  ImportRow[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, studentNo])
@@ -352,6 +356,7 @@ model Branch {
   applications Application[]
   students     Student[]
   batches      Batch[]
+  jobs         Job[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -394,6 +399,7 @@ model User {
   invitedStaff        StaffInvitation[]
   enteredApplications Application[]     @relation("entered")
   decidedApplications Application[]     @relation("decided")
+  jobs                Job[]
 
   @@map("users")
 }
@@ -751,4 +757,54 @@ model Enrollment {
   @@index([tenantId, batchId, status])
   @@index([tenantId, studentId])
   @@map("enrollments")
+}
+
+// Work in the background that a person follows on the screen.
+model Job {
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  tenant     Tenant    @relation(fields: [tenantId], references: [id])
+  // student.import, and later the invoices of a month and large reports.
+  kind       String
+  // waiting, running, done or failed.
+  status     String    @default("waiting")
+  branchId   String?   @map("branch_id") @db.Uuid
+  branch     Branch?   @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  // One job for each file, so a second tap finds the first job.
+  fileId     String?   @map("file_id") @db.Uuid
+  file       File?     @relation(fields: [tenantId, fileId], references: [tenantId, id], onDelete: Restrict)
+  // What is done of the total, for the progress on the screen.
+  done       Int       @default(0)
+  total      Int
+  createdBy  String    @map("created_by") @db.Uuid
+  creator    User      @relation(fields: [createdBy], references: [id])
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  rows ImportRow[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, fileId])
+  @@map("jobs")
+}
+
+// One row of an Excel file and what happened to it.
+model ImportRow {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  jobId     String   @map("job_id") @db.Uuid
+  job       Job      @relation(fields: [tenantId, jobId], references: [tenantId, id])
+  // The row number in Excel.
+  row       Int
+  // waiting, imported, skipped or invalid.
+  status    String
+  // Only while it waits. Identity numbers are encrypted here too.
+  data      Json?
+  problems  Json     @default("[]")
+  studentId String?  @map("student_id") @db.Uuid
+  student   Student? @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, jobId, row])
+  @@index([tenantId, studentId])
+  @@map("import_rows")
 }
