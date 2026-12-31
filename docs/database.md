@@ -70,7 +70,7 @@ The fee settings are for invoices made from now on. An invoice copies the dates,
 
 ## Applications
 
-`applications` holds every request for admission, from the public form (`online`) and from the office. The public form has no login: `findInstituteBySlug` finds the active institute of a web name as `ims_auth`. A row cannot be stored without the version and language of the consent text that was accepted. The texts are in `CONSENT_TEXTS` in `packages/contracts`; never change one that was in use, add a new version. A B-Form or CNIC number is encrypted with a key from `AUTH_SECRET`, with a keyed hash to compare and the last 4 digits to show, so changing `AUTH_SECRET` needs these columns to be written again.
+`applications` holds every request for admission, from the public form (`online`) and from the office. The public form has no login: `findInstituteBySlug` finds the active institute of a web name as `ims_auth`. A row cannot be stored without the version and language of the consent text that was accepted. The texts are in `CONSENT_TEXTS` in `packages/contracts`; never change one that was in use, add a new version. A B-Form or CNIC number is encrypted with a key from `AUTH_SECRET`, with a keyed hash to compare and the last 4 digits to show, so changing `AUTH_SECRET` needs these columns to be written again. A number is only accepted while `tenant_settings.collect_identity` is on; a new institute starts with it off.
 
 ## Students and guardians
 

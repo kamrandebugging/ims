@@ -16,7 +16,12 @@ import { Keys } from '../auth/keys.js';
 import { FilesService } from '../files/files.service.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { findDuplicates } from './duplicates.js';
-import { assertOpenBranch, attachDocuments, storedApplication } from './new-application.js';
+import {
+  assertMayStoreIdentity,
+  assertOpenBranch,
+  attachDocuments,
+  storedApplication,
+} from './new-application.js';
 
 type Row = Prisma.ApplicationGetPayload<object>;
 
@@ -76,6 +81,7 @@ export class ApplicationsService {
     return withInstitute(this.db, tenantId, async (tx) => {
       assertInBranch(access, form);
       await assertOpenBranch(tx, tenantId, form.branchId);
+      await assertMayStoreIdentity(tx, tenantId, form.student.identityNumber);
       const row = await tx.application.create({
         data: {
           ...data,

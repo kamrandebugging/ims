@@ -91,6 +91,8 @@ export const publicFormSchema = z.object({
     logoUrl: z.url().nullable(),
   }),
   branches: z.array(z.object({ id: z.uuid(), name: z.string(), city: z.string().nullable() })),
+  /** Whether to show the field for a B-Form or CNIC number. */
+  collectIdentity: z.boolean(),
   /** Show both texts, each with an empty box. Send the version back. */
   consent: z.object({
     version: z.string(),

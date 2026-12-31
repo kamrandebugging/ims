@@ -2555,6 +2555,9 @@
                         "applyAdvance": {
                           "type": "boolean"
                         },
+                        "collectIdentity": {
+                          "type": "boolean"
+                        },
                         "studentNoPrefix": {
                           "type": "string",
                           "pattern": "^[A-Z]{1,6}$"
@@ -2573,6 +2576,7 @@
                         "lateJoinPercent",
                         "paymentOrder",
                         "applyAdvance",
+                        "collectIdentity",
                         "studentNoPrefix"
                       ]
                     }
@@ -2672,6 +2676,9 @@
                         ]
                       },
                       "applyAdvance": {
+                        "type": "boolean"
+                      },
+                      "collectIdentity": {
                         "type": "boolean"
                       },
                       "studentNoPrefix": {
@@ -2795,6 +2802,9 @@
                         "applyAdvance": {
                           "type": "boolean"
                         },
+                        "collectIdentity": {
+                          "type": "boolean"
+                        },
                         "studentNoPrefix": {
                           "type": "string",
                           "pattern": "^[A-Z]{1,6}$"
@@ -2813,6 +2823,7 @@
                         "lateJoinPercent",
                         "paymentOrder",
                         "applyAdvance",
+                        "collectIdentity",
                         "studentNoPrefix"
                       ]
                     }
@@ -4031,6 +4042,9 @@
                         ]
                       }
                     },
+                    "collectIdentity": {
+                      "type": "boolean"
+                    },
                     "consent": {
                       "type": "object",
                       "properties": {
@@ -4063,6 +4077,7 @@
                   "required": [
                     "institute",
                     "branches",
+                    "collectIdentity",
                     "consent"
                   ]
                 }
@@ -6929,6 +6944,11 @@
                     "type": "string",
                     "minLength": 3,
                     "maxLength": 300
+                  },
+                  "identityNumber": {
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^\\d{5}-?\\d{7}-?\\d$"
                   },
                   "status": {
                     "type": "string",

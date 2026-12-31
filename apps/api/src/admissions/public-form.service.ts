@@ -23,7 +23,12 @@ import { notFound } from '../auth/errors.js';
 import { Keys } from '../auth/keys.js';
 import { LIMITS, RateLimiter } from '../auth/rate-limiter.js';
 import { FilesService } from '../files/files.service.js';
-import { assertOpenBranch, attachDocuments, storedApplication } from './new-application.js';
+import {
+  assertMayStoreIdentity,
+  assertOpenBranch,
+  attachDocuments,
+  storedApplication,
+} from './new-application.js';
 
 /** The same form again in this time is a double tap or a page that was sent again. */
 const SAME_FORM_HOURS = 24;
@@ -48,6 +53,8 @@ export class PublicFormService {
           where: { tenantId, status: 'active' },
           orderBy: { id: 'asc' },
         }),
+        collectIdentity: (await tx.tenantSettings.findUnique({ where: { tenantId } }))
+          ?.collectIdentity,
         consent: {
           version: CURRENT_CONSENT,
           language,
@@ -76,6 +83,7 @@ export class PublicFormService {
       if (same) return { status: 'received', reference: same.reference };
 
       await assertOpenBranch(tx, tenantId, form.branchId);
+      await assertMayStoreIdentity(tx, tenantId, form.student.identityNumber);
       const { id, reference } = await tx.application.create({
         data: { ...data, tenantId, formHash, source: 'online' },
       });

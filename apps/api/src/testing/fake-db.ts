@@ -215,6 +215,7 @@ export class FakeDb {
   readonly file = new Table({ status: 'pending' });
   readonly tenantSettings = new Table({
     logoFileId: null,
+    collectIdentity: false,
     studentNoPrefix: 'A',
     lastStudentNo: 0,
   });

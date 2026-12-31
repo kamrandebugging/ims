@@ -26,7 +26,13 @@ import { LogContext } from '@ims/server';
 import { assertInBranch } from '../access/branch-scope.js';
 import { findDuplicates } from '../admissions/duplicates.js';
 import { possibleDuplicate } from '../admissions/errors.js';
-import { assertOpenBranch, attachDocuments, storedPeople } from '../admissions/new-application.js';
+import { storedIdentity } from '../admissions/identity.js';
+import {
+  assertMayStoreIdentity,
+  assertOpenBranch,
+  attachDocuments,
+  storedPeople,
+} from '../admissions/new-application.js';
 import { Keys } from '../auth/keys.js';
 import { notFound } from '../auth/errors.js';
 import { FilesService } from '../files/files.service.js';
@@ -37,6 +43,8 @@ import { studentsIn, visibleStudents } from './own-students.js';
 
 type Transaction = Prisma.TransactionClient;
 type Row = Prisma.StudentGetPayload<object>;
+
+const NO_IDENTITY = { identitySealed: null, identityHash: null, identityLast4: null };
 
 const day = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -91,6 +99,7 @@ export class StudentsService {
     return withInstitute(this.db, tenantId, async (tx) => {
       assertInBranch(access, input);
       await assertOpenBranch(tx, tenantId, branchId);
+      await assertMayStoreIdentity(tx, tenantId, input.student.identityNumber);
       const studentNo = await nextStudentNo(tx, tenantId);
       const { matches, inOtherBranches } = await findDuplicates(tx, access, {
         tenantId,
@@ -140,11 +149,20 @@ export class StudentsService {
         assertInBranch(access, { branchId: change.branchId });
         await assertOpenBranch(tx, tenantId, change.branchId);
       }
-      const { dateOfBirth, ...rest } = change;
-      const data = { ...rest, ...(dateOfBirth && { dateOfBirth: new Date(dateOfBirth) }) };
+      await assertMayStoreIdentity(tx, tenantId, change.identityNumber);
+      const { dateOfBirth, identityNumber, ...rest } = change;
+      const data = {
+        ...rest,
+        ...(dateOfBirth && { dateOfBirth: new Date(dateOfBirth) }),
+        ...(identityNumber && storedIdentity(this.keys.identity, identityNumber)),
+        ...(identityNumber === null && NO_IDENTITY),
+      };
       const old = { ...before };
       const row = await tx.student.update({ where: { tenantId_id: { tenantId, id } }, data });
-      const changed = Object.keys(change) as (keyof Row)[];
+      // The audit log gets the last 4 digits, never the number.
+      const changed = Object.keys(change).map((field) =>
+        field === 'identityNumber' ? 'identityLast4' : field,
+      ) as (keyof Row)[];
       const only = (from: Row) => Object.fromEntries(changed.map((field) => [field, from[field]]));
       await this.audit(tx, userId, 'student.update', row, only(old), only(row));
       return this.shown(tx, row, true, await visibleStudents(tx, principal, access));

@@ -96,6 +96,8 @@ model TenantSettings {
   logoFileId      String?  @map("logo_file_id") @db.Uuid
   logo            File?    @relation(fields: [tenantId, logoFileId], references: [tenantId, id], onDelete: Restrict, map: "tenant_settings_logo_fkey")
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // B-Form and CNIC numbers are only asked for when the institute needs them.
+  collectIdentity Boolean  @default(false) @map("collect_identity")
   // The letters and the last number that was given. The number only goes up.
   studentNoPrefix String   @default("A") @map("student_no_prefix")
   lastStudentNo   Int      @default(0) @map("last_student_no")

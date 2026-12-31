@@ -3,7 +3,7 @@ import type { Prisma } from '@ims/db';
 import { randomInt } from 'node:crypto';
 import { notFound } from '../auth/errors.js';
 import { storedPhone } from '../institute/phone.js';
-import { consentOutdated, documentNotReady } from './errors.js';
+import { consentOutdated, documentNotReady, identityNotCollected } from './errors.js';
 import { storedIdentity } from './identity.js';
 
 /** Easy to read aloud: no 0, O, 1, I or L. */
@@ -56,6 +56,17 @@ export function storedApplication(form: PublicApplication, identityKey: Buffer) 
     consentedAt: now,
     whatsappConsentedAt: consent.whatsapp ? now : null,
   };
+}
+
+/** A number that nobody needs is not stored at all. */
+export async function assertMayStoreIdentity(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  identityNumber: string | null | undefined,
+): Promise<void> {
+  if (!identityNumber) return;
+  const settings = await tx.tenantSettings.findUnique({ where: { tenantId } });
+  if (!settings?.collectIdentity) throw identityNotCollected();
 }
 
 /** Nobody applies to a branch that is closed. */

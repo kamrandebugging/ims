@@ -31,6 +31,8 @@ export const updateStudentSchema = z
     dateOfBirth: changeableFields.dateOfBirth,
     gender: z.enum(GENDERS).nullable(),
     address: changeableFields.address.nullable(),
+    /** Null removes the number. */
+    identityNumber: changeableFields.identityNumber.nullable(),
     status: z.enum(STUDENT_STATUSES),
     branchId: z.uuid(),
   })

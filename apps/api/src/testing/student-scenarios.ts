@@ -1,7 +1,7 @@
-import type { Student, StudentList, UploadLink } from '@ims/contracts';
+import type { PublicForm, Student, StudentList, UploadLink } from '@ims/contracts';
 import type { Prisma } from '@ims/db';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { admissionClient } from './admission-scenarios.js';
+import { admissionClient, form, IDENTITY } from './admission-scenarios.js';
 import { png } from './images.js';
 import type { InstituteWorld } from './institute-scenarios.js';
 import { newPhone } from './phone.js';
@@ -366,6 +366,60 @@ export function familyScenarios(world: InstituteWorld): void {
       const application = (await enter(cookie, branchId, { documents })).body;
       const { student } = (await approve(cookie, application.id)).body;
       expect((await profile(cookie, student.id)).private!.documents).toMatchObject(documents);
+    });
+  });
+}
+
+export function identityScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { add, profile, owner, collector, apply, get, patch, inDatabase } = studentClient(world);
+  const born = '2016-05-04';
+  const withNumber = {
+    student: { name: 'Ayesha Khan', dateOfBirth: born, identityNumber: IDENTITY },
+  };
+
+  describe('an identity number', () => {
+    it('is not collected until the institute needs it', async () => {
+      const { slug, branchId, cookie } = await owner();
+      const refused = { status: 422, body: { code: 'IDENTITY_NOT_COLLECTED' } };
+      expect(await add(cookie, branchId, '', withNumber)).toMatchObject(refused);
+      expect(await apply(slug, form(branchId, withNumber))).toMatchObject(refused);
+      const { id } = (await add(cookie, branchId, 'No Number')).body;
+      const change = await patch(`students/${id}`, { identityNumber: IDENTITY }, cookie);
+      expect(change.status).toBe(422);
+      const asked = async () =>
+        ((await get(`public/${slug}/application-form`, '')).body as PublicForm).collectIdentity;
+      expect(await asked()).toBe(false);
+      await patch('institute', { settings: { collectIdentity: true } }, cookie);
+      expect(await asked()).toBe(true);
+      expect((await apply(slug, form(branchId, withNumber))).status).toBe(201);
+    });
+
+    it('shows only its last 4 digits, and can be changed and removed', async () => {
+      const { id, branchId, cookie } = await collector();
+      const { body } = await add(cookie, branchId, '', withNumber);
+      expect(body.private!.identityLast4).toBe('3218');
+      const row = () =>
+        inDatabase(id, async (tx) => ({
+          ...(await tx.student.findFirst({ where: { tenantId: id, id: body.id } }))!,
+        }));
+      const first = await row();
+      expect(first.identitySealed).not.toContain('7654321');
+
+      await patch(`students/${body.id}`, { identityNumber: '00000-1111111-9' }, cookie);
+      expect((await profile(cookie, body.id)).private!.identityLast4).toBe('1119');
+      expect((await row()).identityHash).not.toBe(first.identityHash);
+      await patch(`students/${body.id}`, { identityNumber: null }, cookie);
+      expect(await row()).toMatchObject({
+        identitySealed: null,
+        identityHash: null,
+        identityLast4: null,
+      });
+      const audit = JSON.stringify(await world.auditRows(id));
+      expect(audit).toContain('1119');
+      expect(audit).not.toMatch(/7654321|1111111/);
     });
   });
 }
