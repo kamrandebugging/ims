@@ -558,3 +558,112 @@ export function staffRemovalScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+/** Every state of a link, and every kind of person who can open it. */
+export function linkSafetyScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { get, owner, invite, linkTo, accept, cookieOf, inDatabase } = staffClient(world);
+  const REFUSED = {
+    status: 400,
+    code: 'INVALID_INVITATION',
+    detail:
+      'This link is wrong, cancelled, already used or too old. Ask your institute for a new one.',
+  };
+
+  async function invited(contact = newPhone()) {
+    const boss = await owner();
+    expect((await invite(boss.cookie, 'teacher', { contact, name: 'Private Name' })).status).toBe(
+      201,
+    );
+    return { boss, contact, token: await linkTo(contact) };
+  }
+
+  describe('an invitation link', () => {
+    it('that is too old does nothing', async () => {
+      const { boss, contact, token } = await invited();
+      await inDatabase(boss.id, (tx) =>
+        tx.staffInvitation.updateMany({ where: {}, data: { expiresAt: new Date() } }),
+      );
+      expect((await accept(token)).body).toMatchObject(REFUSED);
+      expect(await world.account(contact)).toBeNull();
+    });
+
+    it('that was changed or made up tells nothing', async () => {
+      const { boss, contact, token } = await invited();
+      for (const wrong of [
+        `${token}x`,
+        token.slice(0, -1),
+        token.toUpperCase(),
+        boss.id,
+        "' OR 1=1 --",
+        '../../me',
+      ]) {
+        const { body } = await accept(wrong);
+        expect(body).toMatchObject(REFUSED);
+        const text = JSON.stringify(body);
+        for (const secret of ['Private Name', contact, boss.name, boss.id]) {
+          expect(text).not.toContain(secret);
+        }
+      }
+      expect((await accept(token)).status).toBe(200);
+    });
+
+    it('opened twice at the same moment lets one in', async () => {
+      const { boss, contact, token } = await invited();
+      const answers = await Promise.all([accept(token), accept(token), accept(token)]);
+      expect(answers.map(({ status }) => status).filter((status) => status === 200)).toHaveLength(
+        1,
+      );
+      const user = (await world.account(contact))!;
+      const members = await inDatabase(boss.id, (tx) =>
+        tx.membership.findMany({ where: { tenantId: boss.id, userId: user.id } }),
+      );
+      expect(members).toHaveLength(1);
+      expect((await get('me', await cookieOf(contact))).status).toBe(200);
+    });
+
+    it('for a person with an account needs its password and never changes it', async () => {
+      const contact = newPhone();
+      const first = await invited(contact);
+      expect((await accept(first.token)).status).toBe(200);
+      const before = await world.account(contact);
+
+      const { boss, token } = await invited(contact);
+      expect((await accept(token, 'another-good-password-9')).body).toMatchObject({
+        status: 403,
+        code: 'ACCOUNT_EXISTS',
+      });
+      expect((await accept(token)).status).toBe(200);
+      expect(await world.account(contact)).toEqual(before);
+      const me = (await get('me', await cookieOf(contact))).body as { institutes: object[] };
+      expect(me.institutes).toHaveLength(2);
+      expect(me.institutes).toContainEqual(expect.objectContaining({ id: boss.id }));
+    });
+
+    it('cannot be used to guess that password', async () => {
+      const contact = newPhone();
+      await accept((await invited(contact)).token);
+      const { token } = await invited(contact);
+      for (let tries = 0; tries < 5; tries += 1) {
+        expect((await accept(token, `wrong-password-${tries}`)).status).toBe(403);
+      }
+      expect((await accept(token)).status).toBe(429);
+    });
+
+    it('stays usable after a weak password', async () => {
+      const { token } = await invited();
+      expect((await accept(token, 'pakistan123')).body).toMatchObject({ code: 'WEAK_PASSWORD' });
+      expect((await accept(token)).status).toBe(200);
+    });
+
+    it('of an institute that is closed does nothing', async () => {
+      const { boss, token } = await invited();
+      await inDatabase(boss.id, (tx) =>
+        tx.tenant.update({ where: { id: boss.id }, data: { status: 'suspended' } }),
+      );
+      expect((await accept(token)).body).toMatchObject(REFUSED);
+    });
+  });
+}

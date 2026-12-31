@@ -1,5 +1,6 @@
 import {
   invitationScenarios,
+  linkSafetyScenarios,
   staffAccessScenarios,
   staffListScenarios,
   staffRemovalScenarios,
@@ -11,3 +12,4 @@ invitationScenarios(world);
 staffAccessScenarios(world);
 staffListScenarios(world);
 staffRemovalScenarios(world);
+linkSafetyScenarios(world);
