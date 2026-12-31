@@ -16,6 +16,7 @@ export { lockInstitute, withInstitute } from './institute.js';
 export { findInstituteBySlug, findInvitingInstitute } from './link.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
+export { nextStudentNo } from './student-no.js';
 export { findOwnMemberships, type OwnMembership } from './person.js';
 export { PrismaClient };
 

@@ -17,6 +17,10 @@ describe('an application in the database', () => {
     ['an identity number without its encrypted form', { identityLast4: '1234' }],
     ['a phone number in another form', { guardianPhone: '0300 0000000' }],
     ['another source', { source: 'email' }],
+    ['a rejection without a reason', { status: 'rejected' as const, decidedAt: new Date() }],
+    ['a decision by nobody', { status: 'approved' as const }],
+    ['an office application by nobody', { source: 'office', consentMethod: 'paper' }],
+    ['a paper form from the internet', { consentMethod: 'paper' }],
   ])('refuses %s', async (_, wrong) => {
     const tenantId = randomUUID();
     await inRollback(db, tenantId, async (tx) => {

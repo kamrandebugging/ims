@@ -66,6 +66,8 @@ model Tenant {
   academicSessions AcademicSession[]
   staffInvitations StaffInvitation[]
   applications     Application[]
+  students         Student[]
+  guardians        Guardian[]
 
   @@map("tenants")
 }
@@ -91,6 +93,9 @@ model TenantSettings {
   logoFileId      String?  @map("logo_file_id") @db.Uuid
   logo            File?    @relation(fields: [tenantId, logoFileId], references: [tenantId, id], onDelete: Restrict, map: "tenant_settings_logo_fkey")
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // The letters and the last number that was given. The number only goes up.
+  studentNoPrefix String   @default("A") @map("student_no_prefix")
+  lastStudentNo   Int      @default(0) @map("last_student_no")
 
   @@map("tenant_settings")
 }
@@ -190,12 +195,24 @@ model Application {
   consentVersion      String    @map("consent_version")
   consentLanguage     String    @map("consent_language")
   consentedAt         DateTime  @map("consented_at") @db.Timestamptz(3)
+  // online_form, paper or spoken.
+  consentMethod       String    @default("online_form") @map("consent_method")
   // A separate choice. Null: no messages on WhatsApp.
   whatsappConsentedAt DateTime? @map("whatsapp_consented_at") @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  // The staff member who entered an office application.
+  enteredBy String? @map("entered_by") @db.Uuid
+  enterer   User?   @relation("entered", fields: [enteredBy], references: [id], onDelete: Restrict)
+
+  decidedBy       String?   @map("decided_by") @db.Uuid
+  decider         User?     @relation("decided", fields: [decidedBy], references: [id], onDelete: Restrict)
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?   @map("rejection_reason")
+
+  student   Student?
   documents Document[]
 
   @@unique([tenantId, id])
@@ -203,6 +220,75 @@ model Application {
   @@index([tenantId, status, id])
   @@index([tenantId, formHash])
   @@map("applications")
+}
+
+// A child or adult who learns here. Made by the approval of an application, once.
+model Student {
+  id             String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  tenant         Tenant       @relation(fields: [tenantId], references: [id])
+  branchId       String       @map("branch_id") @db.Uuid
+  branch         Branch       @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  // For people, for example A-0012. Given once and never used again.
+  studentNo      String       @map("student_no")
+  name           String
+  dateOfBirth    DateTime     @map("date_of_birth") @db.Date
+  gender         String?
+  identitySealed String?      @map("identity_sealed")
+  identityHash   String?      @map("identity_hash")
+  identityLast4  String?      @map("identity_last4")
+  address        String?
+  applicationId  String?      @map("application_id") @db.Uuid
+  application    Application? @relation(fields: [tenantId, applicationId], references: [tenantId, id])
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // Left the institute's records. The row stays for fees and results.
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  guardians StudentGuardian[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, studentNo])
+  @@unique([tenantId, applicationId])
+  @@index([tenantId, dateOfBirth])
+  @@index([tenantId, identityHash])
+  @@map("students")
+}
+
+// A parent or guardian. One can have several children here.
+model Guardian {
+  id                  String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  tenant              Tenant    @relation(fields: [tenantId], references: [id])
+  // Set when the guardian has a login for the parent portal.
+  userId              String?   @map("user_id") @db.Uuid
+  user                User?     @relation(fields: [userId], references: [id])
+  name                String
+  phone               String
+  email               String?
+  // Null: no messages on WhatsApp.
+  whatsappConsentedAt DateTime? @map("whatsapp_consented_at") @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  students StudentGuardian[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, phone])
+  @@map("guardians")
+}
+
+model StudentGuardian {
+  tenantId   String   @map("tenant_id") @db.Uuid
+  studentId  String   @map("student_id") @db.Uuid
+  guardianId String   @map("guardian_id") @db.Uuid
+  relation   String
+  student    Student  @relation(fields: [tenantId, studentId], references: [tenantId, id])
+  guardian   Guardian @relation(fields: [tenantId, guardianId], references: [tenantId, id])
+
+  @@id([tenantId, studentId, guardianId])
+  @@index([tenantId, guardianId])
+  @@map("student_guardians")
 }
 
 // A file that belongs to an application. One file belongs to one application.
@@ -246,6 +332,7 @@ model Branch {
   // Other tables point here with both columns, so a row cannot name another institute's branch.
   invitations  StaffInvitationBranch[]
   applications Application[]
+  students     Student[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -279,12 +366,15 @@ model User {
   memberships Membership[]
   auditLogs   AuditLog[]
 
-  authenticator  Authenticator?
-  trustedDevices TrustedDevice[]
-  passwordResets PasswordReset[]
-  sessions       AuthSession[]
-  files          File[]
-  invitedStaff   StaffInvitation[]
+  authenticator       Authenticator?
+  trustedDevices      TrustedDevice[]
+  passwordResets      PasswordReset[]
+  sessions            AuthSession[]
+  files               File[]
+  guardians           Guardian[]
+  invitedStaff        StaffInvitation[]
+  enteredApplications Application[]     @relation("entered")
+  decidedApplications Application[]     @relation("decided")
 
   @@map("users")
 }

@@ -11,7 +11,7 @@ export interface BranchAccess {
   branchIds: readonly string[];
 }
 
-const canSee = (access: BranchAccess, branchId: string) =>
+export const canSee = (access: BranchAccess, branchId: string) =>
   access.allBranches || access.branchIds.includes(branchId);
 
 /**

@@ -1,3 +1,4 @@
+import { newPhone } from './phone.js';
 import {
   DEFAULT_FEATURES,
   FEATURES,
@@ -6,7 +7,6 @@ import {
   type Me,
   type SignedUp,
 } from '@ims/contracts';
-import { randomInt } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SessionService } from '../session/session.service.js';
 import { signupClient, type SignupWorld } from './signup-scenarios.js';
@@ -19,7 +19,7 @@ export function featureScenarios(world: SignupWorld): void {
   const { post, get, form, codeFor, cookieOf } = signupClient(world);
 
   async function signUp(type: InstituteType) {
-    const phone = `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
+    const phone = newPhone();
     const created = await post('signup', form(phone, await codeFor(phone), type));
     const { institute } = created.body as unknown as SignedUp;
     return { id: institute.id, cookie: await cookieOf(phone) };

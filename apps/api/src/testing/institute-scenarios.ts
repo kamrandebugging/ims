@@ -1,3 +1,4 @@
+import { newPhone } from './phone.js';
 import { DEFAULT_SETTINGS, INSTITUTE_TYPES } from '@ims/contracts';
 import type {
   AcademicSession,
@@ -9,7 +10,7 @@ import type {
   SignedUp,
   UploadLink,
 } from '@ims/contracts';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SessionService } from '../session/session.service.js';
@@ -52,7 +53,7 @@ export function instituteClient(world: InstituteWorld) {
   const [patch, put, remove] = [send('patch'), send('put'), send('delete')];
 
   async function owner(type = 'academy') {
-    const phone = `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
+    const phone = newPhone();
     const created = await post('signup', form(phone, await codeFor(phone), type));
     const { institute, branch } = created.body as unknown as SignedUp;
     return {
@@ -508,6 +509,8 @@ export function feeSettingScenarios(world: InstituteWorld): void {
     lateJoinPercent: 50,
     paymentOrder: 'oldest_first',
     applyAdvance: true,
+    // Not about fees, but changed in the same place.
+    studentNoPrefix: 'A',
   };
   const settingsOf = async (cookie: string) =>
     ((await get('institute', cookie)).body as Institute).settings;
@@ -584,6 +587,7 @@ export function feeSettingScenarios(world: InstituteWorld): void {
       [{ lateFeePaisa: 10_000_001 }],
       [{ lateJoinPercent: 101 }],
       [{ paymentOrder: 'newest_first' }],
+      [{ studentNoPrefix: 'a-1' }],
       [{ grouping: 'class_section' }],
     ])('refuse %j', async (settings) => {
       expect((await patch('institute', { settings }, (await owner()).cookie)).status).toBe(400);

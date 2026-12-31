@@ -1,6 +1,9 @@
 import {
   consentScenarios,
+  decisionScenarios,
   documentScenarios,
+  duplicateScenarios,
+  officeScenarios,
   publicFormScenarios,
   repeatedFormScenarios,
 } from '../src/testing/admission-scenarios.js';
@@ -11,3 +14,6 @@ publicFormScenarios(world);
 documentScenarios(world);
 consentScenarios(world);
 repeatedFormScenarios(world);
+officeScenarios(world);
+decisionScenarios(world);
+duplicateScenarios(world);

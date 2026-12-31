@@ -1,6 +1,7 @@
+import { newPhone } from './phone.js';
 import type { Feature, Message, SignedUp } from '@ims/contracts';
 import { INSTITUTE_TYPES, ROLE_BASES } from '@ims/contracts';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { stepAt, totpCode } from '../auth/totp.js';
@@ -23,7 +24,6 @@ export const SIGNUP_PASSWORD = 'market-candle-58-چراغ';
 const PASSWORD = SIGNUP_PASSWORD;
 
 // Never a real number: nothing in Pakistan starts with +920.
-const newPhone = () => `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
 
 /** Calls the API as the web app would. */
 export function signupClient(world: SignupWorld) {

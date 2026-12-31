@@ -1,12 +1,19 @@
-import type { Application, ApplicationReceived, PublicForm, UploadLink } from '@ims/contracts';
+import { newPhone } from './phone.js';
+import type {
+  Application,
+  ApplicationList,
+  ApplicationReceived,
+  ApprovedApplication,
+  PublicForm,
+  UploadLink,
+} from '@ims/contracts';
 import { PrismaClient, type Prisma, withInstitute } from '@ims/db';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { pdf, png } from './images.js';
 import { instituteClient, type InstituteWorld } from './institute-scenarios.js';
 
 // Never a real number: nothing in Pakistan starts with +920.
-export const newPhone = () => `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
 // Made up. No real number starts with 00000.
 export const IDENTITY = '00000-7654321-8';
 
@@ -42,7 +49,29 @@ export function admissionClient(world: InstituteWorld) {
     const done = await client.post(`public/${slug}/documents/${fileId}/complete`, {});
     return { fileId, link: upload.url, done };
   }
-  return { ...client, apply, inDatabase, stored, upload };
+  /** Entered by the office, with a signed paper form. */
+  const enter = async (cookie: string, branchId: string, more: object = {}) => {
+    const { consent, ...rest } = form(branchId, more);
+    const body = { ...rest, consent: { ...consent, method: 'paper' } };
+    const answer = await client.post('applications', body, cookie);
+    return { status: answer.status, body: answer.body as unknown as Application };
+  };
+  const approve = async (cookie: string, id: string, body: object = {}) => {
+    const answer = await client.post(`applications/${id}/approve`, body, cookie);
+    return { status: answer.status, body: answer.body as unknown as ApprovedApplication };
+  };
+  const reject = (cookie: string, id: string, reason = 'No free place') =>
+    client.post(`applications/${id}/reject`, { reason }, cookie);
+  const people = (tenantId: string) =>
+    inDatabase(tenantId, async (tx) => {
+      const page = { where: { tenantId }, orderBy: { id: 'asc' as const } };
+      return {
+        students: await tx.student.findMany(page),
+        guardians: await tx.guardian.findMany(page),
+        links: await tx.studentGuardian.findMany({ where: { tenantId } }),
+      };
+    });
+  return { ...client, apply, enter, approve, reject, people, inDatabase, stored, upload };
 }
 
 export function publicFormScenarios(world: InstituteWorld): void {
@@ -332,6 +361,406 @@ export function repeatedFormScenarios(world: InstituteWorld): void {
       expect({ status, body }).toMatchObject({ status: 429, body: { code: 'TOO_MANY_REQUESTS' } });
       expect(body['detail']).toMatch(/^Please try again in \d+ minutes\.$/);
       expect(await stored(id)).toHaveLength(10);
+    });
+  });
+}
+
+export function officeScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { apply, enter, owner, member, post, get, inDatabase } = admissionClient(world);
+  const names = async (cookie: string, query = '') => {
+    const answer = await get(`applications${query}`, cookie);
+    expect([query, answer.status]).toEqual([query, 200]);
+    return (answer.body as ApplicationList).data.map(({ studentName }) => studentName);
+  };
+  const child = (name: string) => ({ student: { name, dateOfBirth: '2015-01-02' } });
+
+  describe('the office list of applications', () => {
+    it('has online and office applications together, with who entered them', async () => {
+      const { id, slug, branchId, cookie } = await owner();
+      await apply(slug, form(branchId, child('Online Child')));
+      const entered = await enter(cookie, branchId, child('Office Child'));
+      expect(entered).toMatchObject({
+        status: 201,
+        body: {
+          source: 'office',
+          status: 'new',
+          enteredBy: 'Test Owner',
+          consent: { method: 'paper', whatsapp: { accepted: false } },
+        },
+      });
+      expect(await names(cookie)).toEqual(['Office Child', 'Online Child']);
+      expect(await names(cookie, '?source=online')).toEqual(['Online Child']);
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'application.create',
+        recordId: entered.body.id,
+        newValue: { reference: entered.body.reference },
+      });
+    });
+
+    it('is filtered and searched', async () => {
+      const { id, branchId, cookie } = await owner();
+      const add = async (name: string, more: object = {}) =>
+        (await enter(cookie, branchId, { ...child(name), ...more })).body;
+      const old = await add('Old Child', { course: 'Class 9' });
+      const phone = newPhone();
+      const guardian = { name: 'Zahid Test', relation: 'father', phone };
+      const one = await add('Sana 100% Test', { guardian });
+      await add('Hamza Test');
+      // 30 June 2027, half past eleven in the evening in Pakistan.
+      await inDatabase(id, (tx) =>
+        tx.application.updateMany({
+          where: { tenantId: id, id: old.id },
+          data: { createdAt: new Date('2027-06-30T18:30:00Z') },
+        }),
+      );
+      const cases: [string, string[]][] = [
+        ['status=rejected', []],
+        ['course=class%209', ['Old Child']],
+        ['from=2027-06-30&to=2027-06-30', ['Old Child']],
+        ['from=2027-07-01&to=2027-07-02', []],
+        ['search=sana', ['Sana 100% Test']],
+        ['search=ZAHID', ['Sana 100% Test']],
+        [`search=${one.reference.toLowerCase()}`, ['Sana 100% Test']],
+        [`search=0${phone.slice(3)}`, ['Sana 100% Test']],
+        ['search=00%25', ['Sana 100% Test']],
+        ['search=%25%25', []],
+        ['search=__', []],
+        ['status=new&search=sana', ['Sana 100% Test']],
+      ];
+      for (const [query, expected] of cases) {
+        expect([query, await names(cookie, `?${query}`)]).toEqual([query, expected]);
+      }
+      const first = (await get('applications?limit=2', cookie)).body as ApplicationList;
+      expect(first.page.hasMore).toBe(true);
+      expect(await names(cookie, `?limit=2&cursor=${first.page.nextCursor}`)).toEqual([
+        'Old Child',
+      ]);
+    });
+
+    it('shows and accepts only the branches of the person', async () => {
+      const boss = await owner();
+      const south = (await post('branches', { name: 'South' }, boss.cookie)).body['id'] as string;
+      await enter(boss.cookie, boss.branchId, child('North Child'));
+      const hidden = (await enter(boss.cookie, south, child('South Child'))).body;
+
+      const admin = await member(boss.id, 'admin', [boss.branchId]);
+      expect(await names(admin)).toEqual(['North Child']);
+      expect(await names(boss.cookie, `?branch_id=${south}`)).toEqual(['South Child']);
+      expect((await get(`applications?branch_id=${south}`, admin)).status).toBe(404);
+      expect((await get(`applications/${hidden.id}`, admin)).status).toBe(404);
+      expect((await enter(admin, south)).status).toBe(404);
+      expect((await enter(admin, boss.branchId)).status).toBe(201);
+    });
+
+    it('is only for those who manage admissions, while the feature is on', async () => {
+      const boss = await owner();
+      for (const role of ['teacher', 'accountant'] as const) {
+        const cookie = await member(boss.id, role, 'all');
+        expect((await get('applications', cookie)).status).toBe(403);
+        expect((await enter(cookie, boss.branchId)).status).toBe(403);
+      }
+      expect(await names((await owner()).cookie)).toEqual([]);
+      await world.setFeature(boss.id, 'admissions', false);
+      expect((await get('applications', boss.cookie)).body).toMatchObject({
+        code: 'FEATURE_DISABLED',
+      });
+    });
+  });
+}
+
+export function decisionScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { apply, enter, approve, reject, people, owner, member, get, patch, stored, inDatabase } =
+    admissionClient(world);
+  const seen = async (cookie: string, id: string) =>
+    (await get(`applications/${id}`, cookie)).body as Application;
+
+  describe('a decision about an application', () => {
+    it('makes the student, the guardian and the number when it is approved', async () => {
+      const { id, slug, branchId, cookie } = await owner();
+      const body = form(branchId, {
+        student: { name: 'Ayesha Test', dateOfBirth: '2016-05-04', identityNumber: IDENTITY },
+        address: '12 Test Road',
+        consent: { version: '2026-12-31', language: 'en', accepted: true, whatsapp: true },
+      });
+      await apply(slug, body);
+      const [application] = await stored(id);
+      const done = await approve(cookie, application!.id);
+
+      const { students, guardians, links } = await people(id);
+      expect(done).toEqual({
+        status: 200,
+        body: { status: 'approved', student: { id: students[0]!.id, studentNo: 'A-0001' } },
+      });
+      expect(students).toMatchObject([
+        {
+          studentNo: 'A-0001',
+          name: 'Ayesha Test',
+          branchId,
+          address: '12 Test Road',
+          identityLast4: '3218',
+          applicationId: application!.id,
+        },
+      ]);
+      expect(guardians).toMatchObject([{ name: 'Parent Test', phone: body.guardian.phone }]);
+      expect(guardians[0]!.whatsappConsentedAt).toBeInstanceOf(Date);
+      expect(links).toMatchObject([
+        { studentId: students[0]!.id, guardianId: guardians[0]!.id, relation: 'mother' },
+      ]);
+      expect(await seen(cookie, application!.id)).toMatchObject({
+        status: 'approved',
+        decision: { by: 'Test Owner', reason: null, student: { studentNo: 'A-0001' } },
+      });
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'application.approve',
+        oldValue: { status: 'new' },
+        newValue: { status: 'approved', studentNo: 'A-0001' },
+      });
+    });
+
+    it('that is approved again, also at the same moment, makes one student', async () => {
+      const { id, branchId, cookie } = await owner();
+      const application = (await enter(cookie, branchId)).body;
+      const answers = await Promise.all([1, 2, 3].map(() => approve(cookie, application.id)));
+      answers.push(await approve(cookie, application.id));
+      expect(answers.map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+      expect(new Set(answers.map(({ body }) => body.student.id)).size).toBe(1);
+
+      const { students, guardians, links } = await people(id);
+      expect([students.length, guardians.length, links.length]).toEqual([1, 1, 1]);
+      const actions = (await world.auditRows(id)).map(({ action }) => action);
+      expect(actions.filter((action) => action === 'application.approve')).toHaveLength(1);
+    });
+
+    it('gives different numbers when several are approved at once', async () => {
+      const { id, branchId, cookie } = await owner();
+      const phone = newPhone();
+      const guardian = { name: 'Parent Test', relation: 'father', phone };
+      const ids: string[] = [];
+      for (const name of ['Ali Test', 'Zainab Khan', 'Omar Farooq', 'Hina Baig']) {
+        const student = { name, dateOfBirth: `2015-0${ids.length + 1}-02` };
+        ids.push((await enter(cookie, branchId, { student, guardian })).body.id);
+      }
+      const answers = await Promise.all(ids.map((one) => approve(cookie, one)));
+      expect(answers.map(({ body }) => body.student.studentNo).sort()).toEqual([
+        'A-0001',
+        'A-0002',
+        'A-0003',
+        'A-0004',
+      ]);
+      // The same parent, once.
+      const { guardians, links } = await people(id);
+      expect([guardians.length, links.length]).toEqual([1, 4]);
+    });
+
+    it('uses new letters for later students, and the count goes on', async () => {
+      const { id, branchId, cookie } = await owner();
+      await approve(cookie, (await enter(cookie, branchId)).body.id);
+      const settings = { settings: { studentNoPrefix: 'LHR' } };
+      expect((await patch('institute', settings, cookie)).status).toBe(200);
+      const student = { name: 'Second Person', dateOfBirth: '2012-02-02' };
+      await approve(cookie, (await enter(cookie, branchId, { student })).body.id);
+      const { students } = await people(id);
+      expect(students.map(({ studentNo }) => studentNo)).toEqual(['A-0001', 'LHR-0002']);
+    });
+
+    it('that fails part-way leaves nothing behind', async () => {
+      const { id, branchId, cookie } = await owner();
+      const application = (await enter(cookie, branchId)).body;
+      // Somebody has the next number already, so the student cannot be saved.
+      const blocker = await inDatabase(id, (tx) =>
+        tx.student.create({
+          data: {
+            tenantId: id,
+            branchId,
+            studentNo: 'A-0001',
+            name: 'Blocker',
+            dateOfBirth: new Date('2001-01-01'),
+          },
+        }),
+      );
+      expect((await approve(cookie, application.id)).status).toBe(500);
+      expect(await seen(cookie, application.id)).toMatchObject({ status: 'new', decision: null });
+      const { students, guardians, links } = await people(id);
+      expect([students.length, guardians.length, links.length]).toEqual([1, 0, 0]);
+
+      await inDatabase(id, (tx) =>
+        tx.student.update({ where: { id: blocker.id }, data: { studentNo: 'OLD-1' } }),
+      );
+      const { body } = await approve(cookie, application.id);
+      expect(body.student.studentNo).toBe('A-0001');
+    });
+
+    it('to reject needs a reason, keeps it, and is final', async () => {
+      const { id, branchId, cookie } = await owner();
+      const application = (await enter(cookie, branchId)).body;
+      expect((await reject(cookie, application.id, ' ')).status).toBe(400);
+      expect((await reject(cookie, application.id)).status).toBe(200);
+      expect(await seen(cookie, application.id)).toMatchObject({
+        status: 'rejected',
+        decision: { by: 'Test Owner', reason: 'No free place', student: null },
+      });
+      const list = (await get('applications?status=rejected', cookie)).body as ApplicationList;
+      expect(list.data).toHaveLength(1);
+
+      for (const again of [
+        await approve(cookie, application.id),
+        await reject(cookie, application.id),
+      ]) {
+        expect(again).toMatchObject({ status: 409, body: { code: 'ALREADY_DECIDED' } });
+      }
+      const other = (await enter(cookie, branchId)).body;
+      await approve(cookie, other.id, { duplicateReason: 'Test data' });
+      expect((await reject(cookie, other.id)).status).toBe(409);
+      expect((await people(id)).students).toHaveLength(1);
+    });
+
+    it('is made only by those who manage this branch', async () => {
+      const boss = await owner();
+      const application = (await enter(boss.cookie, boss.branchId)).body;
+      const outside = await member(boss.id, 'admin', []);
+      const teacher = await member(boss.id, 'teacher', 'all');
+      const cases: [string, number][] = [
+        [outside, 404],
+        [(await owner()).cookie, 404],
+        [teacher, 403],
+      ];
+      for (const [cookie, expected] of cases) {
+        expect((await approve(cookie, application.id)).status).toBe(expected);
+        expect((await reject(cookie, application.id)).status).toBe(expected);
+      }
+      const admin = await member(boss.id, 'admin', [boss.branchId]);
+      expect((await approve(admin, application.id)).status).toBe(200);
+    });
+  });
+}
+
+export function duplicateScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { enter, approve, reject, people, owner, member, post, get } = admissionClient(world);
+  const seen = async (cookie: string, id: string) =>
+    ((await get(`applications/${id}`, cookie)).body as Application).duplicates;
+  const parent = (phone: string) => ({ name: 'Parent Test', relation: 'father', phone });
+
+  describe('a possible duplicate', () => {
+    it('is shown with what is the same, and other children are not', async () => {
+      const { branchId, cookie } = await owner();
+      const phone = newPhone();
+      const born = '2016-05-04';
+      const add = async (name: string, dateOfBirth: string, more: object = {}) =>
+        (await enter(cookie, branchId, { student: { name, dateOfBirth }, ...more })).body.id;
+      const first = await add('Ayesha Khan', born, {
+        student: { name: 'Ayesha Khan', dateOfBirth: born, identityNumber: IDENTITY },
+        guardian: parent(phone),
+      });
+      const { body } = await approve(cookie, first);
+
+      const cases: [string, object, string[]][] = [
+        [
+          'the name and date',
+          { student: { name: 'Aisha Khan', dateOfBirth: born } },
+          ['name_and_birth_date'],
+        ],
+        [
+          'the name and phone',
+          { student: { name: 'Khan Ayesha', dateOfBirth: '2016-04-05' }, guardian: parent(phone) },
+          ['name_and_guardian_phone'],
+        ],
+        [
+          'a name in Urdu',
+          { student: { name: 'عائشہ خان', dateOfBirth: born }, guardian: parent(phone) },
+          ['birth_date_and_guardian_phone'],
+        ],
+        [
+          'the identity number',
+          { student: { name: 'Nida', dateOfBirth: '2015-01-01', identityNumber: IDENTITY } },
+          ['identity_number'],
+        ],
+        [
+          'a brother',
+          { student: { name: 'Bilal Khan', dateOfBirth: '2012-01-01' }, guardian: parent(phone) },
+          [],
+        ],
+        ['a namesake', { student: { name: 'Ayesha Khan', dateOfBirth: '2011-11-11' } }, []],
+        ['the same birthday', { student: { name: 'Omar Farooq', dateOfBirth: born } }, []],
+      ];
+      for (const [what, more, reasons] of cases) {
+        const { id } = (await enter(cookie, branchId, more)).body;
+        const found = (await seen(cookie, id))!;
+        expect([what, found.matches.map((match) => match.reasons)]).toEqual([
+          what,
+          reasons.length > 0 ? [reasons] : [],
+        ]);
+        if (reasons.length > 0) {
+          expect(found.matches[0]).toMatchObject({
+            kind: 'student',
+            id: body.student.id,
+            number: 'A-0001',
+            name: 'Ayesha Khan',
+            dateOfBirth: born,
+            guardians: [{ name: 'Parent Test', phone }],
+          });
+        }
+        await reject(cookie, id);
+      }
+      expect(await seen(cookie, first)).toBeNull();
+    });
+
+    it('needs a reason to continue, and nothing is merged', async () => {
+      const { id, branchId, cookie } = await owner();
+      const [one, two] = [
+        (await enter(cookie, branchId)).body,
+        (await enter(cookie, branchId)).body,
+      ];
+      expect((await seen(cookie, one.id))!.matches).toMatchObject([
+        { kind: 'application', id: two.id, number: two.reference },
+      ]);
+      expect(await approve(cookie, one.id)).toMatchObject({
+        status: 409,
+        body: { code: 'POSSIBLE_DUPLICATE' },
+      });
+      expect((await people(id)).students).toEqual([]);
+      expect((await approve(cookie, one.id, { duplicateReason: ' ' })).status).toBe(400);
+
+      const reason = { duplicateReason: 'Cousins with the same name' };
+      expect((await approve(cookie, one.id, reason)).body.student.studentNo).toBe('A-0001');
+      expect((await approve(cookie, two.id)).status).toBe(409);
+      expect((await approve(cookie, two.id, reason)).body.student.studentNo).toBe('A-0002');
+      expect((await people(id)).students).toHaveLength(2);
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'application.approve',
+        newValue: { duplicates: 1, ...reason },
+      });
+    });
+
+    it('of two approvals at the same moment stops at least one', async () => {
+      const { id, branchId, cookie } = await owner();
+      const both = [(await enter(cookie, branchId)).body, (await enter(cookie, branchId)).body];
+      const answers = await Promise.all(both.map((one) => approve(cookie, one.id)));
+      expect(answers.map(({ status }) => status)).toEqual([409, 409]);
+      expect((await people(id)).students).toEqual([]);
+    });
+
+    it('in another branch is only counted, and in another institute not at all', async () => {
+      const boss = await owner();
+      const south = (await post('branches', { name: 'South' }, boss.cookie)).body['id'] as string;
+      const hidden = (await enter(boss.cookie, south)).body;
+      const { id } = (await enter(boss.cookie, boss.branchId)).body;
+      const admin = await member(boss.id, 'admin', [boss.branchId]);
+      expect(await seen(admin, id)).toEqual({ matches: [], inOtherBranches: 1 });
+      expect((await seen(boss.cookie, id))!.matches).toMatchObject([{ id: hidden.id }]);
+      expect((await approve(admin, id)).body).toMatchObject({ code: 'POSSIBLE_DUPLICATE' });
+
+      const other = await owner();
+      const theirs = (await enter(other.cookie, other.branchId)).body;
+      expect(await seen(other.cookie, theirs.id)).toEqual({ matches: [], inOtherBranches: 0 });
     });
   });
 }

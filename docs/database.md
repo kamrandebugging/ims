@@ -72,6 +72,10 @@ The fee settings are for invoices made from now on. An invoice copies the dates,
 
 `applications` holds every request for admission, from the public form (`online`) and from the office. The public form has no login: `findInstituteBySlug` finds the active institute of a web name as `ims_auth`. A row cannot be stored without the version and language of the consent text that was accepted. The texts are in `CONSENT_TEXTS` in `packages/contracts`; never change one that was in use, add a new version. A B-Form or CNIC number is encrypted with a key from `AUTH_SECRET`, with a keyed hash to compare and the last 4 digits to show, so changing `AUTH_SECRET` needs these columns to be written again.
 
+## Students and guardians
+
+`students`, `guardians` and `student_guardians` hold the people. `nextStudentNo` gives the student number from a counter in `tenant_settings`, which stays locked until the transaction ends and can only go up. The letters before it (`student_no_prefix`) can change for later students. A guardian with several children has one row and a link for each child.
+
 ## Audit log
 
 Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.

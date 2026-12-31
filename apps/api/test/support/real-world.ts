@@ -1,4 +1,5 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { newPhone } from '../../src/testing/phone.js';
+import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { messageSchema } from '@ims/contracts';
@@ -98,7 +99,7 @@ export function createRealWorld(redisDatabase: number): World {
         id: randomUUID(),
         email: `${randomUUID()}@example.test`,
         // Never a real number: nothing in Pakistan starts with +920.
-        phone: `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`,
+        phone: newPhone(),
       };
       const passwordHash = password && (await hashPassword(password));
       await db.user.create({ data: { ...person, name: 'Test person', passwordHash } });
