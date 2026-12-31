@@ -122,8 +122,8 @@ A database created before these roles existed needs each missing one once, befor
 
 ```sh
 pnpm services:up
-docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/relay-role.sql
-docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/auth-role.sql
+docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/20-relay-role.sql
+docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/20-auth-role.sql
 ```
 
 ## Messages and login codes on your computer
