@@ -84,7 +84,7 @@ jobs:
         run: pnpm db:check
         env:
           MIGRATION_BASE: ${{ github.ref == 'refs/heads/main' && 'HEAD^1' || 'origin/main' }}
-      # Story 05 (IMS-37) adds the isolation check here.
+      # Includes the institute isolation tests and the check that every table is protected.
       - run: pnpm test:integration
       - name: Show the service logs
         if: failure()
