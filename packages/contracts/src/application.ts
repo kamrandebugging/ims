@@ -17,33 +17,47 @@ const name = z.string().trim().min(2).max(100);
 export const DOCUMENT_KINDS = ['photo', 'birth_certificate', 'previous_result', 'other'] as const;
 export const MAX_DOCUMENTS = 5;
 
+const dateOfBirth = z.iso
+  .date()
+  .refine((day) => day >= '1940-01-01' && day <= new Date().toISOString().slice(0, 10), {
+    message: 'Enter a real date of birth.',
+  });
+
+/** B-Form or CNIC number, only when the institute needs it. Stored encrypted. */
+const identityNumber = z
+  .string()
+  .trim()
+  .regex(/^\d{5}-?\d{7}-?\d$/, 'Enter the 13 digits of the B-Form or CNIC.');
+
+const address = z.string().trim().min(3).max(300);
+
+/** What a form asks about a student. */
+export const studentFields = {
+  name,
+  dateOfBirth,
+  gender: z.enum(GENDERS).optional(),
+  identityNumber: identityNumber.optional(),
+};
+
+/** What a form asks about a parent or guardian. */
+export const guardianFields = {
+  name,
+  relation: z.enum(GUARDIAN_RELATIONS),
+  phone: phoneSchema,
+  email: z.email().max(254).optional(),
+};
+
+/** Fields that the office can change, each on its own. */
+export const changeableFields = { name, dateOfBirth, identityNumber, address };
+
 /** The same fields for the public form and the office. */
 const applicationFields = {
   branchId: z.uuid(),
   /** The course, class or program, in the parent's words. */
   course: z.string().trim().min(1).max(100),
-  student: z.strictObject({
-    name,
-    dateOfBirth: z.iso
-      .date()
-      .refine((day) => day >= '1940-01-01' && day <= new Date().toISOString().slice(0, 10), {
-        message: 'Enter a real date of birth.',
-      }),
-    gender: z.enum(GENDERS).optional(),
-    /** B-Form or CNIC number, only when the institute needs it. Stored encrypted. */
-    identityNumber: z
-      .string()
-      .trim()
-      .regex(/^\d{5}-?\d{7}-?\d$/, 'Enter the 13 digits of the B-Form or CNIC.')
-      .optional(),
-  }),
-  guardian: z.strictObject({
-    name,
-    relation: z.enum(GUARDIAN_RELATIONS),
-    phone: phoneSchema,
-    email: z.email().max(254).optional(),
-  }),
-  address: z.string().trim().min(3).max(300).optional(),
+  student: z.strictObject(studentFields),
+  guardian: z.strictObject(guardianFields),
+  address: address.optional(),
   /** Files that were uploaded and checked before the form is sent. */
   documents: z
     .array(z.strictObject({ fileId: z.uuid(), kind: z.enum(DOCUMENT_KINDS) }))

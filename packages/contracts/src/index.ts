@@ -211,3 +211,18 @@ export {
   type StaffRole,
   type StaffStatus,
 } from './staff.js';
+export {
+  createStudentSchema,
+  ENROLLMENT_STATUSES,
+  STUDENT_STATUSES,
+  studentListQuerySchema,
+  studentListSchema,
+  studentSchema,
+  studentSummarySchema,
+  updateStudentSchema,
+  type CreateStudent,
+  type Student,
+  type StudentList,
+  type StudentListQuery,
+  type UpdateStudent,
+} from './student.js';

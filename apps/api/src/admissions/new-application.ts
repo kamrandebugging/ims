@@ -12,23 +12,44 @@ const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const newReference = () =>
   Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
 
+/** The columns for the student and the guardian of a form. */
+export function storedPeople(
+  { student, guardian }: Pick<PublicApplication, 'student' | 'guardian'>,
+  identityKey: Buffer,
+) {
+  return {
+    student: {
+      name: student.name,
+      dateOfBirth: new Date(student.dateOfBirth),
+      gender: student.gender ?? null,
+      ...storedIdentity(identityKey, student.identityNumber),
+    },
+    guardian: {
+      name: guardian.name,
+      relation: guardian.relation,
+      phone: storedPhone(guardian.phone),
+      email: guardian.email?.toLowerCase() ?? null,
+    },
+  };
+}
+
 /** The row for a form, the same for the public form and the office. */
 export function storedApplication(form: PublicApplication, identityKey: Buffer) {
-  const { branchId, course, student, guardian, address, consent } = form;
+  const { branchId, course, address, consent } = form;
   if (consent.version !== CURRENT_CONSENT) throw consentOutdated();
   const now = new Date();
+  const { student, guardian } = storedPeople(form, identityKey);
+  const { name, ...restOfStudent } = student;
   return {
     branchId,
     course,
     reference: newReference(),
-    studentName: student.name,
-    dateOfBirth: new Date(student.dateOfBirth),
-    gender: student.gender ?? null,
-    ...storedIdentity(identityKey, student.identityNumber),
+    studentName: name,
+    ...restOfStudent,
     guardianName: guardian.name,
     guardianRelation: guardian.relation,
-    guardianPhone: storedPhone(guardian.phone),
-    guardianEmail: guardian.email?.toLowerCase() ?? null,
+    guardianPhone: guardian.phone,
+    guardianEmail: guardian.email,
     address: address ?? null,
     consentVersion: consent.version,
     consentLanguage: consent.language,

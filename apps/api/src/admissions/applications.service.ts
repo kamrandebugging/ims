@@ -116,18 +116,7 @@ export class ApplicationsService {
     row: Row,
   ): Promise<Application> {
     const { tenantId, id } = row;
-    const linked = await tx.document.findMany({ where: { tenantId, applicationId: id } });
-    const files = await tx.file.findMany({
-      where: { tenantId, id: { in: linked.map(({ fileId }) => fileId) } },
-    });
-    const documents = await Promise.all(
-      linked.map(async ({ fileId, kind }) => ({
-        fileId,
-        kind,
-        contentType: files.find((file) => file.id === fileId)?.contentType,
-        url: await this.files.link(tenantId, fileId),
-      })),
-    );
+    const documents = await this.files.documents(tx, tenantId, { applicationId: id });
     const nameOf = async (userId: string | null) =>
       userId && (await tx.user.findUnique({ where: { id: userId } }))?.name;
     const student = await tx.student.findFirst({ where: { tenantId, applicationId: id } });

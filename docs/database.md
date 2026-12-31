@@ -76,6 +76,12 @@ The fee settings are for invoices made from now on. An invoice copies the dates,
 
 `students`, `guardians` and `student_guardians` hold the people. `nextStudentNo` gives the student number from a counter in `tenant_settings`, which stays locked until the transaction ends and can only go up. The letters before it (`student_no_prefix`) can change for later students. A guardian with several children has one row and a link for each child.
 
+## Courses, batches and enrolments
+
+`courses`, `batches` and `enrollments` hold what is taught, to which group, and who is in it. An enrolment is never changed into another one: it ends (`transferred` or `left`), so attendance and fees keep the enrolment they began with. The database allows one active enrolment for each student and batch.
+
+Every read of students goes through `visibleStudents` in the API. It applies the branches and, for the scope `own`, the batches of a teacher or the children of a parent.
+
 ## Audit log
 
 Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.

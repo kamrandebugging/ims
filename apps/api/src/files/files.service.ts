@@ -116,6 +116,22 @@ export class FilesService {
     return this.storage.downloadLink(fileKey(tenantId, fileId));
   }
 
+  /** The documents of an application, each with a link that works for 10 minutes. */
+  async documents(tx: Prisma.TransactionClient, tenantId: string, of: Prisma.DocumentWhereInput) {
+    const linked = await tx.document.findMany({ where: { ...of, tenantId } });
+    const files = await tx.file.findMany({
+      where: { tenantId, id: { in: linked.map(({ fileId }) => fileId) } },
+    });
+    return Promise.all(
+      linked.map(async ({ fileId, kind }) => ({
+        fileId,
+        kind,
+        contentType: files.find((file) => file.id === fileId)?.contentType,
+        url: await this.link(tenantId, fileId),
+      })),
+    );
+  }
+
   /** The logo for the header, receipts and forms, or null without one. */
   async logoUrl(tx: Prisma.TransactionClient, tenantId: string): Promise<string | null> {
     const settings = await tx.tenantSettings.findUnique({

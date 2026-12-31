@@ -68,6 +68,9 @@ model Tenant {
   applications     Application[]
   students         Student[]
   guardians        Guardian[]
+  courses          Course[]
+  batches          Batch[]
+  enrollments      Enrollment[]
 
   @@map("tenants")
 }
@@ -146,6 +149,7 @@ model AcademicSession {
   isCurrent Boolean  @default(false) @map("is_current")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  batches   Batch[]
 
   @@unique([tenantId, id])
   @@map("academic_sessions")
@@ -245,13 +249,18 @@ model Student {
   // Left the institute's records. The row stays for fees and results.
   deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
-  guardians StudentGuardian[]
+  guardians   StudentGuardian[]
+  // active, or left. The records stay.
+  status      String            @default("active")
+  enrollments Enrollment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, studentNo])
   @@unique([tenantId, applicationId])
   @@index([tenantId, dateOfBirth])
   @@index([tenantId, identityHash])
+  @@index([tenantId, status, id])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("students")
 }
 
@@ -333,6 +342,7 @@ model Branch {
   invitations  StaffInvitationBranch[]
   applications Application[]
   students     Student[]
+  batches      Batch[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -418,6 +428,7 @@ model Membership {
   updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   branches MembershipBranch[]
+  batches  Batch[]
 
   @@unique([tenantId, userId])
   @@unique([tenantId, id])
@@ -660,4 +671,75 @@ model AuditLog {
   @@index([tenantId, actorUserId, createdAt])
   @@index([tenantId, recordType, recordId, createdAt])
   @@map("audit_logs")
+}
+
+// A course of an academy, a class of a school or a program of a college.
+model Course {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  // active or inactive.
+  status    String   @default("active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  batches Batch[]
+
+  @@unique([tenantId, id])
+  @@map("courses")
+}
+
+// The group in which students are taught.
+model Batch {
+  id                String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  tenant            Tenant          @relation(fields: [tenantId], references: [id])
+  branchId          String          @map("branch_id") @db.Uuid
+  branch            Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  courseId          String          @map("course_id") @db.Uuid
+  course            Course          @relation(fields: [tenantId, courseId], references: [tenantId, id])
+  academicSessionId String          @map("academic_session_id") @db.Uuid
+  academicSession   AcademicSession @relation(fields: [tenantId, academicSessionId], references: [tenantId, id])
+  // batch, section or semester: how the institute calls this group.
+  kind              String
+  name              String
+  // The main or class teacher.
+  teacherId         String?         @map("teacher_id") @db.Uuid
+  teacher           Membership?     @relation(fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Restrict)
+  room              String?
+  capacity          Int
+  // active or inactive.
+  status            String          @default("active")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  enrollments Enrollment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId])
+  @@index([tenantId, teacherId])
+  @@map("batches")
+}
+
+// A student in a batch.
+model Enrollment {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  tenant    Tenant    @relation(fields: [tenantId], references: [id])
+  studentId String    @map("student_id") @db.Uuid
+  student   Student   @relation(fields: [tenantId, studentId], references: [tenantId, id])
+  batchId   String    @map("batch_id") @db.Uuid
+  batch     Batch     @relation(fields: [tenantId, batchId], references: [tenantId, id])
+  // active, transferred or left. Attendance and fees keep the enrolment they began with.
+  status    String    @default("active")
+  startedOn DateTime  @map("started_on") @db.Date
+  endedOn   DateTime? @map("ended_on") @db.Date
+  reason    String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, batchId, status])
+  @@index([tenantId, studentId])
+  @@map("enrollments")
 }

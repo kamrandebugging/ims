@@ -218,7 +218,16 @@ export class FakeDb {
     studentNoPrefix: 'A',
     lastStudentNo: 0,
   });
-  readonly student = new StudentTable({ deletedAt: null, identityHash: null, identityLast4: null });
+  readonly course = new Table({ status: 'active' });
+  readonly batch = new Table({ status: 'active', teacherId: null, room: null });
+  readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });
+  readonly student = new StudentTable({
+    status: 'active',
+    address: null,
+    deletedAt: null,
+    identityHash: null,
+    identityLast4: null,
+  });
   readonly guardian = new Table({ email: null, whatsappConsentedAt: null });
   readonly studentGuardian = new Table();
   readonly academicSession = new Table({ isCurrent: false });
