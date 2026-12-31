@@ -32,6 +32,8 @@ export interface FakeMembership {
 const isPlainObject = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && !(value instanceof Date);
 
+const lower = (value: unknown) => (typeof value === 'string' ? value.toLowerCase() : '');
+
 function matches(row: Row, where: Where): boolean {
   return Object.entries(where).every(([field, wanted]) => {
     // The name of a key of several columns, with their values inside.
@@ -44,6 +46,14 @@ function matches(row: Row, where: Where): boolean {
     return Object.entries(wanted).every(([test, limit]) => {
       if (test === 'in') return (limit as unknown[]).includes(value);
       if (test === 'gt') return (value as Date) > (limit as Date);
+      if (test === 'gte') return (value as Date) >= (limit as Date);
+      if (test === 'mode') return true;
+      if (test === 'equals') return lower(value) === lower(limit);
+      if (test === 'contains') {
+        // The search is written for LIKE, where "\\%" is a plain "%".
+        const part = String(limit).replace(/\\(.)/g, '$1').toLowerCase();
+        return lower(value).includes(part);
+      }
       return value !== null && (value as number) < (limit as number);
     });
   });
@@ -92,9 +102,10 @@ class Table {
     return this.findUnique({ where });
   }
 
-  findMany({ where, take }: { where: Where; take?: number }) {
+  findMany({ where, take, orderBy }: { where: Where; take?: number; orderBy?: { id?: string } }) {
     const found = this.rows.filter((row) => matches(row, where));
     found.sort((a, b) => String(a['id']).localeCompare(String(b['id'])));
+    if (orderBy?.id === 'desc') found.reverse();
     return Promise.resolve(found.slice(0, take));
   }
 
@@ -197,7 +208,13 @@ export class FakeDb {
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
   readonly membership = new Table({ roleId: null, allBranches: false, branches: [] });
   readonly memberships = this.membership.rows as unknown as FakeMembership[];
-  readonly application = new Table({ status: 'new', identityHash: null, identityLast4: null });
+  readonly application = new Table({
+    status: 'new',
+    identityHash: null,
+    identityLast4: null,
+    enteredBy: null,
+    consentMethod: 'online_form',
+  });
   readonly document = new Table();
   readonly staffInvitation = new Table({
     phone: null,

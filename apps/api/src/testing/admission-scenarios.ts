@@ -1,4 +1,10 @@
-import type { Application, ApplicationReceived, PublicForm, UploadLink } from '@ims/contracts';
+import type {
+  Application,
+  ApplicationList,
+  ApplicationReceived,
+  PublicForm,
+  UploadLink,
+} from '@ims/contracts';
 import { PrismaClient, type Prisma, withInstitute } from '@ims/db';
 import { randomInt, randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -42,7 +48,14 @@ export function admissionClient(world: InstituteWorld) {
     const done = await client.post(`public/${slug}/documents/${fileId}/complete`, {});
     return { fileId, link: upload.url, done };
   }
-  return { ...client, apply, inDatabase, stored, upload };
+  /** Entered by the office, with a signed paper form. */
+  const enter = async (cookie: string, branchId: string, more: object = {}) => {
+    const { consent, ...rest } = form(branchId, more);
+    const body = { ...rest, consent: { ...consent, method: 'paper' } };
+    const answer = await client.post('applications', body, cookie);
+    return { status: answer.status, body: answer.body as unknown as Application };
+  };
+  return { ...client, apply, enter, inDatabase, stored, upload };
 }
 
 export function publicFormScenarios(world: InstituteWorld): void {
@@ -332,6 +345,112 @@ export function repeatedFormScenarios(world: InstituteWorld): void {
       expect({ status, body }).toMatchObject({ status: 429, body: { code: 'TOO_MANY_REQUESTS' } });
       expect(body['detail']).toMatch(/^Please try again in \d+ minutes\.$/);
       expect(await stored(id)).toHaveLength(10);
+    });
+  });
+}
+
+export function officeScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { apply, enter, owner, member, post, get, inDatabase } = admissionClient(world);
+  const names = async (cookie: string, query = '') => {
+    const answer = await get(`applications${query}`, cookie);
+    expect([query, answer.status]).toEqual([query, 200]);
+    return (answer.body as ApplicationList).data.map(({ studentName }) => studentName);
+  };
+  const child = (name: string) => ({ student: { name, dateOfBirth: '2015-01-02' } });
+
+  describe('the office list of applications', () => {
+    it('has online and office applications together, with who entered them', async () => {
+      const { id, slug, branchId, cookie } = await owner();
+      await apply(slug, form(branchId, child('Online Child')));
+      const entered = await enter(cookie, branchId, child('Office Child'));
+      expect(entered).toMatchObject({
+        status: 201,
+        body: {
+          source: 'office',
+          status: 'new',
+          enteredBy: 'Test Owner',
+          consent: { method: 'paper', whatsapp: { accepted: false } },
+        },
+      });
+      expect(await names(cookie)).toEqual(['Office Child', 'Online Child']);
+      expect(await names(cookie, '?source=online')).toEqual(['Online Child']);
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'application.create',
+        recordId: entered.body.id,
+        newValue: { reference: entered.body.reference },
+      });
+    });
+
+    it('is filtered and searched', async () => {
+      const { id, branchId, cookie } = await owner();
+      const add = async (name: string, more: object = {}) =>
+        (await enter(cookie, branchId, { ...child(name), ...more })).body;
+      const old = await add('Old Child', { course: 'Class 9' });
+      const phone = newPhone();
+      const guardian = { name: 'Zahid Test', relation: 'father', phone };
+      const one = await add('Sana 100% Test', { guardian });
+      await add('Hamza Test');
+      // 30 June 2027, half past eleven in the evening in Pakistan.
+      await inDatabase(id, (tx) =>
+        tx.application.updateMany({
+          where: { tenantId: id, id: old.id },
+          data: { createdAt: new Date('2027-06-30T18:30:00Z') },
+        }),
+      );
+      const cases: [string, string[]][] = [
+        ['status=rejected', []],
+        ['course=class%209', ['Old Child']],
+        ['from=2027-06-30&to=2027-06-30', ['Old Child']],
+        ['from=2027-07-01&to=2027-07-02', []],
+        ['search=sana', ['Sana 100% Test']],
+        ['search=ZAHID', ['Sana 100% Test']],
+        [`search=${one.reference.toLowerCase()}`, ['Sana 100% Test']],
+        [`search=0${phone.slice(3)}`, ['Sana 100% Test']],
+        ['search=00%25', ['Sana 100% Test']],
+        ['search=%25%25', []],
+        ['search=__', []],
+        ['status=new&search=sana', ['Sana 100% Test']],
+      ];
+      for (const [query, expected] of cases) {
+        expect([query, await names(cookie, `?${query}`)]).toEqual([query, expected]);
+      }
+      const first = (await get('applications?limit=2', cookie)).body as ApplicationList;
+      expect(first.page.hasMore).toBe(true);
+      expect(await names(cookie, `?limit=2&cursor=${first.page.nextCursor}`)).toEqual([
+        'Old Child',
+      ]);
+    });
+
+    it('shows and accepts only the branches of the person', async () => {
+      const boss = await owner();
+      const south = (await post('branches', { name: 'South' }, boss.cookie)).body['id'] as string;
+      await enter(boss.cookie, boss.branchId, child('North Child'));
+      const hidden = (await enter(boss.cookie, south, child('South Child'))).body;
+
+      const admin = await member(boss.id, 'admin', [boss.branchId]);
+      expect(await names(admin)).toEqual(['North Child']);
+      expect(await names(boss.cookie, `?branch_id=${south}`)).toEqual(['South Child']);
+      expect((await get(`applications?branch_id=${south}`, admin)).status).toBe(404);
+      expect((await get(`applications/${hidden.id}`, admin)).status).toBe(404);
+      expect((await enter(admin, south)).status).toBe(404);
+      expect((await enter(admin, boss.branchId)).status).toBe(201);
+    });
+
+    it('is only for those who manage admissions, while the feature is on', async () => {
+      const boss = await owner();
+      for (const role of ['teacher', 'accountant'] as const) {
+        const cookie = await member(boss.id, role, 'all');
+        expect((await get('applications', cookie)).status).toBe(403);
+        expect((await enter(cookie, boss.branchId)).status).toBe(403);
+      }
+      expect(await names((await owner()).cookie)).toEqual([]);
+      await world.setFeature(boss.id, 'admissions', false);
+      expect((await get('applications', boss.cookie)).body).toMatchObject({
+        code: 'FEATURE_DISABLED',
+      });
     });
   });
 }

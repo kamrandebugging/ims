@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { phoneSchema } from './auth.js';
 import { acceptedConsentSchema, CONSENT_LANGUAGES, consentSchema } from './consent.js';
+import { listQuerySchema } from './list-query.js';
+import { branchQuerySchema } from './permissions.js';
 import { INSTITUTE_TYPES } from './signup.js';
 
 /** Shapes of the admission endpoints: the public form and the office. */
@@ -57,6 +59,12 @@ export const publicApplicationSchema = z.strictObject({
   consent: consentSchema,
 });
 
+/** Entered by office staff for a parent who is there or on the phone. */
+export const officeApplicationSchema = z.strictObject({
+  ...applicationFields,
+  consent: consentSchema.extend({ method: z.enum(['paper', 'spoken']) }),
+});
+
 export const publicFormQuerySchema = z.object({
   language: z.enum(CONSENT_LANGUAGES).default('en'),
 });
@@ -106,6 +114,8 @@ export const applicationSchema = z.object({
     email: z.string().nullable(),
   }),
   address: z.string().nullable(),
+  /** The staff member who entered it. Null for the public form. */
+  enteredBy: z.string().nullable(),
   consent: acceptedConsentSchema,
   documents: z.array(
     z.object({
@@ -118,6 +128,38 @@ export const applicationSchema = z.object({
   ),
 });
 
+export const applicationListQuerySchema = listQuerySchema.extend({
+  cursor: z.uuid().optional(),
+  status: z.enum(APPLICATION_STATUSES).optional(),
+  source: z.enum(APPLICATION_SOURCES).optional(),
+  course: z.string().trim().min(1).max(100).optional(),
+  /** Days in Pakistan, both included. */
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  /** Part of a name or phone number, or the reference. */
+  search: z.string().trim().min(2).max(100).optional(),
+  ...branchQuerySchema.shape,
+});
+
+/** One line of the list. */
+export const applicationSummarySchema = z.object({
+  id: z.uuid(),
+  reference: z.string(),
+  status: z.enum(APPLICATION_STATUSES),
+  source: z.enum(APPLICATION_SOURCES),
+  branchId: z.uuid(),
+  course: z.string(),
+  createdAt: z.iso.datetime(),
+  studentName: z.string(),
+  guardianName: z.string(),
+  guardianPhone: z.string(),
+});
+
+export const applicationListSchema = z.object({
+  data: z.array(applicationSummarySchema),
+  page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
+});
+
 export const slugSchema = z
   .string()
   .max(50)
@@ -126,5 +168,8 @@ export const slugSchema = z
 export type PublicApplication = z.infer<typeof publicApplicationSchema>;
 export type PublicForm = z.infer<typeof publicFormSchema>;
 export type PublicFormQuery = z.infer<typeof publicFormQuerySchema>;
+export type OfficeApplication = z.infer<typeof officeApplicationSchema>;
+export type ApplicationList = z.infer<typeof applicationListSchema>;
+export type ApplicationListQuery = z.infer<typeof applicationListQuerySchema>;
 export type Application = z.infer<typeof applicationSchema>;
 export type ApplicationReceived = z.infer<typeof applicationReceivedSchema>;

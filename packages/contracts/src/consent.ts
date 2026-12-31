@@ -50,6 +50,9 @@ export const consentSchema = z.strictObject({
   whatsapp: z.boolean(),
 });
 
+/** How the consent reached us. In the office a parent signs a form or says yes. */
+export const CONSENT_METHODS = ['online_form', 'paper', 'spoken'] as const;
+
 /** What was accepted, for the office. */
 export const acceptedConsentSchema = z.object({
   version: z.string(),
@@ -57,6 +60,7 @@ export const acceptedConsentSchema = z.object({
   /** The exact words that the guardian accepted. */
   text: z.string(),
   acceptedAt: z.iso.datetime(),
+  method: z.enum(CONSENT_METHODS),
   whatsapp: z.object({
     accepted: z.boolean(),
     text: z.string(),

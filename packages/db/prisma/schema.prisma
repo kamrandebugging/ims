@@ -190,11 +190,17 @@ model Application {
   consentVersion      String    @map("consent_version")
   consentLanguage     String    @map("consent_language")
   consentedAt         DateTime  @map("consented_at") @db.Timestamptz(3)
+  // online_form, paper or spoken.
+  consentMethod       String    @default("online_form") @map("consent_method")
   // A separate choice. Null: no messages on WhatsApp.
   whatsappConsentedAt DateTime? @map("whatsapp_consented_at") @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // The staff member who entered an office application.
+  enteredBy String? @map("entered_by") @db.Uuid
+  enterer   User?   @relation("entered", fields: [enteredBy], references: [id], onDelete: Restrict)
 
   documents Document[]
 
@@ -279,12 +285,13 @@ model User {
   memberships Membership[]
   auditLogs   AuditLog[]
 
-  authenticator  Authenticator?
-  trustedDevices TrustedDevice[]
-  passwordResets PasswordReset[]
-  sessions       AuthSession[]
-  files          File[]
-  invitedStaff   StaffInvitation[]
+  authenticator       Authenticator?
+  trustedDevices      TrustedDevice[]
+  passwordResets      PasswordReset[]
+  sessions            AuthSession[]
+  files               File[]
+  invitedStaff        StaffInvitation[]
+  enteredApplications Application[]     @relation("entered")
 
   @@map("users")
 }
