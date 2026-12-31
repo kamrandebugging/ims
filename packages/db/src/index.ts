@@ -1,6 +1,8 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client.js';
 
+export type { Prisma } from './generated/prisma/client.js';
+export { addOutboxEvent } from './outbox.js';
 export { PrismaClient };
 
 /**

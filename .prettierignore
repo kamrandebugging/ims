@@ -5,6 +5,8 @@ dist
 coverage
 generated
 next-env.d.ts
+# Written by "pnpm openapi"
+apps/api/openapi.json
 # Written by hand before the formatter was added
 CLAUDE.md
 CLAUDE.local.md
