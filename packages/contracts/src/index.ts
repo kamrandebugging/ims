@@ -39,6 +39,7 @@ export {
   type Signup,
   type SignupCode,
 } from './signup.js';
+export { DEFAULT_SETTINGS, type InstituteSettings } from './settings.js';
 export { messageSchema, type Message } from './message.js';
 export {
   loggedOutSchema,

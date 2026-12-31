@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import type { Prisma, PrismaClient } from '../../src/index.js';
+import type { Prisma, PrismaClient, TenantType } from '../../src/index.js';
 
 export const actAs = (tx: Prisma.TransactionClient, tenantId: string) =>
   tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
 
 /** Creates an institute. The transaction must be acting as its id. */
-export const createInstitute = (tx: Prisma.TransactionClient, id: string) =>
-  tx.tenant.create({
-    data: { id, name: 'Test institute', slug: `test-${id}`, type: 'academy' },
-  });
+export const createInstitute = (
+  tx: Prisma.TransactionClient,
+  id: string,
+  type: TenantType = 'academy',
+) => tx.tenant.create({ data: { id, name: 'Test institute', slug: `test-${id}`, type } });
 
 export const createBranch = (tx: Prisma.TransactionClient, tenantId: string) =>
   tx.branch.create({ data: { tenantId, name: 'Main branch' } });

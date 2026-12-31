@@ -33,6 +33,9 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   role_permissions: () =>
     `INSERT INTO role_permissions (tenant_id, role_id, permission, scope)
      SELECT '${school}', gen_random_uuid(), 'fee.view', 'all'`,
+  tenant_settings: () =>
+    `INSERT INTO tenant_settings (tenant_id, grouping, fee_basis, attendance_mode, exam_style)
+     VALUES ('${school}', 'class_section', 'monthly', 'daily', 'terms')`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
