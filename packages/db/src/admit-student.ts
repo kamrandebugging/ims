@@ -30,7 +30,13 @@ export async function admitStudent(
   const student = await tx.student.create({ data: { ...data, tenantId, studentNo } });
   const guardianId = await reuseGuardian(tx, tenantId, guardian);
   await tx.studentGuardian.create({
-    data: { tenantId, studentId: student.id, guardianId, relation: guardian.relation },
+    data: {
+      tenantId,
+      studentId: student.id,
+      guardianId,
+      relation: guardian.relation,
+      isMain: true,
+    },
   });
   return { student, guardianId };
 }

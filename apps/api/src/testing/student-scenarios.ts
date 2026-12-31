@@ -1,7 +1,8 @@
-import type { Student, StudentList } from '@ims/contracts';
+import type { Student, StudentList, UploadLink } from '@ims/contracts';
 import type { Prisma } from '@ims/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { admissionClient } from './admission-scenarios.js';
+import { png } from './images.js';
 import type { InstituteWorld } from './institute-scenarios.js';
 import { newPhone } from './phone.js';
 
@@ -109,7 +110,8 @@ export function studentScenarios(world: InstituteWorld): void {
           name: 'Ayesha Khan',
           status: 'active',
           branchId,
-          guardians: [{ name: 'Parent Test', relation: 'father' }],
+          guardians: [{ name: 'Parent Test', relation: 'father', isMain: true }],
+          siblings: [],
           enrollments: [],
           private: { address: '12 Test Road', identityLast4: null, documents: [] },
         },
@@ -225,6 +227,145 @@ export function studentScenarios(world: InstituteWorld): void {
       const duplicateReason = 'Another boy with this name';
       const forced = await add(cookie, branchId, '', { student, duplicateReason });
       expect(forced.body.studentNo).toBe('A-0002');
+    });
+  });
+}
+
+export function familyScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const {
+    add,
+    profile,
+    person,
+    guardian,
+    enter,
+    approve,
+    owner,
+    post,
+    patch,
+    remove,
+    get,
+    people,
+  } = studentClient(world);
+  const send = async (cookie: string, content: Buffer, contentType: string) => {
+    const { body } = await post(
+      'students/documents/upload-url',
+      { contentType, sizeBytes: content.length },
+      cookie,
+    );
+    const { fileId, upload } = body as unknown as UploadLink;
+    await world.atStorage('PUT', upload.url, content, contentType);
+    return { fileId, checked: await post(`students/documents/${fileId}/complete`, {}, cookie) };
+  };
+
+  describe('the family of a student', () => {
+    it('has one guardian for several children, who see each other as siblings', async () => {
+      const boss = await owner();
+      const south = (await post('branches', { name: 'South' }, boss.cookie)).body['id'] as string;
+      const parent = guardian();
+      const more = { guardian: parent };
+      const first = (await add(boss.cookie, boss.branchId, 'First Child', more)).body;
+      const second = (await add(boss.cookie, boss.branchId, 'Second Child', more)).body;
+      const third = (await add(boss.cookie, south, 'Third Child', more)).body;
+      expect((await people(boss.id)).guardians).toHaveLength(1);
+      expect((await profile(boss.cookie, first.id)).siblings.map(({ id }) => id)).toEqual([
+        second.id,
+        third.id,
+      ]);
+      const admin = await person(boss.id, 'admin', [boss.branchId]);
+      expect((await profile(admin.cookie, first.id)).siblings).toMatchObject([{ id: second.id }]);
+    });
+
+    it('can have more guardians, with one main contact', async () => {
+      const { id, branchId, cookie } = await owner();
+      const child = (await add(cookie, branchId, 'One Child')).body;
+      const mother = { ...guardian(), name: 'Mother Test', relation: 'mother' };
+      const path = `students/${child.id}/guardians`;
+      const { status, body } = await post(path, mother, cookie);
+      const [father, added] = (body as unknown as Student).guardians;
+      expect({ status, father, added }).toMatchObject({
+        status: 201,
+        father: { isMain: true },
+        added: { name: 'Mother Test', relation: 'mother', isMain: false },
+      });
+      expect((await post(path, mother, cookie)).body).toMatchObject({ code: 'GUARDIAN_LINKED' });
+      const first = await remove(`${path}/${father!.id}`, {}, cookie);
+      expect(first.body).toMatchObject({ code: 'MAIN_GUARDIAN' });
+
+      const phone = guardian().phone;
+      await patch(`${path}/${added!.id}`, { isMain: true, phone, email: 'M@Example.com' }, cookie);
+      expect((await profile(cookie, child.id)).guardians).toMatchObject([
+        { isMain: false },
+        { isMain: true, phone, email: 'm@example.com' },
+      ]);
+      expect((await remove(`${path}/${father!.id}`, {}, cookie)).status).toBe(200);
+      expect((await profile(cookie, child.id)).guardians).toHaveLength(1);
+      // The person stays: there may be other children.
+      expect((await people(id)).guardians).toHaveLength(2);
+      const actions = (await world.auditRows(id)).slice(-3).map(({ action }) => action);
+      expect(actions).toEqual([
+        'student.guardian_add',
+        'student.guardian_update',
+        'student.guardian_remove',
+      ]);
+    });
+
+    it('cannot be reached from another branch or institute', async () => {
+      const boss = await owner();
+      const child = (await add(boss.cookie, boss.branchId, 'One Child')).body;
+      const path = `students/${child.id}/guardians`;
+      const known = `${path}/${child.guardians[0]!.id}`;
+      const outside = [(await owner()).cookie, (await person(boss.id, 'admin', [])).cookie];
+      for (const cookie of outside) {
+        expect((await post(path, guardian(), cookie)).status).toBe(404);
+        expect((await patch(known, { name: 'Taken' }, cookie)).status).toBe(404);
+        expect((await remove(known, {}, cookie)).status).toBe(404);
+      }
+      const teacher = await person(boss.id, 'teacher');
+      expect((await post(path, guardian(), teacher.cookie)).status).toBe(403);
+    });
+  });
+
+  describe('the documents of a student', () => {
+    it('are private, with a link that works for ten minutes', async () => {
+      const boss = await owner();
+      const child = (await add(boss.cookie, boss.branchId, 'One Child')).body;
+      const content = png(100, 100);
+      const { fileId, checked } = await send(boss.cookie, content, 'image/png');
+      expect(checked.body).toMatchObject({ status: 'ready' });
+      const path = `students/${child.id}/documents`;
+      const { status, body } = await post(path, { fileId, kind: 'photo' }, boss.cookie);
+      const documents = (body as unknown as Student).private!.documents;
+      expect({ status, documents }).toMatchObject({
+        status: 201,
+        documents: [{ fileId, kind: 'photo', contentType: 'image/png' }],
+      });
+      const { url } = documents[0]!;
+      expect((await world.atStorage('GET', url)).content).toEqual(content);
+
+      expect((await post(path, { fileId, kind: 'photo' }, boss.cookie)).body).toMatchObject({
+        code: 'DOCUMENT_NOT_READY',
+      });
+      const other = await owner();
+      const theirs = (await add(other.cookie, other.branchId, 'Their Child')).body;
+      const stolen = await post(
+        `students/${theirs.id}/documents`,
+        { fileId, kind: 'photo' },
+        other.cookie,
+      );
+      expect(stolen.status).toBe(422);
+      expect((await get(`students/${child.id}`, other.cookie)).status).toBe(404);
+    });
+
+    it('come along from the application', async () => {
+      const { branchId, cookie } = await owner();
+      const { fileId } = await send(cookie, png(100, 100), 'image/png');
+      const documents = [{ fileId, kind: 'birth_certificate' }];
+      const application = (await enter(cookie, branchId, { documents })).body;
+      const { student } = (await approve(cookie, application.id)).body;
+      expect((await profile(cookie, student.id)).private!.documents).toMatchObject(documents);
     });
   });
 }

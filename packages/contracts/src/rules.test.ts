@@ -3,6 +3,7 @@ import {
   publicApplicationSchema,
   updateAcademicSessionSchema,
   updateBranchSchema,
+  updateGuardianSchema,
   updateInstituteSchema,
   updateStudentSchema,
 } from './index.js';
@@ -13,6 +14,7 @@ describe('a change', () => {
     ['an academic session', updateAcademicSessionSchema],
     ['the institute', updateInstituteSchema],
     ['a student', updateStudentSchema],
+    ['a guardian', updateGuardianSchema],
   ])('of %s has at least one field', (_what, schema) => {
     expect(schema.safeParse({}).error?.issues[0]?.message).toBe('Send at least one field.');
   });

@@ -79,7 +79,7 @@ export class PublicFormService {
       const { id, reference } = await tx.application.create({
         data: { ...data, tenantId, formHash, source: 'online' },
       });
-      await attachDocuments(tx, tenantId, id, form.documents);
+      await attachDocuments(tx, tenantId, { applicationId: id }, form.documents);
       return { status: 'received', reference };
     });
   }

@@ -71,6 +71,10 @@ export class DecisionsService {
           whatsappConsentedAt: row.whatsappConsentedAt,
         },
       );
+      await tx.document.updateMany({
+        where: { tenantId, applicationId: id },
+        data: { studentId: student.id },
+      });
       await this.audit(tx, row, 'application.approve', userId, {
         status: 'approved',
         studentId: student.id,

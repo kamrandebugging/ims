@@ -253,6 +253,7 @@ model Student {
   // active, or left. The records stay.
   status      String            @default("active")
   enrollments Enrollment[]
+  documents   Document[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, studentNo])
@@ -294,6 +295,8 @@ model StudentGuardian {
   relation   String
   student    Student  @relation(fields: [tenantId, studentId], references: [tenantId, id])
   guardian   Guardian @relation(fields: [tenantId, guardianId], references: [tenantId, id])
+  // The one to call and to send messages to. Exactly one for each student.
+  isMain     Boolean  @default(false) @map("is_main")
 
   @@id([tenantId, studentId, guardianId])
   @@index([tenantId, guardianId])
@@ -302,16 +305,20 @@ model StudentGuardian {
 
 // A file that belongs to an application. One file belongs to one application.
 model Document {
-  tenantId      String      @map("tenant_id") @db.Uuid
-  fileId        String      @map("file_id") @db.Uuid
-  file          File        @relation(fields: [tenantId, fileId], references: [tenantId, id])
-  applicationId String      @map("application_id") @db.Uuid
-  application   Application @relation(fields: [tenantId, applicationId], references: [tenantId, id])
+  tenantId      String       @map("tenant_id") @db.Uuid
+  fileId        String       @map("file_id") @db.Uuid
+  file          File         @relation(fields: [tenantId, fileId], references: [tenantId, id])
+  applicationId String?      @map("application_id") @db.Uuid
+  application   Application? @relation(fields: [tenantId, applicationId], references: [tenantId, id])
   // One of DOCUMENT_KINDS in packages/contracts.
   kind          String
+  // Set when the application is approved, or for a document of a student without one.
+  studentId     String?      @map("student_id") @db.Uuid
+  student       Student?     @relation(fields: [tenantId, studentId], references: [tenantId, id])
 
   @@id([tenantId, fileId])
   @@index([tenantId, applicationId])
+  @@index([tenantId, studentId])
   @@map("documents")
 }
 

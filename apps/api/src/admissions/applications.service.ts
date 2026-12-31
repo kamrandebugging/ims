@@ -85,7 +85,7 @@ export class ApplicationsService {
           consentMethod: form.consent.method,
         },
       });
-      await attachDocuments(tx, tenantId, row.id, form.documents);
+      await attachDocuments(tx, tenantId, { applicationId: row.id }, form.documents);
       const { reference, branchId, course, consentMethod } = row;
       await recordAudit(tx, {
         tenantId,

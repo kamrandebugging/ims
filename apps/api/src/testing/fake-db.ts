@@ -229,7 +229,7 @@ export class FakeDb {
     identityLast4: null,
   });
   readonly guardian = new Table({ email: null, whatsappConsentedAt: null });
-  readonly studentGuardian = new Table();
+  readonly studentGuardian = new Table({ isMain: false });
   readonly academicSession = new Table({ isCurrent: false });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
@@ -245,7 +245,7 @@ export class FakeDb {
     rejectionReason: null,
     consentMethod: 'online_form',
   });
-  readonly document = new Table();
+  readonly document = new Table({ applicationId: null, studentId: null });
   readonly staffInvitation = new Table({
     phone: null,
     email: null,

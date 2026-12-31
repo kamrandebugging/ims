@@ -68,11 +68,11 @@ export async function assertOpenBranch(
   if (!found) throw notFound();
 }
 
-/** Takes the checked files. Each can belong to one application only. */
+/** Takes the checked files. Each can be used once. */
 export async function attachDocuments(
   tx: Prisma.TransactionClient,
   tenantId: string,
-  applicationId: string,
+  owner: { applicationId: string } | { studentId: string },
   documents: PublicApplication['documents'],
 ): Promise<void> {
   for (const { fileId, kind } of documents) {
@@ -81,6 +81,6 @@ export async function attachDocuments(
       data: { status: 'linked' },
     });
     if (count !== 1) throw documentNotReady();
-    await tx.document.create({ data: { tenantId, applicationId, fileId, kind } });
+    await tx.document.create({ data: { ...owner, tenantId, fileId, kind } });
   }
 }

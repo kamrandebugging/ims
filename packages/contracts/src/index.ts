@@ -212,7 +212,11 @@ export {
   type StaffStatus,
 } from './staff.js';
 export {
+  addDocumentSchema,
+  addGuardianSchema,
   createStudentSchema,
+  MAX_STUDENT_DOCUMENTS,
+  updateGuardianSchema,
   ENROLLMENT_STATUSES,
   STUDENT_STATUSES,
   studentListQuerySchema,
@@ -220,7 +224,10 @@ export {
   studentSchema,
   studentSummarySchema,
   updateStudentSchema,
+  type AddDocument,
+  type AddGuardian,
   type CreateStudent,
+  type UpdateGuardian,
   type Student,
   type StudentList,
   type StudentListQuery,

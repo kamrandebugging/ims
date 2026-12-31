@@ -37,6 +37,28 @@ export const updateStudentSchema = z
   .partial()
   .refine((change) => Object.keys(change).length > 0, { message: 'Send at least one field.' });
 
+/** Somebody who has a child here already is found by phone number and name. */
+export const addGuardianSchema = z.strictObject(guardianFields);
+
+/** Only the fields that are sent change. The name and contact change for all the children. */
+export const updateGuardianSchema = z
+  .strictObject({
+    ...guardianFields,
+    email: guardianFields.email.nullable(),
+    /** The one to call. Another guardian stops being it. */
+    isMain: z.literal(true),
+  })
+  .partial()
+  .refine((change) => Object.keys(change).length > 0, { message: 'Send at least one field.' });
+
+export const MAX_STUDENT_DOCUMENTS = 20;
+
+export const addDocumentSchema = z.strictObject({
+  /** A file that was uploaded and checked. */
+  fileId: z.uuid(),
+  kind: z.enum(DOCUMENT_KINDS),
+});
+
 export const studentListQuerySchema = listQuerySchema.extend({
   cursor: z.uuid().optional(),
   status: z.enum(STUDENT_STATUSES).optional(),
@@ -76,8 +98,11 @@ export const studentSchema = z.object({
       relation: z.enum(GUARDIAN_RELATIONS),
       phone: z.string(),
       email: z.string().nullable(),
+      isMain: z.boolean(),
     }),
   ),
+  /** Other children of the same guardians, as far as this person may see them. */
+  siblings: z.array(z.object({ id: z.uuid(), studentNo: z.string(), name: z.string() })),
   /** All of them, also the ones that ended. */
   enrollments: z.array(
     z.object({
@@ -111,6 +136,9 @@ export const studentSchema = z.object({
 });
 
 export type CreateStudent = z.infer<typeof createStudentSchema>;
+export type AddDocument = z.infer<typeof addDocumentSchema>;
+export type AddGuardian = z.infer<typeof addGuardianSchema>;
+export type UpdateGuardian = z.infer<typeof updateGuardianSchema>;
 export type UpdateStudent = z.infer<typeof updateStudentSchema>;
 export type StudentListQuery = z.infer<typeof studentListQuerySchema>;
 export type StudentList = z.infer<typeof studentListSchema>;
