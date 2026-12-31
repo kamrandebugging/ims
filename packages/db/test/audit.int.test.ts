@@ -126,3 +126,52 @@ describe('an entry that is written', () => {
     await migrator.$disconnect();
   });
 });
+
+describe('private data in a change', () => {
+  it('leaves no full secret or identity number in the log', async () => {
+    // All made up.
+    const before = {
+      passwordHash: 'old-hash-value',
+      refreshToken: 'old-token-value',
+      gatewayKeys: { integritySalt: 'old-salt-value' },
+      cnic: '00000-1111111-1',
+      bForm: '00000-2222222-2',
+      phone: '+920000003333',
+      note: 'father 00000-4444444-4, mobile 03000005555',
+    };
+    const after = {
+      passwordHash: 'new-hash-value',
+      refreshToken: 'new-token-value',
+      gatewayKeys: { integritySalt: 'new-salt-value' },
+      cnic: '00000-6666666-6',
+      bForm: '00000-7777777-7',
+      phone: '+920000008888',
+      note: 'now +920000009999',
+    };
+    let saved = '';
+    const run = withInstitute(db, academy, async (tx) => {
+      const id = await recordAudit(tx, {
+        ...entry,
+        action: 'staff.update',
+        recordId: owner,
+        before,
+        after,
+        reason: 'Asked from 03000001212',
+      });
+      const rows = await tx.$queryRaw<{ row: string }[]>`
+        SELECT a::text AS row FROM audit_logs a WHERE id = ${id}::uuid`;
+      saved = rows[0]!.row;
+      throw rollback;
+    });
+    await expect(run).rejects.toBe(rollback);
+
+    const secrets = [before, after]
+      .flatMap((values) => JSON.stringify(values).match(/[a-z]+-[a-z]+-value|\d{7,}/g)!)
+      .concat('03000001212');
+    expect(secrets.length).toBeGreaterThan(10);
+    for (const value of secrets) expect(saved).not.toContain(value);
+    // The change itself is still visible.
+    expect(saved).toContain('passwordHash');
+    expect(saved).toContain('****8888');
+  });
+});

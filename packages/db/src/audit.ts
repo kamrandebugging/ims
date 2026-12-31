@@ -1,5 +1,6 @@
 import { type AuditEntry, auditEntrySchema } from '@ims/contracts';
 import { isDeepStrictEqual } from 'node:util';
+import { maskText, maskValue } from './audit-mask.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 type Values = Record<string, unknown>;
@@ -33,7 +34,8 @@ function changes(before?: Values, after?: Values) {
  * Writes one audit entry inside the transaction of the change, so both are stored or
  * neither is. The transaction must already have set app.tenant_id to the same
  * institute (withInstitute does). Pass the record as it was and as it is now; only the
- * fields that differ are kept.
+ * fields that differ are kept. Secrets are removed and identity and phone numbers are
+ * cut to the last 4 digits.
  *
  * Returns the entry id, or null when nothing differs and so nothing was written.
  */
@@ -48,10 +50,12 @@ export async function recordAudit(
   const saved = await tx.auditLog.create({
     data: {
       ...rest,
+      reason: rest.reason && maskText(rest.reason),
       actorType: actor.type,
       actorUserId: actor.type === 'worker' ? null : actor.userId,
-      oldValue: changed.old as Prisma.InputJsonObject | undefined,
-      newValue: changed.now as Prisma.InputJsonObject | undefined,
+      // Masked after comparing, so that a changed password still shows as a change.
+      oldValue: changed.old && (maskValue(changed.old) as Prisma.InputJsonObject),
+      newValue: changed.now && (maskValue(changed.now) as Prisma.InputJsonObject),
     },
     select: { id: true },
   });
