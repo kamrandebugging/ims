@@ -19,6 +19,12 @@ export const saveAttendanceSchema = z.strictObject({
 
 export const attendanceRecordSchema = z.object({ id: z.uuid(), status });
 
+export const correctAttendanceSchema = z.strictObject({
+  status,
+  /** Needed after the lock. */
+  reason: z.string().trim().min(3).max(500).optional(),
+});
+
 export const attendanceLockSchema = z.object({
   /** The last day on which the teacher can change the list. */
   teacherUntil: z.iso.date(),
@@ -47,6 +53,27 @@ export const attendanceSheetSchema = z.object({
   ),
 });
 
+/** One student in one class, with every change. */
+export const attendanceDetailSchema = z.object({
+  id: z.uuid(),
+  sessionId: z.uuid(),
+  enrollmentId: z.uuid(),
+  status,
+  lock: attendanceLockSchema,
+  history: z.array(
+    z.object({
+      at: z.iso.datetime(),
+      /** Null when the system did it. */
+      by: z.string().nullable(),
+      from: status,
+      to: status,
+      reason: z.string().nullable(),
+    }),
+  ),
+});
+
+export type AttendanceDetail = z.infer<typeof attendanceDetailSchema>;
+export type CorrectAttendance = z.infer<typeof correctAttendanceSchema>;
 export type AttendanceLock = z.infer<typeof attendanceLockSchema>;
 export type AttendanceSheet = z.infer<typeof attendanceSheetSchema>;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];

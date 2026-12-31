@@ -1,6 +1,13 @@
-import { Body, Controller, Get, Header, Inject, Param, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, Inject, Param, Patch, Put } from '@nestjs/common';
 import { ApiCookieAuth, ApiOkResponse } from '@nestjs/swagger';
-import { attendanceSheetSchema, type SaveAttendance, saveAttendanceSchema } from '@ims/contracts';
+import {
+  attendanceDetailSchema,
+  attendanceSheetSchema,
+  type CorrectAttendance,
+  correctAttendanceSchema,
+  type SaveAttendance,
+  saveAttendanceSchema,
+} from '@ims/contracts';
 import { z } from 'zod';
 import { CurrentAccess, CurrentPrincipal, RequirePermission } from '../session/decorators.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
@@ -34,5 +41,30 @@ export class AttendanceController {
     @CurrentAccess() access: RequestAccess,
   ) {
     return this.attendance.save(principal, access, id, body);
+  }
+
+  @Get('attendance/:id')
+  @RequirePermission('attendance.mark')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: attendanceDetailSchema })
+  detail(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    return this.attendance.detail(principal, access, id);
+  }
+
+  @Patch('attendance/:id')
+  @RequirePermission('attendance.mark')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: attendanceDetailSchema })
+  correct(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: correctAttendanceSchema }) body: CorrectAttendance,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    return this.attendance.correct(principal, access, id, body);
   }
 }

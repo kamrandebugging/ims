@@ -1,4 +1,9 @@
-import type { AttendanceSheet, AttendanceStatus, ClassList } from '@ims/contracts';
+import type {
+  AttendanceDetail,
+  AttendanceSheet,
+  AttendanceStatus,
+  ClassList,
+} from '@ims/contracts';
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { academicClient, daysFromNow, weekdayOf } from './academic-scenarios.js';
@@ -272,6 +277,97 @@ export function substituteScenarios(world: InstituteWorld): void {
       const helper = await person(at.id, 'teacher');
       expect(await codeFor(helper.id)).toBe('CLASS_CANCELLED');
       await moveBack(at, 0);
+    });
+  });
+}
+
+export function correctionScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = attendanceClient(world);
+  const { room, save, moveBack, person, owner, patch, get, sent } = client;
+  const detail = async (cookie: string, id: string) => {
+    const answer = await get(`attendance/${id}`, cookie);
+    return { status: answer.status, body: answer.body as AttendanceDetail };
+  };
+
+  describe('a correction', () => {
+    it('is free for the teacher until the end of the next day', async () => {
+      const at = await room();
+      const { body } = await save(at.teacher.cookie, at, ['late', 'present']);
+      const id = body.students[0]!.record!.id;
+      await moveBack(at, 1);
+      const changed = await patch(`attendance/${id}`, { status: 'present' }, at.teacher.cookie);
+      expect(changed).toMatchObject({
+        status: 200,
+        body: {
+          status: 'present',
+          lock: { teacherUntil: daysFromNow(0), locked: false, canChange: true },
+          history: [{ from: 'late', to: 'present', reason: null }],
+        },
+      });
+      // Nothing changes, so nothing is written.
+      await patch(`attendance/${id}`, { status: 'present' }, at.teacher.cookie);
+      expect((await detail(at.teacher.cookie, id)).body.history).toHaveLength(1);
+    });
+
+    it('needs an admin and a reason after that, and the history shows both', async () => {
+      const at = await room();
+      const { body } = await save(at.teacher.cookie, at, ['present', 'present']);
+      const id = body.students[0]!.record!.id;
+      await moveBack(at, 2);
+      const path = `attendance/${id}`;
+      const change = { status: 'absent', reason: 'The gate list says so' };
+      const refused = { status: 403, body: { code: 'ATTENDANCE_LOCKED' } };
+      expect(await patch(path, change, at.teacher.cookie)).toMatchObject(refused);
+      expect(await save(at.teacher.cookie, at, ['absent', 'present'])).toMatchObject(refused);
+      const needsReason = { status: 422, body: { code: 'REASON_NEEDED' } };
+      expect(await patch(path, { status: 'absent' }, at.cookie)).toMatchObject(needsReason);
+      expect(await save(at.cookie, at, ['absent', 'present'])).toMatchObject(needsReason);
+      expect((await detail(at.teacher.cookie, id)).body).toMatchObject({
+        status: 'present',
+        lock: { teacherUntil: daysFromNow(-1), locked: true, canChange: false },
+        history: [],
+      });
+
+      expect((await patch(path, change, at.cookie)).body).toMatchObject({
+        status: 'absent',
+        lock: { locked: true, canChange: true, needsReason: true },
+        history: [{ from: 'present', to: 'absent', reason: 'The gate list says so' }],
+      });
+      expect((await world.auditRows(at.id)).at(-1)).toMatchObject({
+        action: 'attendance.correct',
+        oldValue: { status: 'present' },
+        newValue: { status: 'absent' },
+        reason: 'The gate list says so',
+      });
+      // It is too late to tell a parent about it.
+      expect(await sent(at.id, 'student.absent')).toBe(0);
+    });
+
+    it('of a forgotten list needs an admin too', async () => {
+      const at = await room();
+      await moveBack(at, 3);
+      const all: AttendanceStatus[] = ['present', 'absent'];
+      expect((await save(at.teacher.cookie, at, all)).body.code).toBe('ATTENDANCE_LOCKED');
+      expect((await save(at.cookie, at, all)).status).toBe(200);
+      expect(await sent(at.id, 'student.absent')).toBe(0);
+    });
+
+    it('is closed to other people', async () => {
+      const at = await room();
+      const { body } = await save(at.teacher.cookie, at, ['present', 'present']);
+      const path = `attendance/${body.students[0]!.record!.id}`;
+      const outside = [
+        await person(at.id, 'teacher'),
+        await person(at.id, 'admin', []),
+        await owner(),
+      ];
+      for (const { cookie } of outside) {
+        expect((await patch(path, { status: 'absent' }, cookie)).status).toBe(404);
+        expect((await get(path, cookie)).status).toBe(404);
+      }
     });
   });
 }

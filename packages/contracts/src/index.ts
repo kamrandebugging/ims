@@ -323,6 +323,10 @@ export {
   type UpdateClass,
 } from './class-session.js';
 export {
+  attendanceDetailSchema,
+  type AttendanceDetail,
+  correctAttendanceSchema,
+  type CorrectAttendance,
   ATTENDANCE_STATUSES,
   attendanceLockSchema,
   attendanceRecordSchema,

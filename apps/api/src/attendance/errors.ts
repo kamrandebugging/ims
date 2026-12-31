@@ -33,3 +33,10 @@ export const changeOneByOne = refusal(
   'A reason is needed',
   'The list is locked. Change one student at a time and give a reason.',
 );
+
+export const reasonNeeded = refusal(
+  422,
+  'REASON_NEEDED',
+  'A reason is needed',
+  'The list is locked. Say why you change it now.',
+);

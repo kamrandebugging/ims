@@ -1,8 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  type AttendanceDetail,
+  attendanceDetailSchema,
   type AttendanceSheet,
   attendanceSheetSchema,
   type AttendanceStatus,
+  type CorrectAttendance,
   dayOf,
   type SaveAttendance,
   today,
@@ -18,6 +21,7 @@ import {
   changeOneByOne,
   classCancelled,
   classNotYet,
+  reasonNeeded,
   wrongStudents,
 } from './errors.js';
 import { lockOf } from './lock.js';
@@ -106,6 +110,81 @@ export class AttendanceService {
       // Nobody needs an alert about a class of last week.
       if (!lock.locked) await this.alertAbsent(tx, now);
       return this.shown(tx, access, now);
+    });
+  }
+
+  detail(principal: Principal, access: RequestAccess, id: string): Promise<AttendanceDetail> {
+    return withInstitute(this.db, principal.tenantId, async (tx) => {
+      const { record, row } = await this.findRecord(tx, principal, access, id);
+      return this.history(tx, access, record, row);
+    });
+  }
+
+  /** The teacher until the end of the next day. After that an admin, who says why. */
+  correct(
+    principal: Principal,
+    access: RequestAccess,
+    id: string,
+    { status, reason }: CorrectAttendance,
+  ): Promise<AttendanceDetail> {
+    const { tenantId } = principal;
+    return withInstitute(this.db, tenantId, async (tx) => {
+      const { sessionId } = (await this.findRecord(tx, principal, access, id)).record;
+      await lockClass(tx, sessionId);
+      const { record, row } = await this.findRecord(tx, principal, access, id);
+      const lock = lockOf(access, dayOf(row.date), true);
+      if (!lock.canChange) throw attendanceLocked();
+      if (lock.needsReason && !reason) throw reasonNeeded();
+      if (status === record.status) return this.history(tx, access, record, row);
+
+      const old = { status: record.status };
+      await tx.attendanceRecord.updateMany({ where: { tenantId, id }, data: { status } });
+      await this.audit.record(tx, principal, 'attendance.correct', id, { status }, old, reason);
+      if (!lock.locked) await this.alertAbsent(tx, row);
+      const after = await this.findRecord(tx, principal, access, id);
+      return this.history(tx, access, after.record, row);
+    });
+  }
+
+  private async findRecord(
+    tx: Transaction,
+    principal: Principal,
+    access: RequestAccess,
+    id: string,
+  ) {
+    const { tenantId } = principal;
+    const record = await tx.attendanceRecord.findFirst({ where: { tenantId, id } });
+    if (!record) throw notFound();
+    return { record, row: await this.find(tx, principal, access, record.sessionId) };
+  }
+
+  /** The audit log has every change, so there is no second list of them. */
+  private async history(
+    tx: Transaction,
+    access: RequestAccess,
+    record: RecordRow,
+    row: ClassRow,
+  ): Promise<AttendanceDetail> {
+    const { tenantId, id } = record;
+    const changes = await tx.auditLog.findMany({
+      where: { tenantId, recordType: 'attendance', recordId: id, action: 'attendance.correct' },
+      orderBy: { id: 'asc' },
+    });
+    const people = await tx.user.findMany({
+      where: { id: { in: changes.flatMap(({ actorUserId }) => actorUserId ?? []) } },
+      select: { id: true, name: true },
+    });
+    const statusOf = (value: unknown) => (value as { status: string }).status;
+    return attendanceDetailSchema.parse({
+      ...record,
+      lock: lockOf(access, dayOf(row.date), true),
+      history: changes.map(({ createdAt, actorUserId, oldValue, newValue, reason }) => ({
+        at: createdAt.toISOString(),
+        by: people.find((one) => one.id === actorUserId)?.name ?? null,
+        from: statusOf(oldValue),
+        to: statusOf(newValue),
+        reason: reason ?? null,
+      })),
     });
   }
 
