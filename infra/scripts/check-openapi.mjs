@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { withoutClosedAnswers } from './openapi-rules.mjs';
 
 // Pinned by digest, so the tool cannot change under the same tag.
 const OASDIFF =
@@ -52,7 +53,8 @@ try {
   if (before === null) {
     console.log(`${base} has no document yet, so there is no client to break.`);
   } else {
-    writeFileSync(path.join(temp, 'base.json'), before);
+    const opened = JSON.stringify(withoutClosedAnswers(JSON.parse(before)));
+    writeFileSync(path.join(temp, 'base.json'), opened);
     execFileSync(
       'docker',
       [

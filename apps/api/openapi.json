@@ -31,8 +31,7 @@
                   "required": [
                     "status",
                     "service"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -83,8 +82,7 @@
                   "required": [
                     "status",
                     "service"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -165,8 +163,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -230,8 +227,7 @@
                   "required": [
                     "secret",
                     "uri"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -302,8 +298,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -366,8 +361,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -435,8 +429,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -499,8 +492,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -569,8 +561,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -612,8 +603,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -655,8 +645,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -719,8 +708,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -788,8 +776,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -842,8 +829,7 @@
                       "required": [
                         "id",
                         "name"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "institute": {
                       "type": "object",
@@ -864,8 +850,7 @@
                         "id",
                         "name",
                         "role"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "institutes": {
                       "type": "array",
@@ -888,8 +873,7 @@
                           "id",
                           "name",
                           "role"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "permissions": {
@@ -911,8 +895,7 @@
                         "required": [
                           "permission",
                           "scope"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "allBranches": {
@@ -973,8 +956,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "course": {
                               "type": "object",
@@ -989,8 +971,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "batch": {
                               "type": "object",
@@ -1005,8 +986,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "finalDocument": {
                               "type": "object",
@@ -1021,8 +1001,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -1030,8 +1009,7 @@
                             "course",
                             "batch",
                             "finalDocument"
-                          ],
-                          "additionalProperties": false
+                          ]
                         },
                         "ur": {
                           "type": "object",
@@ -1049,8 +1027,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "course": {
                               "type": "object",
@@ -1065,8 +1042,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "batch": {
                               "type": "object",
@@ -1081,8 +1057,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "finalDocument": {
                               "type": "object",
@@ -1097,8 +1072,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -1106,8 +1080,7 @@
                             "course",
                             "batch",
                             "finalDocument"
-                          ],
-                          "additionalProperties": false
+                          ]
                         },
                         "ur-Latn": {
                           "type": "object",
@@ -1125,8 +1098,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "course": {
                               "type": "object",
@@ -1141,8 +1113,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "batch": {
                               "type": "object",
@@ -1157,8 +1128,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "finalDocument": {
                               "type": "object",
@@ -1173,8 +1143,7 @@
                               "required": [
                                 "one",
                                 "many"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -1182,16 +1151,14 @@
                             "course",
                             "batch",
                             "finalDocument"
-                          ],
-                          "additionalProperties": false
+                          ]
                         }
                       },
                       "required": [
                         "en",
                         "ur",
                         "ur-Latn"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "required": [
@@ -1204,8 +1171,7 @@
                     "instituteType",
                     "features",
                     "terms"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1311,8 +1277,7 @@
                               "required": [
                                 "permission",
                                 "scope"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           }
                         },
@@ -1322,8 +1287,7 @@
                           "base",
                           "isSystem",
                           "permissions"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "page": {
@@ -1340,15 +1304,13 @@
                       "required": [
                         "nextCursor",
                         "hasMore"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "required": [
                     "data",
                     "page"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1504,8 +1466,7 @@
                         "required": [
                           "permission",
                           "scope"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -1515,8 +1476,7 @@
                     "base",
                     "isSystem",
                     "permissions"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1584,8 +1544,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1735,8 +1694,7 @@
                         "name",
                         "slug",
                         "type"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "branch": {
                       "type": "object",
@@ -1753,15 +1711,13 @@
                       "required": [
                         "id",
                         "name"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "required": [
                     "institute",
                     "branch"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1842,8 +1798,7 @@
                 "field",
                 "code",
                 "message"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
@@ -1854,8 +1809,7 @@
           "detail",
           "code",
           "requestId"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   }

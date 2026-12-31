@@ -118,6 +118,17 @@ describe('OpenAPI document', () => {
     ]);
   });
 
+  it('lets answers gain fields later, but not requests', () => {
+    const create = document.paths['/api/v1/signup']?.post;
+    expect(JSON.stringify(create?.requestBody)).toContain('"additionalProperties":false');
+    for (const item of Object.values(document.paths)) {
+      for (const operation of Object.values(item)) {
+        const { responses } = operation as { responses: object };
+        expect(JSON.stringify(responses)).not.toContain('"additionalProperties":false');
+      }
+    }
+  });
+
   it('describes how a user is recognised', () => {
     expect(document.components?.securitySchemes).toEqual({
       cookie: { type: 'apiKey', in: 'cookie', name: '__Host-access' },
