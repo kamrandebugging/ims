@@ -49,6 +49,7 @@ Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm se
 | `pnpm typecheck`         | Check the types                                              |
 | `pnpm test`              | Unit tests. They need no Docker services                     |
 | `pnpm test:integration`  | Tests against the real local PostgreSQL, PgBouncer and Redis |
+| `pnpm db:check`          | Check the database migrations. Needs the services            |
 | `pnpm openapi`           | Write the API document from the code                         |
 | `pnpm openapi:check`     | See that it is current and breaks no client                  |
 | `pnpm images:check`      | Build the three Docker images and see that they are healthy  |
