@@ -84,6 +84,10 @@ pnpm test:integration
 
 Outside production, the API documentation is at <http://localhost:3001/api/v1/docs>.
 
+- Every endpoint needs a session. Mark one with `@Public()` only when it must work without a login, and read the person with `@CurrentPrincipal()`. Another company's server uses `@SignedWebhook(YourSignatureGuard)`.
+- Every `POST`, `PUT`, `PATCH` and `DELETE` needs the header `x-ims-client`, or it is refused as a forged request.
+- Before a refund, a key change or a role change, add `@RequiresRecentPassword()`.
+
 ## Structure
 
 ```text
