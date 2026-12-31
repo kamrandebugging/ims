@@ -84,6 +84,16 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   import_rows: () =>
     `INSERT INTO import_rows (tenant_id, job_id, row, status)
      SELECT '${school}', j.id, (random() * 100000)::int, 'invalid' FROM jobs j LIMIT 1`,
+  subjects: () => `INSERT INTO subjects (tenant_id, name) VALUES ('${school}', '${randomUUID()}')`,
+  course_subjects: () =>
+    `INSERT INTO course_subjects (tenant_id, course_id, subject_id)
+     SELECT '${school}', c.id, s.id FROM courses c, subjects s LIMIT 1`,
+  batch_times: () =>
+    `INSERT INTO batch_times (tenant_id, batch_id, weekday, starts_at, ends_at)
+     SELECT '${school}', b.id, 1, to_char((random() * 1000)::int * interval '1 minute' + time '00:01', 'HH24:MI'), '23:59' FROM batches b LIMIT 1`,
+  class_sessions: () =>
+    `INSERT INTO class_sessions (tenant_id, batch_id, date, starts_at, ends_at)
+     SELECT '${school}', b.id, date '2026-01-01' + (random() * 100000)::int, '09:00', '10:00' FROM batches b LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -105,6 +115,10 @@ const ONE_EACH = [
   'enrollments',
   'jobs',
   'import_rows',
+  'subjects',
+  'course_subjects',
+  'batch_times',
+  'class_sessions',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

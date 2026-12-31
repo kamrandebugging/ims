@@ -1,0 +1,26 @@
+import type { Prisma } from '@ims/db';
+import type { Principal, RequestAccess } from '../session/principal.js';
+import { visibleBatches } from './visible-batches.js';
+
+/**
+ * Which classes somebody may see. With "own", a teacher sees the classes that they give,
+ * and a parent the ones of the children's batches.
+ */
+export async function visibleClasses(
+  tx: Prisma.TransactionClient,
+  principal: Principal,
+  access: RequestAccess,
+  askedBranch?: string,
+): Promise<Prisma.ClassSessionWhereInput> {
+  const { tenantId, userId, role } = principal;
+  if (access.scope === 'own' && role !== 'parent') {
+    const member = await tx.membership.findFirst({ where: { tenantId, userId } });
+    // Nobody has an empty id, so a person without a membership sees nothing.
+    return member ? { tenantId, teacherId: member.id } : { tenantId, id: { in: [] } };
+  }
+  const batches = await tx.batch.findMany({
+    where: await visibleBatches(tx, principal, access, askedBranch),
+    select: { id: true },
+  });
+  return { tenantId, batchId: { in: batches.map(({ id }) => id) } };
+}

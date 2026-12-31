@@ -9,6 +9,7 @@ import {
   type StudentListQuery,
   studentSchema,
   studentSummarySchema,
+  today,
   type UpdateGuardian,
   type UpdateStudent,
 } from '@ims/contracts';
@@ -38,7 +39,7 @@ import { notFound } from '../auth/errors.js';
 import { FilesService } from '../files/files.service.js';
 import { storedPhone } from '../institute/phone.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
-import { alreadyLinked, mainGuardian, tooManyDocuments } from './errors.js';
+import { alreadyLinked, mainGuardian, stillEnrolled, tooManyDocuments } from './errors.js';
 import { studentsIn, visibleStudents } from './own-students.js';
 
 type Transaction = Prisma.TransactionClient;
@@ -148,7 +149,11 @@ export class StudentsService {
       if (change.branchId && change.branchId !== before.branchId) {
         assertInBranch(access, { branchId: change.branchId });
         await assertOpenBranch(tx, tenantId, change.branchId);
+        // A transfer to a batch of the other branch moves the student too.
+        const where = { tenantId, studentId: id, status: 'active' };
+        if (await tx.enrollment.findFirst({ where })) throw stillEnrolled();
       }
+      if (change.status === 'left') await this.leaveAll(tx, before);
       await assertMayStoreIdentity(tx, tenantId, change.identityNumber);
       const { dateOfBirth, identityNumber, ...rest } = change;
       const data = {
@@ -167,6 +172,22 @@ export class StudentsService {
       await this.audit(tx, userId, 'student.update', row, only(old), only(row));
       return this.shown(tx, row, true, await visibleStudents(tx, principal, access));
     });
+  }
+
+  /** Somebody who left is in no batch any more. */
+  private async leaveAll(tx: Transaction, { tenantId, id: studentId }: Row): Promise<void> {
+    const where = { tenantId, studentId, status: 'active' };
+    const now = new Date(today());
+    for (const { id, startedOn } of await tx.enrollment.findMany({ where })) {
+      await tx.enrollment.updateMany({
+        where: { tenantId, id },
+        data: {
+          status: 'left',
+          reason: 'The student left the institute.',
+          endedOn: startedOn > now ? startedOn : now,
+        },
+      });
+    }
   }
 
   addGuardian(

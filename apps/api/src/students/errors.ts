@@ -21,3 +21,10 @@ export const tooManyDocuments = refusal(
   'Too many documents',
   'This student has the most documents that can be kept.',
 );
+
+export const stillEnrolled = refusal(
+  422,
+  'STILL_ENROLLED',
+  'The student is in a batch',
+  'Transfer the student to a batch of the other branch, or end the enrolment first.',
+);

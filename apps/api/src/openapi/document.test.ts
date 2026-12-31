@@ -70,6 +70,17 @@ describe('OpenAPI document', () => {
     expect(Object.keys(document.paths).sort()).toEqual(
       [
         '/api/v1/academic-sessions',
+        '/api/v1/sessions',
+        '/api/v1/sessions/{id}',
+        '/api/v1/batches/{id}/enrollments',
+        '/api/v1/enrollments/{id}/transfer',
+        '/api/v1/enrollments/{id}/leave',
+        '/api/v1/batches',
+        '/api/v1/batches/{id}',
+        '/api/v1/courses',
+        '/api/v1/courses/{id}',
+        '/api/v1/subjects',
+        '/api/v1/subjects/{id}',
         '/api/v1/students/import',
         '/api/v1/jobs/{id}',
         '/api/v1/students/import/template',

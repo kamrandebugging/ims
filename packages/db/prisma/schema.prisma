@@ -73,6 +73,10 @@ model Tenant {
   enrollments      Enrollment[]
   jobs             Job[]
   importRows       ImportRow[]
+  subjects         Subject[]
+  courseSubjects   CourseSubject[]
+  batchTimes       BatchTime[]
+  classSessions    ClassSession[]
 
   @@map("tenants")
 }
@@ -442,8 +446,9 @@ model Membership {
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches MembershipBranch[]
-  batches  Batch[]
+  branches      MembershipBranch[]
+  batches       Batch[]
+  classSessions ClassSession[]     @relation("ClassTeacher")
 
   @@unique([tenantId, userId])
   @@unique([tenantId, id])
@@ -699,7 +704,8 @@ model Course {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  batches Batch[]
+  batches  Batch[]
+  subjects CourseSubject[]
 
   @@unique([tenantId, id])
   @@map("courses")
@@ -729,7 +735,9 @@ model Batch {
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  enrollments Enrollment[]
+  enrollments   Enrollment[]
+  times         BatchTime[]
+  classSessions ClassSession[]
 
   @@unique([tenantId, id])
   @@index([tenantId, branchId])
@@ -807,4 +815,76 @@ model ImportRow {
   @@id([tenantId, jobId, row])
   @@index([tenantId, studentId])
   @@map("import_rows")
+}
+
+// What is taught, such as Physics. One subject can be part of many courses.
+model Subject {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  // active or inactive.
+  status    String   @default("active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  courses CourseSubject[]
+
+  @@unique([tenantId, id])
+  @@map("subjects")
+}
+
+model CourseSubject {
+  tenantId  String  @map("tenant_id") @db.Uuid
+  tenant    Tenant  @relation(fields: [tenantId], references: [id])
+  courseId  String  @map("course_id") @db.Uuid
+  course    Course  @relation(fields: [tenantId, courseId], references: [tenantId, id])
+  subjectId String  @map("subject_id") @db.Uuid
+  subject   Subject @relation(fields: [tenantId, subjectId], references: [tenantId, id])
+
+  @@id([tenantId, courseId, subjectId])
+  @@index([tenantId, subjectId])
+  @@map("course_subjects")
+}
+
+// When a batch meets each week.
+model BatchTime {
+  tenantId String @map("tenant_id") @db.Uuid
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  batchId  String @map("batch_id") @db.Uuid
+  batch    Batch  @relation(fields: [tenantId, batchId], references: [tenantId, id])
+  // 1 is Monday and 7 is Sunday.
+  weekday  Int
+  // On the clock of Pakistan, such as 16:30.
+  startsAt String @map("starts_at")
+  endsAt   String @map("ends_at")
+
+  @@id([tenantId, batchId, weekday, startsAt])
+  @@map("batch_times")
+}
+
+// One class on one day.
+model ClassSession {
+  id           String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId     String      @map("tenant_id") @db.Uuid
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  batchId      String      @map("batch_id") @db.Uuid
+  batch        Batch       @relation(fields: [tenantId, batchId], references: [tenantId, id])
+  // The day in the calendar of Pakistan.
+  date         DateTime    @db.Date
+  startsAt     String      @map("starts_at")
+  endsAt       String      @map("ends_at")
+  // The teacher of the batch when the class was planned.
+  teacherId    String?     @map("teacher_id") @db.Uuid
+  teacher      Membership? @relation("ClassTeacher", fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Restrict)
+  // scheduled or cancelled.
+  status       String      @default("scheduled")
+  cancelReason String?     @map("cancel_reason")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, batchId, date, startsAt])
+  @@index([tenantId, date])
+  @@index([tenantId, teacherId, date])
+  @@map("class_sessions")
 }
