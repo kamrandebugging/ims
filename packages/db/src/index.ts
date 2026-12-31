@@ -8,6 +8,7 @@ export type {
   TenantStatus,
   TenantType,
 } from './generated/prisma/client.js';
+export { withInstitute } from './institute.js';
 export { addOutboxEvent } from './outbox.js';
 export { PrismaClient };
 

@@ -47,7 +47,7 @@ describe('institutes, branches and users', () => {
       expect(await tx.tenant.findUnique({ where: { id: instituteA } })).toBeNull();
       expect(await tx.branch.findUnique({ where: { id: branch.id } })).toBeNull();
       expect((await tx.branch.updateMany({ data: { name: 'Taken' } })).count).toBe(0);
-      expect((await tx.tenant.deleteMany()).count).toBe(0);
+      expect((await tx.tenant.updateMany({ data: { name: 'Taken' } })).count).toBe(0);
     });
   });
 

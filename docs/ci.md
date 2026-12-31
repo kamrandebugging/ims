@@ -18,6 +18,7 @@ Every pull request into `Dev` or `main` must pass all of these. One failure bloc
 | 10  | Docker image scan        | Grype finds a high or critical vulnerability that has a fix                                                                  | `pnpm images:check`, then `pnpm scan:images`                      |
 | 11  | API contract             | `apps/api/openapi.json` is out of date, or a change breaks existing clients                                                  | `pnpm openapi:check`                                              |
 | 12  | Integration tests        | A migration fails on an empty database or on the version in `main`, a released one was changed, or the schema does not match | `pnpm db:check`                                                   |
+| 13  | Integration tests        | A table with institute data has no forced policy, or one institute can reach another's rows                                  | `pnpm test:integration`                                           |
 
 The checks that run tools in containers need Docker. The first run downloads large scanner images and a vulnerability database.
 
@@ -79,9 +80,9 @@ Rulesets are free on a public repository. On a private repository they need a pa
 
 A renamed job stays "expected" for ever in the rulesets, so change the name there at the same time.
 
-| Later check            | Story                       |
-| ---------------------- | --------------------------- |
-| Isolation, permissions | 05 (IMS-37) and 10 (IMS-43) |
-| Translations           | 31                          |
-| Browser tests          | 32                          |
-| Scheduling engine      | 43                          |
+| Later check       | Story       |
+| ----------------- | ----------- |
+| Permissions       | 10 (IMS-43) |
+| Translations      | 31          |
+| Browser tests     | 32          |
+| Scheduling engine | 43          |
