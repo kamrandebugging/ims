@@ -299,6 +299,18 @@ export function loginScenarios(world: World): void {
       expect((await login(other)).status).toBe(200);
     });
 
+    it('counts the email address and the phone number of one person together', async () => {
+      const person = await world.addPerson('owner', PASSWORD);
+      const attempt = (identifier: string) =>
+        post('login', { identifier, password: 'not the password' });
+      for (let count = 1; count <= 3; count += 1) await attempt(person.email);
+      for (let count = 4; count <= 5; count += 1) {
+        expect((await attempt(person.phone)).status).toBe(401);
+      }
+
+      expect((await attempt(person.phone)).status).toBe(429);
+    });
+
     it('refuses the sixth try of the code', async () => {
       const person = await world.addPerson('teacher', PASSWORD);
       const { ticket } = (await login(person)).body;

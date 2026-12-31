@@ -12,6 +12,8 @@ export interface Limit {
 /** The limits of the API design and the login design. */
 export const LIMITS = {
   loginAccount: { name: 'login:account', max: 5, minutes: 15 },
+  // The same person's email and phone number together.
+  loginPerson: { name: 'login:person', max: 5, minutes: 15 },
   loginAddress: { name: 'login:address', max: 30, minutes: 15 },
   secondFactorAccount: { name: 'second-factor:account', max: 5, minutes: 15 },
   secondFactorAddress: { name: 'second-factor:address', max: 30, minutes: 15 },
