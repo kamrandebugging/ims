@@ -1,0 +1,27 @@
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/prisma/client.js';
+
+export type {
+  AuditActor,
+  MembershipRole,
+  MembershipStatus,
+  Prisma,
+  TenantStatus,
+  TenantType,
+} from './generated/prisma/client.js';
+export { recordAudit } from './audit.js';
+export { findAccess, type MembershipAccess } from './access.js';
+export { withInstitute } from './institute.js';
+export { deleteOldLoginData } from './login-cleanup.js';
+export { addOutboxEvent } from './outbox.js';
+export { findOwnMemberships, type OwnMembership } from './person.js';
+export { PrismaClient };
+
+/**
+ * Creates the database client for the API and worker.
+ * The address must point to PgBouncer and use the ims_app user.
+ */
+export function createPrismaClient(connectionString: string): PrismaClient {
+  const adapter = new PrismaPg({ connectionString, connectionTimeoutMillis: 5_000 });
+  return new PrismaClient({ adapter });
+}

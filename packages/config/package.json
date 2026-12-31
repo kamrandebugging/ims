@@ -1,0 +1,36 @@
+{
+  "name": "@ims/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./eslint/base": "./eslint/base.js",
+    "./eslint/next": "./eslint/next.js",
+    "./typescript/*": "./typescript/*",
+    "./vitest": {
+      "types": "./vitest/base.d.ts",
+      "default": "./vitest/base.js"
+    }
+  },
+  "dependencies": {
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.5.3",
+    "eslint-config-prettier": "10.2.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.1",
+    "typescript-eslint": "8.77.0"
+  },
+  "peerDependencies": {
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  },
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  }
+}

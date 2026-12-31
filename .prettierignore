@@ -1,0 +1,14 @@
+pnpm-lock.yaml
+dist
+.next
+.turbo
+coverage
+generated
+next-env.d.ts
+# Written by "pnpm openapi"
+apps/api/openapi.json
+# Written by hand before the formatter was added
+CLAUDE.md
+CLAUDE.local.md
+artifacts.md
+.claude

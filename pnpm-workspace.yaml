@@ -1,0 +1,31 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Always write exact versions, never ^ or ~.
+saveExact: true
+engineStrict: true
+
+# A new release waits one day before we can install it, because most harmful
+# packages are found within hours. Do not add exceptions.
+minimumReleaseAge: 1440
+minimumReleaseAgeStrict: true
+
+# Only these packages may run a script during installation.
+allowBuilds:
+  '@prisma/engines': true
+  # Only sends usage statistics. It comes with the documentation page.
+  '@scarf/scarf': false
+  esbuild: false
+  # Ships ready-made binaries, so nothing has to be compiled.
+  argon2: false
+  msgpackr-extract: false
+  prisma: true
+
+# Security fixes for packages that Prisma 7.10.1 brings in.
+# Remove a line when Prisma itself uses a fixed version.
+overrides:
+  effect: 3.22.1 # GHSA-7589-6fvf-x4pw
+  mysql2: 3.25.0 # GHSA-f763-mv98-7rv9
+  # Only for the js-yaml command line tool, which is not used. Its licence is not on the allowed list.
+  'js-yaml@5>argparse': '-'

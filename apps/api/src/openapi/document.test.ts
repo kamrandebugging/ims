@@ -1,0 +1,141 @@
+import {
+  Body,
+  Controller,
+  Get,
+  type INestApplication,
+  Module,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { ApiCreatedResponse, ApiOkResponse, type OpenAPIObject } from '@nestjs/swagger';
+import { listQuerySchema } from '@ims/contracts';
+import type { Server } from 'node:http';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { AppModule } from '../app.module.js';
+import { configureApp } from '../configure-app.js';
+import { readEnv } from '../env.js';
+import { testEnv } from '../test-env.js';
+import { buildDocument, serveDocs } from './document.js';
+
+const studentSchema = z.object({ name: z.string().min(1), age: z.number().int().optional() });
+
+/** Stands for a future module, to prove that its shapes reach the document. */
+@Controller('students')
+class ExampleController {
+  @Get()
+  @ApiOkResponse({ standardSchema: z.array(studentSchema) })
+  list(@Query({ schema: listQuerySchema }) query: object) {
+    return query;
+  }
+
+  @Post(':id')
+  @ApiCreatedResponse({ standardSchema: studentSchema })
+  create(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: studentSchema }) body: object,
+  ) {
+    return { id, body };
+  }
+}
+
+@Module({ controllers: [ExampleController] })
+class ExampleModule {}
+
+async function createApp(environment: string) {
+  const module = await Test.createTestingModule({
+    imports: [AppModule.register(readEnv(testEnv)), ExampleModule],
+  }).compile();
+  const app = configureApp(module.createNestApplication<INestApplication<Server>>());
+  serveDocs(app, environment);
+  await app.init();
+  return app;
+}
+
+describe('OpenAPI document', () => {
+  let app: INestApplication<Server>;
+  let document: OpenAPIObject;
+
+  beforeAll(async () => {
+    app = await createApp('development');
+    document = buildDocument(app);
+  });
+
+  afterAll(() => app.close());
+
+  it('lists every endpoint under /api/v1', () => {
+    expect(Object.keys(document.paths).sort()).toEqual([
+      '/api/v1/auth/institute',
+      '/api/v1/auth/login',
+      '/api/v1/auth/login/second-factor',
+      '/api/v1/auth/logout',
+      '/api/v1/auth/otp/request',
+      '/api/v1/auth/otp/verify',
+      '/api/v1/auth/password/forgot',
+      '/api/v1/auth/password/reset',
+      '/api/v1/auth/reauthenticate',
+      '/api/v1/auth/refresh',
+      '/api/v1/auth/totp/setup',
+      '/api/v1/health',
+      '/api/v1/health/ready',
+      '/api/v1/me',
+      '/api/v1/roles',
+      '/api/v1/students',
+      '/api/v1/students/{id}',
+    ]);
+  });
+
+  it('describes a success shape and the error shape for every endpoint', () => {
+    for (const [path, item] of Object.entries(document.paths)) {
+      for (const [method, operation] of Object.entries(item)) {
+        const { responses } = operation as { responses: Record<string, { content?: object }> };
+        const success = Object.keys(responses).find((status) => status.startsWith('2'));
+        const where = `${method} ${path}`;
+        expect(responses[success ?? '']?.content, where).toBeDefined();
+        expect(responses['default']?.content, where).toHaveProperty('application/problem+json');
+      }
+    }
+    expect(document.components?.schemas?.['Problem']).toMatchObject({
+      required: ['type', 'title', 'status', 'detail', 'code', 'requestId'],
+    });
+  });
+
+  it('takes request shapes from the same schemas that validate them', () => {
+    const create = document.paths['/api/v1/students/{id}']?.post;
+    expect(JSON.stringify(create?.requestBody)).toContain('"minLength":1');
+    expect(create?.parameters).toEqual([
+      expect.objectContaining({ name: 'id', in: 'path', required: true }),
+    ]);
+    const list = document.paths['/api/v1/students']?.get;
+    expect(list?.parameters?.map((item) => 'name' in item && item.name).sort()).toEqual([
+      'cursor',
+      'limit',
+    ]);
+  });
+
+  it('describes how a user is recognised', () => {
+    expect(document.components?.securitySchemes).toEqual({
+      cookie: { type: 'apiKey', in: 'cookie', name: '__Host-access' },
+    });
+  });
+
+  it('shows the page and its JSON outside production', async () => {
+    const server = request(app.getHttpServer());
+    expect((await server.get('/api/v1/docs')).status).toBe(200);
+    const json = await request(app.getHttpServer()).get('/api/v1/docs-json');
+    expect(json.body).toHaveProperty(['paths', '/api/v1/health']);
+    const yaml = await request(app.getHttpServer()).get('/api/v1/docs-yaml');
+    expect(yaml.text).toContain('/api/v1/health:');
+  });
+
+  it('shows nothing in production', async () => {
+    const production = await createApp('production');
+    for (const path of ['/api/v1/docs', '/api/v1/docs-json', '/api/v1/docs-yaml']) {
+      expect((await request(production.getHttpServer()).get(path)).status, path).toBe(404);
+    }
+    await production.close();
+  });
+});

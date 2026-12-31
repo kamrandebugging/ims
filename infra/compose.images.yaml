@@ -1,0 +1,53 @@
+# Runs the built images beside the services, to prove that each one starts and is healthy.
+# Used by "pnpm images:check". The health checks here ask for "ready", so the API and
+# worker must also reach the database and Redis.
+x-ready: &ready
+  interval: 3s
+  timeout: 5s
+  retries: 30
+
+services:
+  api:
+    image: ims-api:${IMAGE_TAG:-local}
+    build: { context: .., dockerfile: apps/api/Dockerfile }
+    depends_on:
+      pgbouncer: { condition: service_healthy }
+      redis-cache: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://ims_app:${IMS_APP_PASSWORD:?Set it in .env}@pgbouncer:6432/ims
+      CACHE_REDIS_URL: redis://redis-cache:6379
+      # Random for each run of the image check (infra/scripts/check-images.mjs).
+      AUTH_SECRET: ${CHECK_SECRET:-}
+      MESSAGE_SECRET: ${CHECK_SECRET:-}
+    healthcheck:
+      <<: *ready
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/api/v1/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    networks: [data]
+
+  worker:
+    image: ims-worker:${IMAGE_TAG:-local}
+    build: { context: .., dockerfile: apps/worker/Dockerfile }
+    depends_on:
+      pgbouncer: { condition: service_healthy }
+      redis-queue: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://ims_app:${IMS_APP_PASSWORD:?Set it in .env}@pgbouncer:6432/ims
+      QUEUE_REDIS_URL: redis://redis-queue:6379
+      MESSAGE_SECRET: ${CHECK_SECRET:-}
+    healthcheck:
+      <<: *ready
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3002/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    networks: [data]
+
+  web:
+    image: ims-web:${IMAGE_TAG:-local}
+    build: { context: .., dockerfile: apps/web/Dockerfile }
+    networks: [data]

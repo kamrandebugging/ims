@@ -1,0 +1,5 @@
+{
+  "extends": "@ims/config/typescript/library.json",
+  "compilerOptions": { "jsx": "react-jsx", "lib": ["DOM", "ES2024"], "types": ["node"] },
+  "include": ["src", "*.ts"]
+}
