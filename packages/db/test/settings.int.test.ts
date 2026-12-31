@@ -22,6 +22,7 @@ describe('the settings of an institute', () => {
       expect(settings).toEqual({
         tenantId,
         logoFileId: null,
+        collectIdentity: false,
         studentNoPrefix: 'A',
         lastStudentNo: 0,
         ...DEFAULT_SETTINGS[type],

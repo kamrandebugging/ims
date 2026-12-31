@@ -9,6 +9,12 @@ export const possibleDuplicate = refusal(
   'Possible duplicate',
   'This child may be here already. Compare the records, then give a reason to continue.',
 );
+export const identityNotCollected = refusal(
+  422,
+  'IDENTITY_NOT_COLLECTED',
+  'No identity numbers here',
+  'This institute does not collect B-Form or CNIC numbers. Leave the field empty.',
+);
 export const alreadyDecided = refusal(
   409,
   'ALREADY_DECIDED',

@@ -511,6 +511,7 @@ export function feeSettingScenarios(world: InstituteWorld): void {
     applyAdvance: true,
     // Not about fees, but changed in the same place.
     studentNoPrefix: 'A',
+    collectIdentity: false,
   };
   const settingsOf = async (cookie: string) =>
     ((await get('institute', cookie)).body as Institute).settings;

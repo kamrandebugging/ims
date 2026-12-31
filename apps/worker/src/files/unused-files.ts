@@ -8,17 +8,18 @@ import {
 } from '@nestjs/common';
 import { PrismaClient } from '@ims/db';
 import { fileKey, Storage, uploadKey } from '@ims/server';
-import { UnrecoverableError, Worker } from 'bullmq';
+import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { z } from 'zod';
 import { ENV, type Env } from '../env.js';
 import { closeWorker } from '../queue/close-worker.js';
 import { instituteProcessor } from '../queue/institute-processor.js';
+import { importGivenUp, STUDENT_IMPORT, studentImportProcessor } from './student-import.js';
 
 const payloadSchema = z.object({ fileId: z.uuid() });
 
 /**
- * Removes a document whose form was never sent. The row says "removed" first, so a form
+ * Removes a document whose form was never sent, or an Excel file that was only checked. The row says "removed" first, so a form
  * cannot take the file any more. Running it twice does the same as once.
  */
 export const unusedFileProcessor = (db: PrismaClient, storage: Pick<Storage, 'remove'>) =>
@@ -41,6 +42,14 @@ export const unusedFileProcessor = (db: PrismaClient, storage: Pick<Storage, 're
     await storage.remove(fileKey(tenantId, id));
   });
 
+/** Each kind of job in the "documents" queue has its own processor. */
+export function documentProcessor(db: PrismaClient, storage: Pick<Storage, 'remove'>) {
+  const remove = unusedFileProcessor(db, storage);
+  const addStudents = studentImportProcessor(db);
+  return (job: Pick<Job, 'data'>) =>
+    (job.data as { type?: string }).type === STUDENT_IMPORT ? addStudents(job) : remove(job);
+}
+
 /** Takes the jobs of the "documents" queue. */
 @Injectable()
 export class DocumentWorker implements OnApplicationBootstrap, BeforeApplicationShutdown {
@@ -54,10 +63,14 @@ export class DocumentWorker implements OnApplicationBootstrap, BeforeApplication
   ) {}
 
   onApplicationBootstrap(): void {
-    const process = unusedFileProcessor(this.db, new Storage(this.env));
+    const process = documentProcessor(this.db, new Storage(this.env));
     this.worker = new Worker('documents', process, { connection: this.redis, concurrency: 5 });
     this.worker.on('failed', (job, error) => {
       this.logger.warn(`Document job ${job?.id ?? 'unknown'} failed: ${error.message}`);
+      if (!job) return;
+      importGivenUp(this.db, job, error).catch((reason: unknown) => {
+        this.logger.error(`The failed import could not be marked: ${String(reason)}`);
+      });
     });
     this.worker.on('error', (error) => this.logger.warn(`Document queue: ${error.message}`));
   }

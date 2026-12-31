@@ -110,6 +110,15 @@ class Table {
     return Promise.resolve(found.slice(0, take));
   }
 
+  createMany({ data }: { data: Row[] }) {
+    for (const row of data) void this.create({ data: row });
+    return Promise.resolve({ count: data.length });
+  }
+
+  async count({ where }: { where: Where }) {
+    return (await this.findMany({ where })).length;
+  }
+
   updateMany({ where, data }: { where: Where; data: Row }) {
     const found = this.rows.filter((row) => matches(row, where));
     for (const row of found) change(row, data);
@@ -215,12 +224,24 @@ export class FakeDb {
   readonly file = new Table({ status: 'pending' });
   readonly tenantSettings = new Table({
     logoFileId: null,
+    collectIdentity: false,
     studentNoPrefix: 'A',
     lastStudentNo: 0,
   });
-  readonly student = new StudentTable({ deletedAt: null, identityHash: null, identityLast4: null });
+  readonly course = new Table({ status: 'active' });
+  readonly batch = new Table({ status: 'active', teacherId: null, room: null });
+  readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
+  readonly importRow = new Table({ data: null, studentId: null });
+  readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });
+  readonly student = new StudentTable({
+    status: 'active',
+    address: null,
+    deletedAt: null,
+    identityHash: null,
+    identityLast4: null,
+  });
   readonly guardian = new Table({ email: null, whatsappConsentedAt: null });
-  readonly studentGuardian = new Table();
+  readonly studentGuardian = new Table({ isMain: false });
   readonly academicSession = new Table({ isCurrent: false });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
@@ -236,7 +257,7 @@ export class FakeDb {
     rejectionReason: null,
     consentMethod: 'online_form',
   });
-  readonly document = new Table();
+  readonly document = new Table({ applicationId: null, studentId: null });
   readonly staffInvitation = new Table({
     phone: null,
     email: null,

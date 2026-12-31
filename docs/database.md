@@ -70,11 +70,23 @@ The fee settings are for invoices made from now on. An invoice copies the dates,
 
 ## Applications
 
-`applications` holds every request for admission, from the public form (`online`) and from the office. The public form has no login: `findInstituteBySlug` finds the active institute of a web name as `ims_auth`. A row cannot be stored without the version and language of the consent text that was accepted. The texts are in `CONSENT_TEXTS` in `packages/contracts`; never change one that was in use, add a new version. A B-Form or CNIC number is encrypted with a key from `AUTH_SECRET`, with a keyed hash to compare and the last 4 digits to show, so changing `AUTH_SECRET` needs these columns to be written again.
+`applications` holds every request for admission, from the public form (`online`) and from the office. The public form has no login: `findInstituteBySlug` finds the active institute of a web name as `ims_auth`. A row cannot be stored without the version and language of the consent text that was accepted. The texts are in `CONSENT_TEXTS` in `packages/contracts`; never change one that was in use, add a new version. A B-Form or CNIC number is encrypted with a key from `AUTH_SECRET`, with a keyed hash to compare and the last 4 digits to show, so changing `AUTH_SECRET` needs these columns to be written again. A number is only accepted while `tenant_settings.collect_identity` is on; a new institute starts with it off.
 
 ## Students and guardians
 
 `students`, `guardians` and `student_guardians` hold the people. `nextStudentNo` gives the student number from a counter in `tenant_settings`, which stays locked until the transaction ends and can only go up. The letters before it (`student_no_prefix`) can change for later students. A guardian with several children has one row and a link for each child.
+
+## Courses, batches and enrolments
+
+`courses`, `batches` and `enrollments` hold what is taught, to which group, and who is in it. An enrolment is never changed into another one: it ends (`transferred` or `left`), so attendance and fees keep the enrolment they began with. The database allows one active enrolment for each student and batch.
+
+Every read of students goes through `visibleStudents` in the API. It applies the branches and, for the scope `own`, the batches of a teacher or the children of a parent.
+
+## Import from Excel
+
+The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.
+
+A student counts as here already with a similar name and the same birth date, or with the same identity number. Such a row is skipped and listed. An Excel file is unpacked with a limit of 30 MB before it is read.
 
 ## Audit log
 

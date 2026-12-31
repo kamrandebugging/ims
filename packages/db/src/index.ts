@@ -1,11 +1,10 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from './generated/prisma/client.js';
+import { Prisma, PrismaClient } from './generated/prisma/client.js';
 
 export type {
   AuditActor,
   MembershipRole,
   MembershipStatus,
-  Prisma,
   TenantStatus,
   TenantType,
 } from './generated/prisma/client.js';
@@ -16,9 +15,11 @@ export { lockInstitute, withInstitute } from './institute.js';
 export { findInstituteBySlug, findInvitingInstitute } from './link.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
+export { placesLeft } from './enroll.js';
 export { nextStudentNo } from './student-no.js';
+export { admitStudent, type NewGuardian, type NewStudent, reuseGuardian } from './admit-student.js';
 export { findOwnMemberships, type OwnMembership } from './person.js';
-export { PrismaClient };
+export { Prisma, PrismaClient };
 
 /**
  * Creates the database client for the API and worker.

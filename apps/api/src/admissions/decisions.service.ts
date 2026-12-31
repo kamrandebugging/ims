@@ -1,6 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ApproveApplication, ApprovedApplication, RejectApplication } from '@ims/contracts';
-import { nextStudentNo, type Prisma, PrismaClient, recordAudit, withInstitute } from '@ims/db';
+import {
+  admitStudent,
+  nextStudentNo,
+  type Prisma,
+  PrismaClient,
+  recordAudit,
+  withInstitute,
+} from '@ims/db';
 import { LogContext } from '@ims/server';
 import { assertInBranch } from '../access/branch-scope.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
@@ -41,11 +48,12 @@ export class DecisionsService {
       const duplicates = matches.length + inOtherBranches;
       if (duplicates > 0 && !duplicateReason) throw possibleDuplicate();
 
-      const student = await tx.student.create({
-        data: {
-          tenantId,
+      const { student, guardianId } = await admitStudent(
+        tx,
+        tenantId,
+        studentNo,
+        {
           branchId: row.branchId,
-          studentNo,
           applicationId: id,
           name: row.studentName,
           dateOfBirth: row.dateOfBirth,
@@ -55,10 +63,17 @@ export class DecisionsService {
           identityLast4: row.identityLast4,
           address: row.address,
         },
-      });
-      const guardianId = await this.guardianOf(tx, row);
-      await tx.studentGuardian.create({
-        data: { tenantId, studentId: student.id, guardianId, relation: row.guardianRelation },
+        {
+          name: row.guardianName,
+          phone: row.guardianPhone,
+          email: row.guardianEmail,
+          relation: row.guardianRelation,
+          whatsappConsentedAt: row.whatsappConsentedAt,
+        },
+      );
+      await tx.document.updateMany({
+        where: { tenantId, applicationId: id },
+        data: { studentId: student.id },
       });
       await this.audit(tx, row, 'application.approve', userId, {
         status: 'approved',
@@ -105,26 +120,6 @@ export class DecisionsService {
       data,
     });
     return count === 1;
-  }
-
-  /** A parent with the same phone number and name already has a child here. */
-  private async guardianOf(tx: Transaction, row: Row): Promise<string> {
-    const { tenantId, guardianName, guardianPhone: phone, whatsappConsentedAt } = row;
-    const known = await tx.guardian.findFirst({
-      where: { tenantId, phone, name: { equals: guardianName, mode: 'insensitive' } },
-    });
-    if (!known) {
-      const data = { tenantId, name: guardianName, phone, email: row.guardianEmail };
-      return (await tx.guardian.create({ data: { ...data, whatsappConsentedAt } })).id;
-    }
-    // The newest answer counts, and "no" on this form does not take back an earlier "yes".
-    if (whatsappConsentedAt) {
-      await tx.guardian.update({
-        where: { tenantId_id: { tenantId, id: known.id } },
-        data: { whatsappConsentedAt },
-      });
-    }
-    return known.id;
   }
 
   private audit(

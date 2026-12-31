@@ -4,7 +4,15 @@ import { type BranchAccess, canSee } from '../access/branch-scope.js';
 import { similarNames } from './names.js';
 
 type Transaction = Prisma.TransactionClient;
-type Application = Prisma.ApplicationGetPayload<object>;
+/** Who is compared: an application, or somebody whom the office adds directly. */
+export interface Newcomer {
+  id?: string;
+  tenantId: string;
+  studentName: string;
+  dateOfBirth: Date;
+  identityHash: string | null;
+  guardianPhone: string;
+}
 
 interface Person extends Omit<PossibleDuplicate, 'reasons' | 'dateOfBirth'> {
   dateOfBirth: Date;
@@ -18,7 +26,7 @@ interface Person extends Omit<PossibleDuplicate, 'reasons' | 'dateOfBirth'> {
 export async function findDuplicates(
   tx: Transaction,
   access: BranchAccess,
-  application: Application,
+  application: Newcomer,
 ): Promise<{ matches: PossibleDuplicate[]; inOtherBranches: number }> {
   const people = [
     ...(await studentsLike(tx, application)),
@@ -33,7 +41,7 @@ export async function findDuplicates(
   return { matches, inOtherBranches: found.length - matches.length };
 }
 
-function whatIsTheSame(application: Application, person: Person): PossibleDuplicate['reasons'] {
+function whatIsTheSame(application: Newcomer, person: Person): PossibleDuplicate['reasons'] {
   const name = similarNames(application.studentName, person.name);
   const birth = application.dateOfBirth.getTime() === person.dateOfBirth.getTime();
   const phone = person.guardians.some((one) => one.phone === application.guardianPhone);
@@ -48,7 +56,7 @@ function whatIsTheSame(application: Application, person: Person): PossibleDuplic
   ];
 }
 
-async function studentsLike(tx: Transaction, application: Application): Promise<Person[]> {
+async function studentsLike(tx: Transaction, application: Newcomer): Promise<Person[]> {
   const { tenantId, dateOfBirth, identityHash, guardianPhone: phone } = application;
   const parents = await tx.guardian.findMany({ where: { tenantId, phone } });
   const children = await tx.studentGuardian.findMany({
@@ -91,7 +99,7 @@ async function studentsLike(tx: Transaction, application: Application): Promise<
 }
 
 /** An approved application is a student by now, and a rejected one does not count. */
-async function applicationsLike(tx: Transaction, application: Application): Promise<Person[]> {
+async function applicationsLike(tx: Transaction, application: Newcomer): Promise<Person[]> {
   const { tenantId, dateOfBirth, identityHash, guardianPhone } = application;
   const others = await tx.application.findMany({
     where: {
