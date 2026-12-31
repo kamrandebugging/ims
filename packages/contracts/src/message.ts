@@ -6,6 +6,8 @@ import { z } from 'zod';
  */
 export const messageSchema = z.strictObject({
   to: z.union([z.strictObject({ phone: z.string() }), z.strictObject({ email: z.email() })]),
+  /** An email address to use when the message cannot reach the phone. */
+  fallback: z.email().optional(),
   template: z.enum(['login_code', 'password_reset']),
   values: z.record(z.string(), z.string()),
 });

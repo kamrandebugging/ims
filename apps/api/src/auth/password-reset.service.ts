@@ -55,7 +55,7 @@ export class PasswordResetService {
         },
       });
       await queueMessage(tx, this.keys, first.tenantId, 'password.reset', {
-        to: contactOf(user),
+        ...contactOf(user),
         template: 'password_reset',
         // After "#" the token never reaches a server log.
         values: { link: `${this.env.WEB_URL}/reset-password#${token}`, minutes: `${LINK_MINUTES}` },

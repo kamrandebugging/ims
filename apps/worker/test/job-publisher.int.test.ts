@@ -27,7 +27,8 @@ it('adds one job when the same event is published twice', async () => {
   await publisher.publish('messages', job);
   await publisher.publish('messages', job);
 
-  expect(await queue.getWaitingCount()).toBe(1);
+  // Also counts a job that waits with a priority number.
+  expect(await queue.count()).toBe(1);
   const stored = await queue.getJob(job.eventId);
   expect(stored?.data).toEqual(job);
   expect(stored?.opts.attempts).toBe(5);

@@ -16,8 +16,23 @@ export async function staffMemberships(db: PrismaClient, userId: string): Promis
 export const secondStepOf = (memberships: OwnMembership[]): SecondStep =>
   memberships.some(({ role }) => AUTHENTICATOR_ROLES.has(role)) ? 'authenticator' : 'message_code';
 
-export const contactOf = (user: { phone: string | null; email: string | null }): Message['to'] =>
-  // The database allows no account without one of the two.
-  user.phone ? { phone: user.phone } : { email: user.email! };
+/** How a person is reached: the phone first, with the email address as a second way. */
+export type Contact = Pick<Message, 'to' | 'fallback'>;
 
-export const addressOf = (to: Message['to']): string => ('phone' in to ? to.phone : to.email);
+export function contactOf(user: { phone: string | null; email: string | null }): Contact {
+  // The database allows no account without one of the two.
+  if (!user.phone) return { to: { email: user.email! } };
+  const to = { phone: user.phone };
+  return user.email ? { to, fallback: user.email } : { to };
+}
+
+export const addressOf = ({ to }: Contact): string => ('phone' in to ? to.phone : to.email);
+
+/** The institutes where the person is a parent or a student. */
+export async function familyMemberships(
+  db: PrismaClient,
+  userId: string,
+): Promise<OwnMembership[]> {
+  const all = await findOwnMemberships(db, userId);
+  return all.filter(({ role }) => role === 'parent' || role === 'student');
+}
