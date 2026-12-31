@@ -235,9 +235,6 @@ importers:
       argon2:
         specifier: 0.45.3
         version: 0.45.3
-      aws4fetch:
-        specifier: 1.0.20
-        version: 1.0.20
       ioredis:
         specifier: 6.2.0
         version: 6.2.0(supports-color@7.2.0)
@@ -490,6 +487,9 @@ importers:
       '@ims/contracts':
         specifier: workspace:*
         version: link:../contracts
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
       helmet:
         specifier: 9.0.0
         version: 9.0.0

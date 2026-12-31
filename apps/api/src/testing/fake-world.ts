@@ -3,13 +3,12 @@ import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { messageSchema } from '@ims/contracts';
 import { PrismaClient } from '@ims/db';
-import { deriveKey, open } from '@ims/server';
+import { deriveKey, open, Storage } from '@ims/server';
 import { Redis } from 'ioredis';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { hashPassword } from '../auth/password.js';
-import { Storage } from '../files/storage.js';
 import { configureApp } from '../configure-app.js';
 import { readEnv } from '../env.js';
 import { testEnv } from '../test-env.js';
@@ -61,6 +60,9 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     const { sealed } = row['payload'] as { sealed: string };
     return messageSchema.parse(JSON.parse(open(messageKey, sealed)));
   };
+
+  const messages = () =>
+    db.outboxEvent.rows.filter((row) => row['queue'] === 'messages').map(messageOf);
 
   const addToInstitute: World['addToInstitute'] = async (person, role) => {
     const tenantId = randomUUID();
@@ -142,11 +144,11 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     expireCodes: (phone) =>
       db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
     messagesTo(recipient) {
-      const all = db.outboxEvent.rows.map(messageOf);
+      const all = messages();
       return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === recipient));
     },
     linkMessages(contact) {
-      const all = db.outboxEvent.rows.map(messageOf);
+      const all = messages();
       return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === contact));
     },
     account(phone) {

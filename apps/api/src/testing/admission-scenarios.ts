@@ -1,7 +1,8 @@
-import type { ApplicationReceived } from '@ims/contracts';
+import type { Application, ApplicationReceived, UploadLink } from '@ims/contracts';
 import { PrismaClient, type Prisma, withInstitute } from '@ims/db';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { pdf, png } from './images.js';
 import { instituteClient, type InstituteWorld } from './institute-scenarios.js';
 
 // Never a real number: nothing in Pakistan starts with +920.
@@ -28,7 +29,20 @@ export function admissionClient(world: InstituteWorld) {
     inDatabase(tenantId, (tx) =>
       tx.application.findMany({ where: { tenantId }, orderBy: { id: 'asc' } }),
     );
-  return { ...client, apply, inDatabase, stored };
+  /** Uploads as a browser does. */
+  async function upload(slug: string, content: Buffer, contentType: string) {
+    const asked = await client.post(`public/${slug}/documents/upload-url`, {
+      contentType,
+      sizeBytes: content.length,
+    });
+    expect({ status: asked.status, body: asked.body }).toMatchObject({ status: 201 });
+    const { fileId, upload } = asked.body as unknown as UploadLink;
+    const { status } = await world.atStorage('PUT', upload.url, content, contentType);
+    expect(status).toBe(200);
+    const done = await client.post(`public/${slug}/documents/${fileId}/complete`, {});
+    return { fileId, link: upload.url, done };
+  }
+  return { ...client, apply, inDatabase, stored, upload };
 }
 
 export function publicFormScenarios(world: InstituteWorld): void {
@@ -113,6 +127,100 @@ export function publicFormScenarios(world: InstituteWorld): void {
         expect((await apply(slug, body)).status).toBe(400);
       }
       expect(await stored(id)).toEqual([]);
+    });
+  });
+}
+
+export function documentScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { apply, owner, member, post, get, stored, upload, inDatabase } = admissionClient(world);
+  const PDF = 'application/pdf';
+
+  describe('the documents of an application', () => {
+    it('are uploaded without a login, and only the office can open them', async () => {
+      const { id, slug, branchId, cookie } = await owner();
+      const [photo, paper] = [png(40, 50), pdf()];
+      const first = await upload(slug, photo, 'image/png');
+      const second = await upload(slug, paper, PDF);
+      expect(first.done.body).toMatchObject({ status: 'ready', purpose: 'application_document' });
+      // The answer has no link to look at the file.
+      expect(JSON.stringify(first.done.body)).not.toContain('http');
+
+      const documents = [
+        { fileId: first.fileId, kind: 'photo' },
+        { fileId: second.fileId, kind: 'birth_certificate' },
+      ];
+      expect((await apply(slug, form(branchId, { documents }))).status).toBe(201);
+      const [row] = await stored(id);
+      const seen = (await get(`applications/${row!.id}`, cookie)).body as Application;
+      expect(seen).toMatchObject({
+        reference: row!.reference,
+        student: { name: 'Ayesha Test', dateOfBirth: '2016-05-04', identityLast4: null },
+        documents: [
+          { kind: 'photo', contentType: 'image/png' },
+          { kind: 'birth_certificate', contentType: PDF },
+        ],
+      });
+      const opened = await world.atStorage('GET', seen.documents[1]!.url);
+      expect(opened).toMatchObject({ status: 200, contentType: PDF });
+      expect(opened.content!.equals(paper)).toBe(true);
+
+      expect((await get(`applications/${row!.id}`, '')).status).toBe(401);
+      expect(
+        (await get(`applications/${row!.id}`, await member(id, 'teacher', 'all'))).status,
+      ).toBe(403);
+      expect((await get(`applications/${row!.id}`, (await owner()).cookie)).status).toBe(404);
+    });
+
+    it('belong to one application, of the same institute', async () => {
+      const [one, two] = [await owner(), await owner()];
+      const { fileId } = await upload(one.slug, pdf(), PDF);
+      const documents = [{ fileId, kind: 'other' }];
+      const refused = { status: 422, code: 'DOCUMENT_NOT_READY' };
+      expect((await apply(two.slug, form(two.branchId, { documents }))).body).toMatchObject(
+        refused,
+      );
+      expect((await apply(one.slug, form(one.branchId, { documents }))).status).toBe(201);
+      expect((await apply(one.slug, form(one.branchId, { documents }))).body).toMatchObject(
+        refused,
+      );
+      expect([(await stored(one.id)).length, (await stored(two.id)).length]).toEqual([1, 0]);
+      // Used now, so the form has nothing more to say about it.
+      expect((await post(`public/${one.slug}/documents/${fileId}/complete`, {})).status).toBe(404);
+    });
+
+    it('are refused when they are something else, and then cannot be used', async () => {
+      const { slug, branchId } = await owner();
+      const page = Buffer.from('<html>not a document</html>');
+      const { fileId, done } = await upload(slug, page, PDF);
+      expect(done.body).toMatchObject({ status: 422, code: 'FILE_REFUSED' });
+      const documents = [{ fileId, kind: 'other' }];
+      expect((await apply(slug, form(branchId, { documents }))).status).toBe(422);
+    });
+
+    it('are limited in kind, size and number', async () => {
+      const { slug, branchId } = await owner();
+      const ask = (contentType: string, sizeBytes: number) =>
+        post(`public/${slug}/documents/upload-url`, { contentType, sizeBytes });
+      expect((await ask('image/svg+xml', 100)).status).toBe(400);
+      expect((await ask(PDF, 5 * 1024 * 1024 + 1)).status).toBe(400);
+      expect((await ask(PDF, 5 * 1024 * 1024)).status).toBe(201);
+      const documents = Array.from({ length: 6 }, () => ({ fileId: randomUUID(), kind: 'other' }));
+      expect((await apply(slug, form(branchId, { documents }))).status).toBe(400);
+
+      for (let asked = 1; asked < 30; asked += 1) await ask(PDF, 10);
+      expect((await ask(PDF, 10)).status).toBe(429);
+    });
+
+    it('of a form that is never sent are planned for removal', async () => {
+      const { id, slug } = await owner();
+      const { fileId } = await upload(slug, pdf(), PDF);
+      const events = await inDatabase(id, (tx) =>
+        tx.outboxEvent.findMany({ where: { tenantId: id, queue: 'documents' } }),
+      );
+      expect(events).toMatchObject([{ type: 'file.remove_if_unused', payload: { fileId } }]);
     });
   });
 }

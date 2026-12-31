@@ -1,9 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ApplicationReceived, PublicApplication } from '@ims/contracts';
+import type {
+  ApplicationReceived,
+  DocumentUpload,
+  FileInfo,
+  PublicApplication,
+  UploadLink,
+} from '@ims/contracts';
 import { findFeatures, findInstituteBySlug, PrismaClient, withInstitute } from '@ims/db';
 import { notFound } from '../auth/errors.js';
 import { Keys } from '../auth/keys.js';
-import { assertOpenBranch, storedApplication } from './new-application.js';
+import { LIMITS, RateLimiter } from '../auth/rate-limiter.js';
+import { FilesService } from '../files/files.service.js';
+import { assertOpenBranch, attachDocuments, storedApplication } from './new-application.js';
 
 /** The admission form of one institute, for anybody with its web address. */
 @Injectable()
@@ -11,6 +19,8 @@ export class PublicFormService {
   constructor(
     @Inject(PrismaClient) private readonly db: PrismaClient,
     @Inject(Keys) private readonly keys: Keys,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(FilesService) private readonly files: FilesService,
   ) {}
 
   async submit(slug: string, form: PublicApplication): Promise<ApplicationReceived> {
@@ -18,11 +28,22 @@ export class PublicFormService {
     const data = storedApplication(form, this.keys.identity);
     return withInstitute(this.db, tenantId, async (tx) => {
       await assertOpenBranch(tx, tenantId, form.branchId);
-      const { reference } = await tx.application.create({
+      const { id, reference } = await tx.application.create({
         data: { ...data, tenantId, source: 'online' },
       });
+      await attachDocuments(tx, tenantId, id, form.documents);
       return { status: 'received', reference };
     });
+  }
+
+  /** A link for one document. It says nothing about files that exist. */
+  async requestDocument(slug: string, input: DocumentUpload, address: string): Promise<UploadLink> {
+    await this.limiter.attempt(LIMITS.documentAddress, address);
+    return this.files.requestDocument(await this.instituteOf(slug), input);
+  }
+
+  async completeDocument(slug: string, id: string): Promise<FileInfo> {
+    return this.files.completeDocument(await this.instituteOf(slug), id);
   }
 
   /** Unknown, closed and without admissions look the same from outside. */

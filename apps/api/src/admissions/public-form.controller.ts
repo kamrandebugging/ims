@@ -1,11 +1,16 @@
-import { Body, Controller, Header, Inject, Param, Post } from '@nestjs/common';
-import { ApiCreatedResponse } from '@nestjs/swagger';
+import { Body, Controller, Header, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   applicationReceivedSchema,
+  type DocumentUpload,
+  documentUploadSchema,
+  fileSchema,
   type PublicApplication,
   publicApplicationSchema,
   slugSchema,
+  uploadLinkSchema,
 } from '@ims/contracts';
+import { z } from 'zod';
 import { Public } from '../session/decorators.js';
 import { PublicFormService } from './public-form.service.js';
 
@@ -14,6 +19,28 @@ import { PublicFormService } from './public-form.service.js';
 @Controller('public/:slug')
 export class PublicFormController {
   constructor(@Inject(PublicFormService) private readonly forms: PublicFormService) {}
+
+  @Post('documents/upload-url')
+  @Header('Cache-Control', 'no-store')
+  @ApiCreatedResponse({ standardSchema: uploadLinkSchema })
+  requestDocument(
+    @Param('slug', { schema: slugSchema }) slug: string,
+    @Body({ schema: documentUploadSchema }) body: DocumentUpload,
+    @Req() request: { ip?: string },
+  ) {
+    return this.forms.requestDocument(slug, body, request.ip ?? 'unknown');
+  }
+
+  @Post('documents/:id/complete')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: fileSchema })
+  completeDocument(
+    @Param('slug', { schema: slugSchema }) slug: string,
+    @Param('id', { schema: z.uuid() }) id: string,
+  ) {
+    return this.forms.completeDocument(slug, id);
+  }
 
   @Post('applications')
   @Header('Cache-Control', 'no-store')

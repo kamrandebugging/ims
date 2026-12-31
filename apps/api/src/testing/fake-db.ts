@@ -198,6 +198,7 @@ export class FakeDb {
   readonly membership = new Table({ roleId: null, allBranches: false, branches: [] });
   readonly memberships = this.membership.rows as unknown as FakeMembership[];
   readonly application = new Table({ status: 'new', identityHash: null, identityLast4: null });
+  readonly document = new Table();
   readonly staffInvitation = new Table({
     phone: null,
     email: null,

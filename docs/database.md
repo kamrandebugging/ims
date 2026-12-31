@@ -48,7 +48,9 @@ A branch is never deleted. It becomes `inactive`, so its records stay readable, 
 
 The API never receives a file. `POST /files/upload-url` adds a `pending` row and returns a link to private storage (Cloudflare R2) for one PUT of the stated type and size. `POST /files/:id/complete` then reads the first copy, checks what the bytes really are, writes the checked bytes to a second place that no link can change, and makes the row `ready` or `refused`. Use a file only after `assertReady`, and show it with a link from `FilesService`, which works for 10 minutes. A new purpose needs `FILE_RULES` in `packages/contracts` and a migration for the checks on `files`.
 
-The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` made before this needs the four `R2_` lines of `apps/api/.env.example`.
+A parent uploads documents before the form is sent, without a login (`/public/:slug/documents`). The form makes each file `linked` to one application (`documents`). A job in the `documents` queue removes a file that is not linked after one day, from storage too, and leaves its row as `removed`.
+
+The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` or `apps/worker/.env` made before this needs the four `R2_` lines of its `.env.example`.
 
 ## Academic sessions
 

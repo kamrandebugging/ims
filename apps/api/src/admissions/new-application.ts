@@ -3,7 +3,7 @@ import type { Prisma } from '@ims/db';
 import { randomInt } from 'node:crypto';
 import { notFound } from '../auth/errors.js';
 import { storedPhone } from '../institute/phone.js';
-import { consentOutdated } from './errors.js';
+import { consentOutdated, documentNotReady } from './errors.js';
 import { storedIdentity } from './identity.js';
 
 /** Easy to read aloud: no 0, O, 1, I or L. */
@@ -43,4 +43,21 @@ export async function assertOpenBranch(
 ): Promise<void> {
   const found = await tx.branch.findFirst({ where: { tenantId, id, status: 'active' } });
   if (!found) throw notFound();
+}
+
+/** Takes the checked files. Each can belong to one application only. */
+export async function attachDocuments(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  applicationId: string,
+  documents: PublicApplication['documents'],
+): Promise<void> {
+  for (const { fileId, kind } of documents) {
+    const { count } = await tx.file.updateMany({
+      where: { tenantId, id: fileId, purpose: 'application_document', status: 'ready' },
+      data: { status: 'linked' },
+    });
+    if (count !== 1) throw documentNotReady();
+    await tx.document.create({ data: { tenantId, applicationId, fileId, kind } });
+  }
 }

@@ -99,6 +99,8 @@ enum FileStatus {
   pending
   ready
   refused
+  linked
+  removed
 
   @@map("file_status")
 }
@@ -114,12 +116,14 @@ model File {
   contentType String     @map("content_type")
   sizeBytes   Int        @map("size_bytes")
   status      FileStatus @default(pending)
-  createdBy   String     @map("created_by") @db.Uuid
-  creator     User       @relation(fields: [createdBy], references: [id])
+  // Null for a file from the public admission form.
+  createdBy   String?    @map("created_by") @db.Uuid
+  creator     User?      @relation(fields: [createdBy], references: [id])
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  logoOf TenantSettings[]
+  logoOf   TenantSettings[]
+  document Document?
 
   @@unique([tenantId, id])
   @@map("files")
@@ -188,10 +192,27 @@ model Application {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  documents Document[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, reference])
   @@index([tenantId, status, id])
   @@map("applications")
+}
+
+// A file that belongs to an application. One file belongs to one application.
+model Document {
+  tenantId      String      @map("tenant_id") @db.Uuid
+  fileId        String      @map("file_id") @db.Uuid
+  file          File        @relation(fields: [tenantId, fileId], references: [tenantId, id])
+  applicationId String      @map("application_id") @db.Uuid
+  application   Application @relation(fields: [tenantId, applicationId], references: [tenantId, id])
+  // One of DOCUMENT_KINDS in packages/contracts.
+  kind          String
+
+  @@id([tenantId, fileId])
+  @@index([tenantId, applicationId])
+  @@map("documents")
 }
 
 enum BranchStatus {

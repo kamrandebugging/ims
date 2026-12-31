@@ -10,6 +10,7 @@ import { deriveKey } from '@ims/server';
 import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ENV, type Env } from '../env.js';
+import { closeWorker } from '../queue/close-worker.js';
 import { messageProcessor } from './message-processor.js';
 import { MockMessageProvider } from './message-provider.js';
 
@@ -44,6 +45,6 @@ export class MessageWorker implements OnApplicationBootstrap, BeforeApplicationS
   }
 
   async beforeApplicationShutdown(): Promise<void> {
-    await this.worker?.close();
+    await closeWorker(this.worker, this.redis);
   }
 }
