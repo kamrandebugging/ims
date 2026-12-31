@@ -65,6 +65,7 @@ model Tenant {
   files            File[]
   academicSessions AcademicSession[]
   staffInvitations StaffInvitation[]
+  applications     Application[]
 
   @@map("tenants")
 }
@@ -141,6 +142,58 @@ model AcademicSession {
   @@map("academic_sessions")
 }
 
+enum ApplicationStatus {
+  new
+  approved
+  rejected
+
+  @@map("application_status")
+}
+
+// A request for admission. The parent agreed to the use of this data: an application
+// without consent cannot be stored.
+model Application {
+  id        String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String            @map("tenant_id") @db.Uuid
+  tenant    Tenant            @relation(fields: [tenantId], references: [id])
+  branchId  String            @map("branch_id") @db.Uuid
+  branch    Branch            @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  // For the parent to ask about. It says nothing about how many there are.
+  reference String
+  status    ApplicationStatus @default(new)
+  // online or office.
+  source    String
+  // The course, class or program in the words of the form.
+  course    String
+
+  studentName    String   @map("student_name")
+  dateOfBirth    DateTime @map("date_of_birth") @db.Date
+  gender         String?
+  // B-Form or CNIC: encrypted, with a keyed hash to compare and the last 4 digits to show.
+  identitySealed String?  @map("identity_sealed")
+  identityHash   String?  @map("identity_hash")
+  identityLast4  String?  @map("identity_last4")
+
+  guardianName     String  @map("guardian_name")
+  guardianRelation String  @map("guardian_relation")
+  guardianPhone    String  @map("guardian_phone")
+  guardianEmail    String? @map("guardian_email")
+  address          String?
+
+  // Which text of CONSENT_TEXTS the guardian accepted, and when.
+  consentVersion  String   @map("consent_version")
+  consentLanguage String   @map("consent_language")
+  consentedAt     DateTime @map("consented_at") @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, reference])
+  @@index([tenantId, status, id])
+  @@map("applications")
+}
+
 enum BranchStatus {
   active
   inactive
@@ -165,7 +218,8 @@ model Branch {
   memberships MembershipBranch[]
 
   // Other tables point here with both columns, so a row cannot name another institute's branch.
-  invitations StaffInvitationBranch[]
+  invitations  StaffInvitationBranch[]
+  applications Application[]
 
   @@unique([tenantId, id])
   @@map("branches")

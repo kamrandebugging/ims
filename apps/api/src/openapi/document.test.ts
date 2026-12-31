@@ -90,6 +90,7 @@ describe('OpenAPI document', () => {
         '/api/v1/health/ready',
         '/api/v1/institute',
         '/api/v1/me',
+        '/api/v1/public/{slug}/applications',
         '/api/v1/roles',
         '/api/v1/staff',
         '/api/v1/staff/{id}',

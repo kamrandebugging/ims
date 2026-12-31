@@ -52,6 +52,26 @@ export {
   type UpdateAcademicSession,
 } from './academic-session.js';
 export {
+  APPLICATION_SOURCES,
+  APPLICATION_STATUSES,
+  applicationReceivedSchema,
+  GENDERS,
+  GUARDIAN_RELATIONS,
+  publicApplicationSchema,
+  slugSchema,
+  type ApplicationReceived,
+  type PublicApplication,
+} from './application.js';
+export {
+  CONSENT_LANGUAGES,
+  CONSENT_TEXTS,
+  consentSchema,
+  CURRENT_CONSENT,
+  type Consent,
+  type ConsentLanguage,
+  type ConsentText,
+} from './consent.js';
+export {
   BRANCH_STATUSES,
   branchListQuerySchema,
   branchListSchema,

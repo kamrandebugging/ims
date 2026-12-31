@@ -197,6 +197,7 @@ export class FakeDb {
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
   readonly membership = new Table({ roleId: null, allBranches: false, branches: [] });
   readonly memberships = this.membership.rows as unknown as FakeMembership[];
+  readonly application = new Table({ status: 'new', identityHash: null, identityLast4: null });
   readonly staffInvitation = new Table({
     phone: null,
     email: null,
@@ -251,8 +252,11 @@ export class FakeDb {
     return Promise.resolve(1);
   }
 
-  /** The institutes of a person, or the one of a link. */
+  /** The institutes of a person, or the one of a link or a web name. */
   $queryRaw(strings: TemplateStringsArray) {
+    if (strings.join('').includes('FROM tenants WHERE slug')) {
+      return this.tenant.findMany({ where: { slug: this.person, status: 'active' } });
+    }
     if (strings.join('').includes('invitations')) {
       return this.staffInvitation.findMany({ where: { tokenHash: this.person } });
     }

@@ -50,6 +50,7 @@ describe('every endpoint of the app', () => {
       'HealthController.live',
       'HealthController.ready',
       'MeController.me',
+      'PublicFormController.submit',
       'SessionController.logout',
       'SessionController.reauthenticate',
       'SessionController.refresh',
