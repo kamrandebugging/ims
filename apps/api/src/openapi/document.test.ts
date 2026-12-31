@@ -68,15 +68,20 @@ describe('OpenAPI document', () => {
 
   it('lists every endpoint under /api/v1', () => {
     expect(Object.keys(document.paths).sort()).toEqual([
+      '/api/v1/auth/institute',
       '/api/v1/auth/login',
       '/api/v1/auth/login/second-factor',
+      '/api/v1/auth/logout',
       '/api/v1/auth/otp/request',
       '/api/v1/auth/otp/verify',
       '/api/v1/auth/password/forgot',
       '/api/v1/auth/password/reset',
+      '/api/v1/auth/reauthenticate',
+      '/api/v1/auth/refresh',
       '/api/v1/auth/totp/setup',
       '/api/v1/health',
       '/api/v1/health/ready',
+      '/api/v1/me',
       '/api/v1/students',
       '/api/v1/students/{id}',
     ]);
