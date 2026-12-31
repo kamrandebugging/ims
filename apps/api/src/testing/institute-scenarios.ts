@@ -18,6 +18,7 @@ import type { Person, StaffRole } from './login-scenarios.js';
 import { signupClient, type SignupWorld } from './signup-scenarios.js';
 
 export interface AuditRow {
+  actorUserId: string | null;
   action: string;
   recordId: string;
   oldValue: unknown;

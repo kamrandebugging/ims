@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Header, Inject, Param, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiCookieAuth, ApiOkResponse } from '@nestjs/swagger';
 import {
   type StaffBranches,
@@ -7,6 +18,7 @@ import {
   staffListQuerySchema,
   staffListSchema,
   type StaffRole,
+  staffRemovedSchema,
   staffRoleSchema,
   staffSchema,
 } from '@ims/contracts';
@@ -58,6 +70,18 @@ export class StaffController {
     @CurrentAccess() access: RequestAccess,
   ) {
     return this.staff.setBranches(principal, access, id, body);
+  }
+
+  @Delete(':id')
+  @HttpCode(200)
+  @ApiOkResponse({ standardSchema: staffRemovedSchema })
+  async remove(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    await this.staff.remove(principal, access, id);
+    return { status: 'removed' as const };
   }
 
   @Put(':id/role')

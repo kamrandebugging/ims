@@ -148,6 +148,7 @@ export {
   staffBranchesSchema,
   staffListQuerySchema,
   staffListSchema,
+  staffRemovedSchema,
   staffRoleSchema,
   staffSchema,
   type InvitationAccepted,

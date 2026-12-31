@@ -125,6 +125,21 @@ export class StaffService {
     });
   }
 
+  /**
+   * Ends the access and keeps the person: attendance, receipts and the audit log still show
+   * the name. Other institutes of the person are not affected.
+   */
+  async remove(principal: Principal, access: RequestAccess, id: string): Promise<void> {
+    await this.change(principal, access, id, 'staff.remove', async (tx, member) => {
+      await assertNotLastOwner(tx, member);
+      await tx.authSession.updateMany({
+        where: { userId: member.userId, currentTenantId: member.tenantId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return { status: 'disabled' };
+    });
+  }
+
   private change(
     principal: Principal,
     access: RequestAccess,

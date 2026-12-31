@@ -460,3 +460,101 @@ export function staffListScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+export function staffRemovalScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = staffClient(world);
+  const { get, remove, owner, invite, linkTo, accept, join, staffId, cookieOf } = client;
+
+  describe('removing staff', () => {
+    it('ends the access on the next request and keeps the name', async () => {
+      const boss = await owner();
+      const person = await join(boss.cookie, 'teacher', { name: 'Old Teacher' });
+      const id = await staffId(boss.id, person.userId);
+      expect((await get('me', person.cookie)).status).toBe(200);
+
+      expect((await remove(`staff/${id}`, {}, boss.cookie)).status).toBe(200);
+      expect((await get('me', person.cookie)).body).toMatchObject({ code: 'SESSION_ENDED' });
+      expect((await remove(`staff/${id}`, {}, boss.cookie)).status).toBe(404);
+
+      expect(((await get('staff', boss.cookie)).body as StaffList).data).toHaveLength(1);
+      expect(((await get('staff?status=removed', boss.cookie)).body as StaffList).data).toEqual([
+        expect.objectContaining({ id, name: 'Old Teacher', status: 'removed' }),
+      ]);
+      expect((await get(`staff/${id}`, boss.cookie)).body).toMatchObject({ name: 'Old Teacher' });
+      // What the person did is still theirs.
+      const log = await world.auditRows(boss.id);
+      expect(log.find(({ action }) => action === 'staff.join')).toMatchObject({
+        actorUserId: person.userId,
+      });
+      expect(log.at(-1)).toMatchObject({
+        action: 'staff.remove',
+        oldValue: { status: 'active' },
+        newValue: { status: 'disabled' },
+      });
+    });
+
+    it('leaves the other institutes of the person alone', async () => {
+      const [one, two] = [await owner(), await owner()];
+      const person = await join(one.cookie, 'teacher');
+      await invite(two.cookie, 'teacher', { contact: person.contact });
+      expect((await accept(await linkTo(person.contact))).status).toBe(200);
+
+      await remove(`staff/${await staffId(one.id, person.userId)}`, {}, one.cookie);
+      expect((await get('me', person.cookie)).status).toBe(401);
+      const me = await get('me', await cookieOf(person.contact));
+      expect(me.body).toMatchObject({ institute: { id: two.id }, institutes: [{ id: two.id }] });
+    });
+
+    it('gives the same record back when the person is invited again', async () => {
+      const boss = await owner();
+      const person = await join(boss.cookie, 'admin');
+      const id = await staffId(boss.id, person.userId);
+      await remove(`staff/${id}`, {}, boss.cookie);
+
+      const more = { contact: person.contact, ...only(boss.branchId) };
+      expect((await invite(boss.cookie, 'teacher', more)).status).toBe(201);
+      expect((await accept(await linkTo(person.contact))).status).toBe(200);
+      expect((await get(`staff/${id}`, boss.cookie)).body).toMatchObject({
+        status: 'active',
+        role: 'teacher',
+        ...only(boss.branchId),
+      });
+      // The login that was ended stays ended.
+      expect((await get('me', person.cookie)).status).toBe(401);
+    });
+
+    it('never removes the last owner, also when two owners remove each other', async () => {
+      const boss = await owner();
+      const mine = await staffId(boss.id, (await world.account(boss.phone))!.id);
+      expect((await remove(`staff/${mine}`, {}, boss.cookie)).body).toMatchObject({
+        code: 'LAST_OWNER',
+      });
+      const partner = await join(boss.cookie, 'owner');
+      const theirs = await staffId(boss.id, partner.userId);
+      const admin = await join(boss.cookie, 'admin');
+      expect((await remove(`staff/${mine}`, {}, admin.cookie)).status).toBe(403);
+
+      const answers = await Promise.all([
+        remove(`staff/${mine}`, {}, partner.cookie),
+        remove(`staff/${theirs}`, {}, boss.cookie),
+      ]);
+      const done = answers.filter(({ status }) => status === 200);
+      expect(done.length).toBeLessThanOrEqual(1);
+      const owners = await client.inDatabase(boss.id, (tx) =>
+        tx.membership.findMany({ where: { tenantId: boss.id, role: 'owner', status: 'active' } }),
+      );
+      expect(owners.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('works only for staff that the admin may manage', async () => {
+      const boss = await owner();
+      const admin = await join(boss.cookie, 'admin', only(boss.branchId));
+      const wide = await staffId(boss.id, (await join(boss.cookie, 'teacher')).userId);
+      expect((await remove(`staff/${wide}`, {}, admin.cookie)).status).toBe(404);
+      expect((await remove(`staff/${wide}`, {}, (await owner()).cookie)).status).toBe(404);
+    });
+  });
+}

@@ -82,6 +82,8 @@ export const acceptInvitationSchema = z.strictObject({
 
 export const invitationCancelledSchema = z.object({ status: z.literal('cancelled') });
 
+export const staffRemovedSchema = z.object({ status: z.literal('removed') });
+
 /** The person logs in next, with the second step of the role. */
 export const invitationAcceptedSchema = z.object({
   status: z.literal('joined'),
