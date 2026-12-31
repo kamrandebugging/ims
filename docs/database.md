@@ -28,6 +28,12 @@ Row-Level Security is forced, so it also holds the migration user, which has no 
 
 `pnpm --filter @ims/db db:seed` adds two made-up institutes (an academy and a school) with two branches each. One person belongs to both. It is safe to run again, and it runs only against a local database.
 
+## Login data
+
+`users`, `authenticators`, `trusted_devices`, `password_resets` and `login_codes` belong to a person, not to an institute, so they have no `tenant_id`. Passwords are stored as Argon2id hashes, codes and link tokens only as hashes, and authenticator keys encrypted.
+
+Before an institute is chosen, the login lists a person's institutes with `findOwnMemberships`. It reads as `ims_auth`, which sees only the rows of that one person. Do not use it for anything else.
+
 ## Every new table
 
 - IDs are `uuidv7()`. Times are `timestamptz`. Money is `bigint` in paisa.

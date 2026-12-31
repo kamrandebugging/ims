@@ -2,7 +2,11 @@
 // Run it with "pnpm images:check". It removes only the three app containers afterwards.
 // With --build-only it stops after the build, for the image scan.
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+
+// The secrets the apps need to start. Nothing keeps them after the check.
+process.env.CHECK_SECRET = randomBytes(32).toString('hex');
 
 const root = path.resolve(import.meta.dirname, '../..');
 const apps = ['api', 'worker', 'web'];

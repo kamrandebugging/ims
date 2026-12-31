@@ -12,6 +12,7 @@ export class AppError extends Error {
   readonly code: string;
   readonly title: string;
   readonly errors: FieldError[] | undefined;
+  readonly retryAfterSeconds: number | undefined;
 
   constructor(problem: {
     status: ErrorStatus;
@@ -19,6 +20,8 @@ export class AppError extends Error {
     title: string;
     detail: string;
     errors?: FieldError[];
+    /** Sent as the Retry-After header. */
+    retryAfterSeconds?: number;
   }) {
     super(problem.detail);
     this.name = 'AppError';
@@ -26,5 +29,6 @@ export class AppError extends Error {
     this.code = problem.code;
     this.title = problem.title;
     this.errors = problem.errors;
+    this.retryAfterSeconds = problem.retryAfterSeconds;
   }
 }

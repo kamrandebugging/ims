@@ -4,7 +4,15 @@ import type { Prisma } from '../../src/index.js';
  * Tables that hold no institute data. A new table without tenant_id fails the check
  * until it is added here on purpose.
  */
-const SHARED_TABLES = ['_prisma_migrations', 'users'];
+const SHARED_TABLES = [
+  '_prisma_migrations',
+  'users',
+  // Login data of a person. No institute owns it, and it is read before one is chosen.
+  'authenticators',
+  'login_codes',
+  'password_resets',
+  'trusted_devices',
+];
 
 interface Table {
   name: string;

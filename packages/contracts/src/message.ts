@@ -1,0 +1,13 @@
+import { z } from 'zod';
+
+/**
+ * A message to one person. It holds a phone number or address and often a code, so it
+ * travels to the worker encrypted, never as plain job data.
+ */
+export const messageSchema = z.strictObject({
+  to: z.union([z.strictObject({ phone: z.string() }), z.strictObject({ email: z.email() })]),
+  template: z.enum(['login_code', 'password_reset']),
+  values: z.record(z.string(), z.string()),
+});
+
+export type Message = z.infer<typeof messageSchema>;

@@ -84,10 +84,16 @@ model User {
   phone        String?  @unique
   email        String?  @unique
   passwordHash String?  @map("password_hash")
+  // Logins and sessions older than this stop working.
+  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships Membership[]
+
+  authenticator  Authenticator?
+  trustedDevices TrustedDevice[]
+  passwordResets PasswordReset[]
 
   @@map("users")
 }
@@ -146,4 +152,75 @@ model MembershipBranch {
   @@id([tenantId, membershipId, branchId])
   @@index([tenantId, branchId])
   @@map("membership_branches")
+}
+
+// Login data belongs to the person, not to an institute, so these tables have no tenant_id.
+
+// The authenticator app of a person. The key is stored encrypted.
+model Authenticator {
+  userId       String    @id @map("user_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id])
+  sealedSecret String    @map("sealed_secret")
+  // Set by the first correct code. Until then the key can be replaced.
+  confirmedAt  DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  // The time step of the last accepted code, so no code works twice.
+  lastUsedStep Int?      @map("last_used_step")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("authenticators")
+}
+
+// A device that passed the second step and is not asked again until it expires.
+model TrustedDevice {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  tokenHash String   @unique @map("token_hash")
+  // The second step that was passed: "authenticator" or "message_code". A device trusted
+  // with a message code is asked again if the person later needs an authenticator.
+  method    String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("trusted_devices")
+}
+
+// A password reset link. Only the hash of its token is stored.
+model PasswordReset {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id])
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+enum LoginCodePurpose {
+  second_factor
+  sign_in
+
+  @@map("login_code_purpose")
+}
+
+// A one-time code sent in a message. Only a keyed hash of the code is stored.
+model LoginCode {
+  id        String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  // The phone number or email address the code was sent to.
+  recipient String
+  purpose   LoginCodePurpose
+  codeHash  String           @map("code_hash")
+  attempts  Int              @default(0)
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(3)
+  // Set when the code is used, or when a newer one replaces it.
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([recipient, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("login_codes")
 }
