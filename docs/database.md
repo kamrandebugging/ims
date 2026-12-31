@@ -80,6 +80,8 @@ The fee settings are for invoices made from now on. An invoice copies the dates,
 
 `courses`, `batches` and `enrollments` hold what is taught, to which group, and who is in it. An enrolment is never changed into another one: it ends (`transferred` or `left`), so attendance and fees keep the enrolment they began with. The database allows one active enrolment for each student and batch.
 
+`batch_times` holds the weekly times of a batch, and `class_sessions` one row for each class on one day. The worker plans the next 14 days for every institute each hour (`planClasses`), and a change of a batch does it at once from the next day. The database allows one class for each batch, day and start time, so planning again adds nothing. A cancelled class stays cancelled. To find the institutes, the worker reads as `ims_auth`, which sees only the ids of active institutes, and only during this work (`for_scheduled_work`).
+
 Every read of students goes through `visibleStudents` in the API. It applies the branches and, for the scope `own`, the batches of a teacher or the children of a parent.
 
 ## Import from Excel

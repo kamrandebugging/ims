@@ -13,7 +13,7 @@ import {
   today,
   type UpdateBatch,
 } from '@ims/contracts';
-import { lockInstitute, type Prisma, PrismaClient, withInstitute } from '@ims/db';
+import { lockInstitute, planClasses, type Prisma, PrismaClient, withInstitute } from '@ims/db';
 import { assertInBranch, canSee } from '../access/branch-scope.js';
 import { assertOpenBranch } from '../admissions/new-application.js';
 import { notFound } from '../auth/errors.js';
@@ -102,6 +102,7 @@ export class BatchesService {
         data: { ...data, tenantId, kind: kind ?? KINDS[settings.grouping]! },
       });
       await this.setTimes(tx, row, times);
+      await planClasses(tx, tenantId, today(), row.id);
       const batch = await this.one(tx, access, row);
       await this.audit.record(tx, principal, 'batch.create', row.id, recorded(batch));
       return batch;
@@ -124,6 +125,15 @@ export class BatchesService {
       // The update locks the row, so nobody takes a place before the count.
       const row = await tx.batch.update({ where: { tenantId_id: { tenantId, id } }, data });
       if (times) await this.setTimes(tx, row, times);
+      // Today stays as it is: a class may be going on.
+      const tomorrow = today(new Date(Date.now() + 86_400_000));
+      if (times || data.status) await planClasses(tx, tenantId, tomorrow, id);
+      if (data.teacherId !== undefined) {
+        await tx.classSession.updateMany({
+          where: { tenantId, batchId: id, status: 'scheduled', date: { gte: new Date(today()) } },
+          data: { teacherId: data.teacherId },
+        });
+      }
       const batch = await this.one(tx, access, row);
       if (data.capacity !== undefined && batch.places.free < 0) throw capacityTooSmall();
       await this.audit.record(tx, principal, 'batch.update', id, recorded(batch), recorded(before));

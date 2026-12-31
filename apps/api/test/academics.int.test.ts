@@ -1,5 +1,6 @@
 import {
   batchScenarios,
+  classScenarios,
   courseScenarios,
   enrollmentScenarios,
 } from '../src/testing/academic-scenarios.js';
@@ -9,3 +10,4 @@ const world = createRealWorld(8);
 courseScenarios(world);
 batchScenarios(world);
 enrollmentScenarios(world);
+classScenarios(world);

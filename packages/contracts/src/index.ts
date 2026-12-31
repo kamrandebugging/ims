@@ -311,3 +311,14 @@ export {
   type LeaveBatch,
   type Transfer,
 } from './enrollment.js';
+export {
+  CLASS_STATUSES,
+  classListQuerySchema,
+  classListSchema,
+  classSessionSchema,
+  updateClassSchema,
+  type ClassList,
+  type ClassListQuery,
+  type ClassSession,
+  type UpdateClass,
+} from './class-session.js';

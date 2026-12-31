@@ -2,6 +2,7 @@ import { today } from '@ims/contracts';
 import type {
   Batch,
   BatchList,
+  ClassList,
   Course,
   CourseList,
   Enrollment,
@@ -9,6 +10,7 @@ import type {
   Subject,
   SubjectList,
 } from '@ims/contracts';
+import { lockInstitute, planClasses } from '@ims/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { InstituteWorld } from './institute-scenarios.js';
 import { studentClient } from './student-scenarios.js';
@@ -424,6 +426,101 @@ export function enrollmentScenarios(world: InstituteWorld): void {
       await patch(`batches/${batch.id}`, { status: 'inactive' }, at.cookie);
       const next = (await add(at.cookie, at.branchId, 'Two Child')).body;
       expect((await enroll(at.cookie, batch.id, next.id)).body.code).toBe('BATCH_CLOSED');
+    });
+  });
+}
+
+/** 1 is Monday and 7 is Sunday. */
+export const weekdayOf = (day: string) => new Date(day).getUTCDay() || 7;
+
+export function classScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = academicClient(world);
+  const { school, addBatch, person, owner, post, patch, get, inDatabase } = client;
+  const classes = async (cookie: string, query = '') =>
+    ((await get(`sessions${query}`, cookie)).body as ClassList).data;
+  const at9 = { weekday: weekdayOf(daysFromNow(0)), startsAt: '09:00', endsAt: '10:00' };
+  const at11 = { ...at9, startsAt: '11:00', endsAt: '12:00' };
+  const plan = (tenantId: string) =>
+    inDatabase(tenantId, async (tx) => {
+      await lockInstitute(tx, tenantId);
+      return planClasses(tx, tenantId, daysFromNow(0));
+    });
+
+  describe('the classes of today', () => {
+    it('are made once from the times of the batch, for each teacher', async () => {
+      const at = await school();
+      const [one, two] = [await person(at.id, 'teacher'), await person(at.id, 'teacher')];
+      await addBatch(at, { teacherId: one.id, times: [at11, at9], room: 'Lab' });
+      await addBatch(at, { name: 'Other', teacherId: two.id, times: [at9] });
+      expect(await plan(at.id)).toBe(0);
+
+      const mine = await classes(one.cookie);
+      expect(mine).toMatchObject([
+        {
+          batch: { name: 'Morning' },
+          course: { name: 'Physics' },
+          room: 'Lab',
+          teacher: { id: one.id },
+          date: daysFromNow(0),
+          startsAt: '09:00',
+          status: 'scheduled',
+        },
+        { startsAt: '11:00' },
+      ]);
+      expect((await classes(two.cookie)).map(({ batch }) => batch.name)).toEqual(['Other']);
+      expect(await classes(at.cookie)).toHaveLength(3);
+      expect(await classes(at.cookie, `?date=${daysFromNow(7)}`)).toHaveLength(3);
+      expect(await classes(at.cookie, `?date=${daysFromNow(1)}`)).toEqual([]);
+      expect(await classes(at.cookie, `?batch_id=${mine[0]!.batch.id}`)).toHaveLength(2);
+      expect(await classes((await owner()).cookie)).toEqual([]);
+    });
+
+    it('can be cancelled with a reason, which a new plan respects', async () => {
+      const at = await school();
+      const teacher = await person(at.id, 'teacher');
+      await addBatch(at, { teacherId: teacher.id, times: [at9] });
+      const [one] = await classes(at.cookie);
+      const path = `sessions/${one!.id}`;
+      const cancel = { status: 'cancelled', reason: 'Rain in the city' };
+      expect((await patch(path, cancel, teacher.cookie)).status).toBe(403);
+      expect((await patch(path, cancel, (await owner()).cookie)).status).toBe(404);
+      expect((await patch(path, { status: 'cancelled' }, at.cookie)).status).toBe(400);
+      expect((await patch(path, cancel, at.cookie)).body).toEqual({
+        ...one,
+        status: 'cancelled',
+        cancelReason: 'Rain in the city',
+      });
+      expect(await plan(at.id)).toBe(0);
+      expect(await classes(teacher.cookie)).toMatchObject([{ status: 'cancelled' }]);
+      const back = await patch(path, { status: 'scheduled' }, at.cookie);
+      expect(back.body).toEqual(one);
+      expect((await world.auditRows(at.id)).at(-1)).toMatchObject({
+        action: 'class_session.update',
+        oldValue: { status: 'cancelled', reason: 'Rain in the city' },
+        newValue: { status: 'scheduled' },
+      });
+    });
+
+    it('follow a change of the times from tomorrow, and of the teacher at once', async () => {
+      const at = await school();
+      const south = (await post('branches', { name: 'South' }, at.cookie)).body['id'] as string;
+      const [one, two] = [await person(at.id, 'teacher'), await person(at.id, 'teacher')];
+      const { id } = (await addBatch(at, { teacherId: one.id, times: [at9] })).body;
+      await patch(`batches/${id}`, { times: [at11], teacherId: two.id }, at.cookie);
+      const starts = async (cookie: string, days: number) =>
+        (await classes(cookie, `?date=${daysFromNow(days)}`)).map(({ startsAt }) => startsAt);
+      expect(await starts(one.cookie, 0)).toEqual([]);
+      expect(await starts(two.cookie, 0)).toEqual(['09:00']);
+      expect(await starts(two.cookie, 7)).toEqual(['11:00']);
+      const admin = await person(at.id, 'admin', [south]);
+      expect(await starts(admin.cookie, 0)).toEqual([]);
+
+      await patch(`batches/${id}`, { status: 'inactive' }, at.cookie);
+      expect(await starts(two.cookie, 7)).toEqual([]);
+      expect(await starts(two.cookie, 0)).toEqual(['09:00']);
     });
   });
 }

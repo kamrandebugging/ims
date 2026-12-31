@@ -182,6 +182,17 @@ class UniqueTable extends Table {
     return this.taken({ ...row, ...data }) ?? super.update({ where, data });
   }
 
+  override async createMany({ data }: { data: Row[] }) {
+    let count = 0;
+    for (const row of data) {
+      await this.create({ data: row }).then(
+        () => (count += 1),
+        () => 'skipped as a duplicate',
+      );
+    }
+    return { count };
+  }
+
   private taken(wanted: Row): Promise<never> | null {
     const keyOf = (row: Row) =>
       JSON.stringify(['tenantId', ...this.fields].map((field) => row[field])).toLowerCase();
@@ -269,6 +280,11 @@ export class FakeDb {
     'name',
   ]);
   readonly batchTime = new Table();
+  readonly classSession = new UniqueTable({ status: 'scheduled', cancelReason: null }, [
+    'batchId',
+    'date',
+    'startsAt',
+  ]);
   readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
   readonly importRow = new Table({ data: null, studentId: null });
   readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });
