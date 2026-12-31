@@ -207,6 +207,11 @@ model Application {
   enteredBy String? @map("entered_by") @db.Uuid
   enterer   User?   @relation("entered", fields: [enteredBy], references: [id], onDelete: Restrict)
 
+  decidedBy       String?   @map("decided_by") @db.Uuid
+  decider         User?     @relation("decided", fields: [decidedBy], references: [id], onDelete: Restrict)
+  decidedAt       DateTime? @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?   @map("rejection_reason")
+
   student   Student?
   documents Document[]
 
@@ -369,6 +374,7 @@ model User {
   guardians           Guardian[]
   invitedStaff        StaffInvitation[]
   enteredApplications Application[]     @relation("entered")
+  decidedApplications Application[]     @relation("decided")
 
   @@map("users")
 }

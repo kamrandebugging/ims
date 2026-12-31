@@ -230,6 +230,9 @@ export class FakeDb {
     identityHash: null,
     identityLast4: null,
     enteredBy: null,
+    decidedBy: null,
+    decidedAt: null,
+    rejectionReason: null,
     consentMethod: 'online_form',
   });
   readonly document = new Table();

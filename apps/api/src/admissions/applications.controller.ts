@@ -15,11 +15,15 @@ import {
   applicationListQuerySchema,
   applicationListSchema,
   applicationSchema,
+  approvedApplicationSchema,
   type DocumentUpload,
   documentUploadSchema,
   fileSchema,
   type OfficeApplication,
   officeApplicationSchema,
+  type RejectApplication,
+  rejectApplicationSchema,
+  rejectedApplicationSchema,
   uploadLinkSchema,
 } from '@ims/contracts';
 import { z } from 'zod';
@@ -32,6 +36,7 @@ import {
 import { FilesService } from '../files/files.service.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { ApplicationsService } from './applications.service.js';
+import { DecisionsService } from './decisions.service.js';
 
 @Controller('applications')
 @RequirePermission('student.manage')
@@ -41,6 +46,7 @@ export class ApplicationsController {
   constructor(
     @Inject(ApplicationsService) private readonly applications: ApplicationsService,
     @Inject(FilesService) private readonly files: FilesService,
+    @Inject(DecisionsService) private readonly decisions: DecisionsService,
   ) {}
 
   @Get()
@@ -96,5 +102,30 @@ export class ApplicationsController {
     @CurrentAccess() access: RequestAccess,
   ) {
     return this.applications.get(principal, access, id);
+  }
+
+  @Post(':id/approve')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: approvedApplicationSchema })
+  approve(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    return this.decisions.approve(principal, access, id);
+  }
+
+  @Post(':id/reject')
+  @HttpCode(200)
+  @ApiOkResponse({ standardSchema: rejectedApplicationSchema })
+  async reject(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: rejectApplicationSchema }) body: RejectApplication,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    await this.decisions.reject(principal, access, id, body);
+    return { status: 'rejected' as const };
   }
 }

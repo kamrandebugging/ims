@@ -1,5 +1,6 @@
 import {
   consentScenarios,
+  decisionScenarios,
   documentScenarios,
   officeScenarios,
   publicFormScenarios,
@@ -13,3 +14,4 @@ documentScenarios(world);
 consentScenarios(world);
 repeatedFormScenarios(world);
 officeScenarios(world);
+decisionScenarios(world);

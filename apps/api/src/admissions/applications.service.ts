@@ -123,12 +123,20 @@ export class ApplicationsService {
         url: await this.files.link(tenantId, fileId),
       })),
     );
-    const enterer = row.enteredBy && (await tx.user.findUnique({ where: { id: row.enteredBy } }));
+    const nameOf = async (userId: string | null) =>
+      userId && (await tx.user.findUnique({ where: { id: userId } }))?.name;
+    const student = await tx.student.findFirst({ where: { tenantId, applicationId: id } });
     const text = CONSENT_TEXTS[row.consentVersion]![row.consentLanguage as ConsentLanguage];
     return applicationSchema.parse({
       ...row,
       createdAt: row.createdAt.toISOString(),
-      enteredBy: enterer ? enterer.name : null,
+      enteredBy: await nameOf(row.enteredBy),
+      decision: row.decidedAt && {
+        by: await nameOf(row.decidedBy),
+        at: row.decidedAt.toISOString(),
+        reason: row.rejectionReason,
+        student: student && { id: student.id, studentNo: student.studentNo },
+      },
       student: {
         name: row.studentName,
         dateOfBirth: row.dateOfBirth.toISOString().slice(0, 10),

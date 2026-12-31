@@ -1,6 +1,7 @@
+import { newPhone } from './phone.js';
 import type { RoleList, Staff, StaffList } from '@ims/contracts';
 import { PrismaClient, type Prisma, withInstitute } from '@ims/db';
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { INVITATION_HOURS } from '../staff/invitations.service.js';
 import { instituteClient, type InstituteWorld } from './institute-scenarios.js';
@@ -11,7 +12,6 @@ const PASSWORD = 'river-lantern-41-چراغ';
 /** Of an owner who signed up. */
 const OWNER_PASSWORD = SIGNUP_PASSWORD;
 // Never a real number: nothing in Pakistan starts with +920.
-const newPhone = () => `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
 const EVERYWHERE = { allBranches: true, branchIds: [] };
 const only = (...branchIds: string[]) => ({ allBranches: false, branchIds });
 

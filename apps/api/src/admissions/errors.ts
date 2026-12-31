@@ -3,6 +3,12 @@ import { AppError, type ErrorStatus } from '@ims/server';
 const refusal = (status: ErrorStatus, code: string, title: string, detail: string) => () =>
   new AppError({ status, code, title, detail });
 
+export const alreadyDecided = refusal(
+  409,
+  'ALREADY_DECIDED',
+  'Already decided',
+  'Somebody has already approved or rejected this application.',
+);
 export const documentNotReady = refusal(
   422,
   'DOCUMENT_NOT_READY',

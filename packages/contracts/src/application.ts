@@ -116,6 +116,16 @@ export const applicationSchema = z.object({
   address: z.string().nullable(),
   /** The staff member who entered it. Null for the public form. */
   enteredBy: z.string().nullable(),
+  /** Null while the application is new. */
+  decision: z
+    .object({
+      by: z.string(),
+      at: z.iso.datetime(),
+      /** Why it was rejected. */
+      reason: z.string().nullable(),
+      student: z.object({ id: z.uuid(), studentNo: z.string() }).nullable(),
+    })
+    .nullable(),
   consent: acceptedConsentSchema,
   documents: z.array(
     z.object({
@@ -160,6 +170,17 @@ export const applicationListSchema = z.object({
   page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
 });
 
+export const rejectApplicationSchema = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
+});
+
+export const approvedApplicationSchema = z.object({
+  status: z.literal('approved'),
+  student: z.object({ id: z.uuid(), studentNo: z.string() }),
+});
+
+export const rejectedApplicationSchema = z.object({ status: z.literal('rejected') });
+
 export const slugSchema = z
   .string()
   .max(50)
@@ -171,5 +192,7 @@ export type PublicFormQuery = z.infer<typeof publicFormQuerySchema>;
 export type OfficeApplication = z.infer<typeof officeApplicationSchema>;
 export type ApplicationList = z.infer<typeof applicationListSchema>;
 export type ApplicationListQuery = z.infer<typeof applicationListQuerySchema>;
+export type ApprovedApplication = z.infer<typeof approvedApplicationSchema>;
+export type RejectApplication = z.infer<typeof rejectApplicationSchema>;
 export type Application = z.infer<typeof applicationSchema>;
 export type ApplicationReceived = z.infer<typeof applicationReceivedSchema>;
