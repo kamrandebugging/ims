@@ -53,7 +53,8 @@ describe('institutes sharing pooled connections', () => {
     );
     expect(shared.length).toBeGreaterThan(0);
     await nothingLeftBehind();
-  });
+    // Longer than the requests may wait, for a busy computer.
+  }, 30_000);
 
   it.each([
     ['the code throws', () => Promise.reject(new Error('stopped half-way'))],

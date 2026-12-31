@@ -11,6 +11,7 @@ export type {
 } from './generated/prisma/client.js';
 export { recordAudit } from './audit.js';
 export { findAccess, type MembershipAccess } from './access.js';
+export { findFeatures, setFeature, type InstituteFeatures } from './features.js';
 export { withInstitute } from './institute.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';

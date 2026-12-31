@@ -50,6 +50,8 @@ model Tenant {
   name      String
   slug      String       @unique
   type      TenantType
+  // Which features the plan includes is in PLAN_FEATURES (packages/contracts).
+  plan      String       @default("trial")
   status    TenantStatus @default(active)
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -59,6 +61,7 @@ model Tenant {
   memberships  Membership[]
   roles        Role[]
   settings     TenantSettings?
+  features     TenantFeature[]
 
   @@map("tenants")
 }
@@ -100,6 +103,19 @@ model Branch {
   // Other tables point here with both columns, so a row cannot name another institute's branch.
   @@unique([tenantId, id])
   @@map("branches")
+}
+
+// Whether a feature is on for an institute. A trigger adds a row for every feature with the
+// defaults of the institute's type. A feature without a row is off.
+model TenantFeature {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  feature   String
+  enabled   Boolean
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([tenantId, feature])
+  @@map("tenant_features")
 }
 
 // A person's account. It is shared by all institutes, so it has no tenant_id.

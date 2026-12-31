@@ -40,6 +40,14 @@ export {
   type SignupCode,
 } from './signup.js';
 export { DEFAULT_SETTINGS, type InstituteSettings } from './settings.js';
+export {
+  activeFeatures,
+  DEFAULT_FEATURES,
+  FEATURES,
+  PLAN_FEATURES,
+  type Feature,
+  type Plan,
+} from './features.js';
 export { messageSchema, type Message } from './message.js';
 export {
   loggedOutSchema,

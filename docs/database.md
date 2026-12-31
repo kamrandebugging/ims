@@ -44,6 +44,8 @@ The code is sent before the institute exists. Its event in `outbox_events` there
 
 `tenant_settings` has one row for each institute. A trigger on `tenants` adds it with the defaults of the institute's type and the approved fee defaults, and the same values are in `DEFAULT_SETTINGS` in `packages/contracts`. Change both together; a test compares them.
 
+`tenant_features` says which features are on, with one row for each feature. A trigger adds the defaults of the type (`DEFAULT_FEATURES`). `findFeatures` also leaves out what the institute's plan does not include (`PLAN_FEATURES`). Change a feature only with `setFeature`, which writes the audit log. A new feature needs the list in `packages/contracts` and a migration that changes the check and the function and adds the row to every existing institute.
+
 ## Audit log
 
 Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.
