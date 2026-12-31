@@ -280,3 +280,20 @@ export {
   type UpdateCourse,
   type UpdateSubject,
 } from './course.js';
+export {
+  BATCH_KINDS,
+  batchListQuerySchema,
+  batchListSchema,
+  batchSchema,
+  batchTimeSchema,
+  createBatchSchema,
+  timesOverlap,
+  updateBatchSchema,
+  type Batch,
+  type BatchKind,
+  type BatchList,
+  type BatchListQuery,
+  type BatchTime,
+  type CreateBatch,
+  type UpdateBatch,
+} from './batch.js';

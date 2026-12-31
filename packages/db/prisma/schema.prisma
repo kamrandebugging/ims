@@ -75,6 +75,7 @@ model Tenant {
   importRows       ImportRow[]
   subjects         Subject[]
   courseSubjects   CourseSubject[]
+  batchTimes       BatchTime[]
 
   @@map("tenants")
 }
@@ -733,6 +734,7 @@ model Batch {
   updatedAt         DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   enrollments Enrollment[]
+  times       BatchTime[]
 
   @@unique([tenantId, id])
   @@index([tenantId, branchId])
@@ -840,4 +842,20 @@ model CourseSubject {
   @@id([tenantId, courseId, subjectId])
   @@index([tenantId, subjectId])
   @@map("course_subjects")
+}
+
+// When a batch meets each week.
+model BatchTime {
+  tenantId String @map("tenant_id") @db.Uuid
+  tenant   Tenant @relation(fields: [tenantId], references: [id])
+  batchId  String @map("batch_id") @db.Uuid
+  batch    Batch  @relation(fields: [tenantId, batchId], references: [tenantId, id])
+  // 1 is Monday and 7 is Sunday.
+  weekday  Int
+  // On the clock of Pakistan, such as 16:30.
+  startsAt String @map("starts_at")
+  endsAt   String @map("ends_at")
+
+  @@id([tenantId, batchId, weekday, startsAt])
+  @@map("batch_times")
 }

@@ -115,6 +115,11 @@ class Table {
     return Promise.resolve({ count: data.length });
   }
 
+  async groupBy({ by: [field], where }: { by: [string]; where: Where }) {
+    const groups = Map.groupBy(await this.findMany({ where }), (row) => row[field]);
+    return [...groups].map(([value, rows]) => ({ [field]: value, _count: rows.length }));
+  }
+
   async count({ where }: { where: Where }) {
     return (await this.findMany({ where })).length;
   }
@@ -257,7 +262,13 @@ export class FakeDb {
   readonly course = new UniqueTable({ status: 'active' }, ['name']);
   readonly subject = new UniqueTable({ status: 'active' }, ['name']);
   readonly courseSubject = new Table();
-  readonly batch = new Table({ status: 'active', teacherId: null, room: null });
+  readonly batch = new UniqueTable({ status: 'active', teacherId: null, room: null }, [
+    'branchId',
+    'academicSessionId',
+    'courseId',
+    'name',
+  ]);
+  readonly batchTime = new Table();
   readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
   readonly importRow = new Table({ data: null, studentId: null });
   readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });

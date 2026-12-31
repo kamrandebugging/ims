@@ -88,6 +88,9 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   course_subjects: () =>
     `INSERT INTO course_subjects (tenant_id, course_id, subject_id)
      SELECT '${school}', c.id, s.id FROM courses c, subjects s LIMIT 1`,
+  batch_times: () =>
+    `INSERT INTO batch_times (tenant_id, batch_id, weekday, starts_at, ends_at)
+     SELECT '${school}', b.id, 1, to_char((random() * 1000)::int * interval '1 minute' + time '00:01', 'HH24:MI'), '23:59' FROM batches b LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -111,6 +114,7 @@ const ONE_EACH = [
   'import_rows',
   'subjects',
   'course_subjects',
+  'batch_times',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

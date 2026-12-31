@@ -1,5 +1,6 @@
-import { courseScenarios } from '../src/testing/academic-scenarios.js';
+import { batchScenarios, courseScenarios } from '../src/testing/academic-scenarios.js';
 import { createRealWorld } from './support/real-world.js';
 
 const world = createRealWorld(8);
 courseScenarios(world);
+batchScenarios(world);

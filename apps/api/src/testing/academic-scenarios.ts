@@ -1,7 +1,11 @@
-import type { Course, CourseList, Subject, SubjectList } from '@ims/contracts';
+import { today } from '@ims/contracts';
+import type { Batch, BatchList, Course, CourseList, Subject, SubjectList } from '@ims/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { InstituteWorld } from './institute-scenarios.js';
 import { studentClient } from './student-scenarios.js';
+
+/** A day in Pakistan before or after today. */
+export const daysFromNow = (days: number) => today(new Date(Date.now() + days * 86_400_000));
 
 /** Calls the API as people who organise the teaching. */
 export function academicClient(world: InstituteWorld) {
@@ -21,7 +25,38 @@ export function academicClient(world: InstituteWorld) {
     ((await get(`courses${query}`, cookie)).body as CourseList).data;
   const subjects = async (cookie: string, query = '') =>
     ((await get(`subjects${query}`, cookie)).body as SubjectList).data;
-  return { ...client, post, patch, put, get, addSubject, addCourse, courses, subjects };
+  let session = 0;
+  /** An owner with a course and a session that is running now. */
+  const school = async () => {
+    const boss = await client.owner();
+    const course = await addCourse(boss.cookie, 'Physics');
+    session += 1;
+    const { body } = await post(
+      'academic-sessions',
+      { name: `Session ${session}`, startDate: daysFromNow(-60), endDate: daysFromNow(200) },
+      boss.cookie,
+    );
+    return { ...boss, courseId: course.id, academicSessionId: body['id'] as string };
+  };
+  type School = Awaited<ReturnType<typeof school>>;
+  const newBatch = ({ courseId, academicSessionId, branchId }: School, more: object = {}) => ({
+    courseId,
+    academicSessionId,
+    branchId,
+    name: 'Morning',
+    capacity: 30,
+    ...more,
+  });
+  const addBatch = async (at: School, more: object = {}, cookie = at.cookie) => {
+    const { status, body } = await post('batches', newBatch(at, more), cookie);
+    return { status, body: body as unknown as Batch & { code?: string } };
+  };
+  const readBatch = async (cookie: string, id: string) =>
+    (await get(`batches/${id}`, cookie)).body as Batch;
+  const batchNames = async (cookie: string, query = '') =>
+    ((await get(`batches${query}`, cookie)).body as BatchList).data.map(({ name }) => name);
+  const mine = { addSubject, addCourse, courses, subjects, school, newBatch, addBatch, readBatch };
+  return { ...client, post, patch, put, get, ...mine, batchNames };
 }
 
 export function courseScenarios(world: InstituteWorld): void {
@@ -92,6 +127,141 @@ export function courseScenarios(world: InstituteWorld): void {
         expect((await post('subjects', { name: 'Mine' }, cookie)).status).toBe(403);
         expect((await patch(`courses/${course.id}`, { name: 'Mine' }, cookie)).status).toBe(403);
       }
+    });
+  });
+}
+
+export function batchScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = academicClient(world);
+  const { school, addBatch, readBatch, batchNames, person, owner, add, enrol, post, patch } =
+    client;
+  const monday = { weekday: 1, startsAt: '09:00', endsAt: '10:00' };
+
+  describe('batches', () => {
+    it('show their teacher, timing and places, in one branch and session', async () => {
+      const at = await school();
+      const teacher = await person(at.id, 'teacher', [at.branchId]);
+      const later = { weekday: 3, startsAt: '08:00', endsAt: '09:00' };
+      const more = { teacherId: teacher.id, room: 'Lab 1', times: [later, monday] };
+      const { status, body } = await addBatch(at, more);
+      expect({ status, body }).toMatchObject({
+        status: 201,
+        body: {
+          name: 'Morning',
+          kind: 'batch',
+          status: 'active',
+          branchId: at.branchId,
+          course: { name: 'Physics' },
+          academicSession: { id: at.academicSessionId },
+          teacher: { id: teacher.id },
+          room: 'Lab 1',
+          places: { used: 0, free: 30 },
+          times: [monday, later],
+          warnings: [],
+        },
+      });
+      expect(await readBatch(at.cookie, body.id)).toEqual(body);
+      const change = { times: [later], teacherId: null, status: 'inactive' };
+      expect((await patch(`batches/${body.id}`, change, at.cookie)).body).toEqual({
+        ...body,
+        ...change,
+        teacher: null,
+        teacherId: undefined,
+      });
+      expect((await world.auditRows(at.id)).at(-1)).toMatchObject({
+        action: 'batch.update',
+        oldValue: { status: 'active', times: [monday, later] },
+        newValue: { status: 'inactive', teacher: null },
+      });
+      expect(await batchNames(at.cookie, '?status=active')).toEqual([]);
+      expect(await batchNames(at.cookie, `?course_id=${at.courseId}`)).toEqual(['Morning']);
+      expect((await addBatch(at, { name: 'MORNING' })).body.code).toBe('NAME_TAKEN');
+    });
+
+    it('warn when the teacher has another batch at that time, and allow it', async () => {
+      const at = await school();
+      const teacherId = (await person(at.id, 'teacher')).id;
+      const first = (await addBatch(at, { name: 'One', teacherId, times: [monday] })).body;
+      const free = { weekday: 1, startsAt: '10:00', endsAt: '11:00' };
+      const next = await addBatch(at, { name: 'Two', teacherId, times: [free] });
+      expect(next.body.warnings).toEqual([]);
+      const clash = { weekday: 1, startsAt: '09:30', endsAt: '10:30' };
+      const { status, body } = await addBatch(at, { name: 'Three', teacherId, times: [clash] });
+      expect({ status, warnings: body.warnings }).toEqual({
+        status: 201,
+        warnings: ['Two', 'One']
+          .map((name) => ({
+            code: 'TEACHER_BUSY',
+            batch: { id: name === 'One' ? first.id : next.body.id, name },
+            time: clash,
+          }))
+          .sort((a, b) => a.batch.id.localeCompare(b.batch.id)),
+      });
+      await patch(`batches/${body.id}`, { status: 'inactive' }, at.cookie);
+      expect((await readBatch(at.cookie, first.id)).warnings).toEqual([]);
+    });
+
+    it('take only a course, session, branch and teacher that fit', async () => {
+      const at = await school();
+      const south = (await post('branches', { name: 'South' }, at.cookie)).body['id'] as string;
+      const other = await school();
+      const old = await post(
+        'academic-sessions',
+        { name: 'Old', startDate: '2020-01-01', endDate: '2020-12-31' },
+        at.cookie,
+      );
+      const elsewhere = await person(at.id, 'teacher', [south]);
+      const accountant = await person(at.id, 'accountant');
+      const cases: [object, number, string][] = [
+        [{ courseId: other.courseId }, 422, 'COURSE_UNKNOWN'],
+        [{ academicSessionId: other.academicSessionId }, 422, 'SESSION_UNKNOWN'],
+        [{ academicSessionId: old.body['id'] }, 422, 'SESSION_UNKNOWN'],
+        [{ teacherId: elsewhere.id }, 422, 'TEACHER_UNKNOWN'],
+        [{ teacherId: accountant.id }, 422, 'TEACHER_UNKNOWN'],
+        [{ capacity: 0 }, 400, 'INVALID_INPUT'],
+      ];
+      for (const [more, status, code] of cases) {
+        expect([more, await addBatch(at, more)]).toMatchObject([more, { status, body: { code } }]);
+      }
+      await patch(`courses/${at.courseId}`, { status: 'inactive' }, at.cookie);
+      expect((await addBatch(at)).body.code).toBe('COURSE_UNKNOWN');
+      expect(await batchNames(at.cookie)).toEqual([]);
+    });
+
+    it('are seen by their teacher only, and stay in the branch', async () => {
+      const at = await school();
+      const south = (await post('branches', { name: 'South' }, at.cookie)).body['id'] as string;
+      const teacher = await person(at.id, 'teacher');
+      const own = (await addBatch(at, { name: 'Own', teacherId: teacher.id })).body;
+      const hidden = (await addBatch(at, { name: 'Hidden', branchId: south })).body;
+      const admin = await person(at.id, 'admin', [at.branchId]);
+      expect(await batchNames(teacher.cookie)).toEqual(['Own']);
+      expect(await batchNames(admin.cookie)).toEqual(['Own']);
+      expect((await patch(`batches/${own.id}`, { room: 'A' }, teacher.cookie)).status).toBe(403);
+      const outsiders = [teacher.cookie, admin.cookie, (await owner()).cookie];
+      for (const cookie of outsiders) {
+        expect(await readBatch(cookie, hidden.id)).toMatchObject({ status: 404 });
+      }
+      expect((await patch(`batches/${hidden.id}`, { room: 'A' }, admin.cookie)).status).toBe(404);
+      expect((await addBatch(at, { branchId: south, name: 'X' }, admin.cookie)).status).toBe(404);
+    });
+
+    it('cannot get fewer places than students', async () => {
+      const at = await school();
+      const { id } = (await addBatch(at)).body;
+      for (const name of ['One Child', 'Two Child']) {
+        await enrol(at.id, (await add(at.cookie, at.branchId, name)).body.id, id);
+      }
+      const answer = await patch(`batches/${id}`, { capacity: 1 }, at.cookie);
+      expect(answer).toMatchObject({ status: 422, body: { code: 'CAPACITY_TOO_SMALL' } });
+      await patch(`batches/${id}`, { capacity: 2 }, at.cookie);
+      expect(await readBatch(at.cookie, id)).toMatchObject({
+        capacity: 2,
+        places: { used: 2, free: 0 },
+      });
     });
   });
 }
