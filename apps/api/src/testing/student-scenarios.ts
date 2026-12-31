@@ -80,7 +80,7 @@ export function studentClient(world: InstituteWorld) {
   /** A member with their id in the institute. */
   const person = async (
     tenantId: string,
-    role: 'admin' | 'teacher' | 'accountant',
+    role: 'admin' | 'teacher' | 'accountant' | 'parent',
     branches: 'all' | string[] = 'all',
   ) => {
     const cookie = await client.member(tenantId, role, branches);

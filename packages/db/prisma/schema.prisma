@@ -78,6 +78,7 @@ model Tenant {
   batchTimes        BatchTime[]
   classSessions     ClassSession[]
   attendanceRecords AttendanceRecord[]
+  leaveRequests     LeaveRequest[]
 
   @@map("tenants")
 }
@@ -259,12 +260,13 @@ model Student {
   // Left the institute's records. The row stays for fees and results.
   deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
 
-  guardians   StudentGuardian[]
+  guardians     StudentGuardian[]
   // active, or left. The records stay.
-  status      String            @default("active")
-  enrollments Enrollment[]
-  documents   Document[]
-  importRows  ImportRow[]
+  status        String            @default("active")
+  enrollments   Enrollment[]
+  documents     Document[]
+  importRows    ImportRow[]
+  leaveRequests LeaveRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, studentNo])
@@ -405,6 +407,8 @@ model User {
   enteredApplications Application[]     @relation("entered")
   decidedApplications Application[]     @relation("decided")
   jobs                Job[]
+  leaveRequested      LeaveRequest[]    @relation("LeaveRequester")
+  leaveDecided        LeaveRequest[]    @relation("LeaveDecider")
 
   @@map("users")
 }
@@ -926,4 +930,31 @@ model AttendanceRecord {
   @@unique([tenantId, sessionId, enrollmentId])
   @@index([tenantId, enrollmentId])
   @@map("attendance_records")
+}
+
+// A parent asks for days without class for a child.
+model LeaveRequest {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  studentId   String    @map("student_id") @db.Uuid
+  student     Student   @relation(fields: [tenantId, studentId], references: [tenantId, id])
+  fromDate    DateTime  @map("from_date") @db.Date
+  // The last day of the leave.
+  toDate      DateTime  @map("to_date") @db.Date
+  reason      String
+  // pending, approved or rejected.
+  status      String    @default("pending")
+  requestedBy String    @map("requested_by") @db.Uuid
+  requester   User      @relation("LeaveRequester", fields: [requestedBy], references: [id])
+  decidedBy   String?   @map("decided_by") @db.Uuid
+  decider     User?     @relation("LeaveDecider", fields: [decidedBy], references: [id], onDelete: Restrict)
+  decidedAt   DateTime? @map("decided_at") @db.Timestamptz(3)
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId, fromDate])
+  @@index([tenantId, status, id])
+  @@map("leave_requests")
 }

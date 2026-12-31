@@ -3,6 +3,8 @@ import type {
   AttendanceSheet,
   AttendanceStatus,
   ClassList,
+  Leave,
+  LeaveList,
 } from '@ims/contracts';
 import { randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -15,7 +17,7 @@ const letter = (i: number) => String.fromCharCode(97 + i);
 /** Calls the API as people who mark attendance. */
 export function attendanceClient(world: InstituteWorld) {
   const client = academicClient(world);
-  const { school, addBatch, person, put, patch, get, inDatabase } = client;
+  const { school, addBatch, person, post, put, patch, get, inDatabase } = client;
   const at9 = { weekday: weekdayOf(daysFromNow(0)), startsAt: '09:00', endsAt: '10:00' };
 
   /** A batch with a teacher, some students and a class today. */
@@ -100,7 +102,29 @@ export function attendanceClient(world: InstituteWorld) {
         data: { date: new Date(daysFromNow(-days)) },
       }),
     );
-  return { ...client, patch, room, save, sheet, marks, sent, moveBack };
+  /** The parent of a child, who can log in. */
+  const parentOf = async (tenantId: string, studentId: string) => {
+    const parent = await person(tenantId, 'parent');
+    await inDatabase(tenantId, async (tx) => {
+      const link = await tx.studentGuardian.findFirst({ where: { tenantId, studentId } });
+      const where = { tenantId, id: link!.guardianId };
+      await tx.guardian.updateMany({ where, data: { userId: parent.userId } });
+    });
+    return parent;
+  };
+  const askLeave = async (cookie: string, studentId: string, from = 0, to = from) => {
+    const dates = { fromDate: daysFromNow(from), toDate: daysFromNow(to) };
+    const { status, body } = await post(
+      'leave-requests',
+      { studentId, ...dates, reason: 'A wedding' },
+      cookie,
+    );
+    return { status, body: body as unknown as Leave & { code?: string } };
+  };
+  const leaves = async (cookie: string, query = '') =>
+    ((await get(`leave-requests${query}`, cookie)).body as LeaveList).data;
+  const mine = { room, save, sheet, marks, sent, moveBack, parentOf, askLeave, leaves };
+  return { ...client, patch, ...mine };
 }
 
 export function attendanceScenarios(world: InstituteWorld): void {
@@ -421,6 +445,72 @@ export function correctionMessageScenarios(world: InstituteWorld): void {
       await save(at.teacher.cookie, at, ['absent']);
       const { body } = await save(at.teacher.cookie, at, ['present']);
       expect(body.students[0]!.record!.offerCorrection).toBe(false);
+    });
+  });
+}
+
+export function leaveRequestScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = attendanceClient(world);
+  const { room, parentOf, askLeave, leaves, person, owner, sent, names, get } = client;
+
+  describe('a leave request', () => {
+    it('goes from a parent to the teacher of the child', async () => {
+      const at = await room();
+      const parent = await parentOf(at.id, at.children[0]!);
+      const { status, body } = await askLeave(parent.cookie, at.children[0]!, 1, 3);
+      expect({ status, body }).toMatchObject({
+        status: 201,
+        body: {
+          student: { id: at.children[0], name: 'Aa Child' },
+          fromDate: daysFromNow(1),
+          toDate: daysFromNow(3),
+          reason: 'A wedding',
+          status: 'pending',
+          decision: null,
+        },
+      });
+      expect(await sent(at.id, 'leave.requested')).toBe(1);
+      const other = await person(at.id, 'teacher');
+      for (const { cookie } of [parent, at.teacher, at]) {
+        expect(await leaves(cookie)).toEqual([body]);
+      }
+      expect(await leaves(at.cookie, '?status=approved')).toEqual([]);
+      expect(await leaves(at.cookie, `?student_id=${at.children[1]}`)).toEqual([]);
+      for (const { cookie } of [other, await owner()]) expect(await leaves(cookie)).toEqual([]);
+      expect((await world.auditRows(at.id)).at(-1)).toMatchObject({
+        action: 'leave_request.create',
+      });
+    });
+
+    it('is only for an own child, and not for days that have passed', async () => {
+      const at = await room();
+      const parent = await parentOf(at.id, at.children[0]!);
+      expect(await names(parent.cookie)).toEqual(['Aa Child']);
+      expect((await askLeave(parent.cookie, at.children[1]!)).status).toBe(404);
+      expect((await askLeave(parent.cookie, at.children[0]!, -1)).body.code).toBe('LEAVE_IN_PAST');
+      expect((await askLeave(at.teacher.cookie, at.children[0]!)).status).toBe(403);
+      expect((await askLeave((await owner()).cookie, at.children[0]!)).status).toBe(404);
+      // The office enters it for a parent who called.
+      expect((await askLeave(at.cookie, at.children[0]!, -1)).status).toBe(201);
+      // The class list has other children, so it is closed to a parent.
+      expect((await get(`batches/${at.batchId}/enrollments`, parent.cookie)).status).toBe(404);
+      expect((await get(`sessions/${at.sessionId}/attendance`, parent.cookie)).status).toBe(403);
+    });
+
+    it('never overlaps another one, also at the same moment', async () => {
+      const at = await room();
+      const parent = await parentOf(at.id, at.children[0]!);
+      const both = await Promise.all([
+        askLeave(parent.cookie, at.children[0]!, 1, 3),
+        askLeave(parent.cookie, at.children[0]!, 3, 5),
+      ]);
+      expect(both.map(({ status }) => status).sort()).toEqual([201, 409]);
+      expect(both.find(({ status }) => status === 409)!.body.code).toBe('LEAVE_OVERLAPS');
+      expect((await askLeave(parent.cookie, at.children[0]!, 6)).status).toBe(201);
+      expect((await askLeave(at.cookie, at.children[1]!, 1, 3)).status).toBe(201);
     });
   });
 }

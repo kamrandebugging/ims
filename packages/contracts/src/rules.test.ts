@@ -4,6 +4,7 @@ import {
   updateAcademicSessionSchema,
   updateBranchSchema,
   createCourseSchema,
+  requestLeaveSchema,
   saveAttendanceSchema,
   updateBatchSchema,
   updateCourseSchema,
@@ -63,4 +64,18 @@ it('takes each student once in the attendance of a class', () => {
   const record = { enrollmentId: '01900000-0000-7000-8000-000000000001', status: 'late' };
   expect(saveAttendanceSchema.safeParse({ records: [record] }).success).toBe(true);
   expect(saveAttendanceSchema.safeParse({ records: [record, record] }).success).toBe(false);
+});
+
+it('refuses a leave that ends before it starts or is too long', () => {
+  const allowed = (fromDate: string, toDate: string) =>
+    requestLeaveSchema.safeParse({
+      studentId: '01900000-0000-7000-8000-000000000001',
+      fromDate,
+      toDate,
+      reason: 'A wedding',
+    }).success;
+  expect(allowed('2027-01-01', '2027-01-01')).toBe(true);
+  expect(allowed('2027-01-01', '2027-03-01')).toBe(true);
+  expect(allowed('2027-01-01', '2027-03-02')).toBe(false);
+  expect(allowed('2027-01-02', '2027-01-01')).toBe(false);
 });

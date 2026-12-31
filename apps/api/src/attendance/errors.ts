@@ -47,3 +47,16 @@ export const nothingToCorrect = refusal(
   'Nothing to correct',
   'The parent got no wrong alert, or the correction was sent already.',
 );
+
+export const leaveOverlaps = refusal(
+  409,
+  'LEAVE_OVERLAPS',
+  'Leave already requested',
+  'There is a request for some of these days already.',
+);
+export const leaveInPast = refusal(
+  422,
+  'LEAVE_IN_PAST',
+  'Date not accepted',
+  'Ask for leave from today on. The office can enter earlier days.',
+);

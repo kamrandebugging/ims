@@ -88,6 +88,8 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `attendance_records` has one row for each class and enrolment. The attendance of a class is saved in one transaction with its absence alerts (`student.absent` in the outbox), while the class is locked. `alerted_at` says that the alert is on its way, so saving again tells nobody twice. When the list changes from absent to present after an alert, the API offers a correction, and `corrected_at` keeps it from being sent twice. A parent gets an alert only with consent for WhatsApp. `class_sessions.taught_by` keeps who gave the class, because the teacher share counts these. A class with attendance is never changed or removed.
 
+`leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.

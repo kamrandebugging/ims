@@ -281,6 +281,12 @@ export class FakeDb {
     'name',
   ]);
   readonly batchTime = new Table();
+  readonly leaveRequest = new Table({
+    status: 'pending',
+    decidedBy: null,
+    decidedAt: null,
+    note: null,
+  });
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',
     'enrollmentId',

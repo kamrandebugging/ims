@@ -98,6 +98,10 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
     `INSERT INTO attendance_records (tenant_id, session_id, enrollment_id, status)
      SELECT '${school}', c.id, e.id, 'present' FROM class_sessions c, enrollments e
      ORDER BY c.id DESC LIMIT 1`,
+  leave_requests: () =>
+    `INSERT INTO leave_requests (tenant_id, student_id, from_date, to_date, reason, requested_by)
+     SELECT '${school}', s.id, d, d, 'Test', m.user_id
+     FROM (SELECT date '2026-01-01' + (random() * 100000)::int AS d) x, students s, memberships m LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -124,6 +128,7 @@ const ONE_EACH = [
   'batch_times',
   'class_sessions',
   'attendance_records',
+  'leave_requests',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

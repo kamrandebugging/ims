@@ -14,6 +14,7 @@ export const messageSchema = z.strictObject({
     'staff_invitation',
     'student_absent',
     'absence_corrected',
+    'leave_requested',
   ]),
   values: z.record(z.string(), z.string()),
 });
