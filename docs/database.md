@@ -88,7 +88,7 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `attendance_records` has one row for each class and enrolment. The attendance of a class is saved in one transaction with its absence alerts (`student.absent` in the outbox), while the class is locked. `alerted_at` says that the alert is on its way, so saving again tells nobody twice. When the list changes from absent to present after an alert, the API offers a correction, and `corrected_at` keeps it from being sent twice. A parent gets an alert only with consent for WhatsApp. `class_sessions.taught_by` keeps who gave the class, because the teacher share counts these. A class with attendance is never changed or removed.
 
-`leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected.
+`leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected. An approved request makes "leave" of "absent" on its days, in lists that are saved later and in lists that are saved already, and no alert goes out. A student who was present or late stays so.
 
 ## Import from Excel
 

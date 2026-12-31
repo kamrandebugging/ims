@@ -57,6 +57,8 @@ export const attendanceSheetSchema = z.object({
       enrollmentId: z.uuid(),
       student: z.object({ id: z.uuid(), studentNo: z.string(), name: z.string() }),
       record: attendanceRecordSchema.nullable(),
+      /** Has approved leave on this day, so "absent" is saved as "leave". */
+      onLeave: z.boolean(),
     }),
   ),
 });

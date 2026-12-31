@@ -47,6 +47,7 @@ function matches(row: Row, where: Where): boolean {
     return Object.entries(wanted).every(([test, limit]) => {
       if (test === 'in') return (limit as unknown[]).includes(value);
       if (test === 'gt') return (value as Date) > (limit as Date);
+      if (test === 'not') return value !== limit;
       if (test === 'gte') return (value as Date) >= (limit as Date);
       if (test === 'lte') return (value as Date) <= (limit as Date);
       if (test === 'mode') return true;

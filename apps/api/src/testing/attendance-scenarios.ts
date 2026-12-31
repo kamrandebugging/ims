@@ -514,3 +514,110 @@ export function leaveRequestScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+export function leaveDecisionScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = attendanceClient(world);
+  const { room, parentOf, askLeave, leaves, person, owner, sent, save, sheet, marks } = client;
+  const { moveBack, post, patch } = client;
+  const decide = async (cookie: string, id: string, what: 'approve' | 'reject', note?: string) => {
+    const { status, body } = await post(`leave-requests/${id}/${what}`, { note }, cookie);
+    return { status, body: body as unknown as Leave & { code?: string } };
+  };
+
+  describe('a decision about leave', () => {
+    it('that is a yes makes "leave" of "absent", without an alert', async () => {
+      const at = await room();
+      const parent = await parentOf(at.id, at.children[0]!);
+      const { id } = (await askLeave(parent.cookie, at.children[0]!)).body;
+      const { body } = await decide(at.teacher.cookie, id, 'approve', 'Have fun');
+      expect(body).toMatchObject({ status: 'approved', decision: { note: 'Have fun' } });
+      expect(await leaves(parent.cookie)).toEqual([body]);
+
+      const before = (await sheet(at.teacher.cookie, at.sessionId)).body;
+      expect(before.students.map(({ onLeave }) => onLeave)).toEqual([true, false]);
+      const saved = (await save(at.teacher.cookie, at, ['absent', 'absent'])).body;
+      expect(marks(saved)).toEqual(['leave', 'absent']);
+      expect(await sent(at.id, 'student.absent')).toBe(1);
+      expect((await save(at.teacher.cookie, at, ['absent', 'absent'])).body).toEqual(saved);
+
+      // The child came after all, and one correction later was away.
+      const record = saved.students[0]!.record!.id;
+      const change = async (status: AttendanceStatus) =>
+        (await patch(`attendance/${record}`, { status }, at.teacher.cookie)).body['status'];
+      expect(await change('present')).toBe('present');
+      expect(await change('absent')).toBe('leave');
+      expect(await sent(at.id, 'student.absent')).toBe(1);
+    });
+
+    it('that comes after the class changes "absent" only', async () => {
+      const at = await room();
+      await save(at.teacher.cookie, at, ['absent', 'present']);
+      for (const child of at.children) {
+        const { id } = (await askLeave(at.cookie, child)).body;
+        expect((await decide(at.teacher.cookie, id, 'approve')).status).toBe(200);
+      }
+      expect(marks((await sheet(at.cookie, at.sessionId)).body)).toEqual(['leave', 'present']);
+      const corrected = (await world.auditRows(at.id)).filter(
+        ({ action }) => action === 'attendance.correct',
+      );
+      expect(corrected).toMatchObject([
+        {
+          oldValue: { status: 'absent' },
+          newValue: { status: 'leave' },
+          reason: 'Approved leave: A wedding',
+        },
+      ]);
+    });
+
+    it('that is a no changes nothing, and the days can be asked for again', async () => {
+      const at = await room();
+      const parent = await parentOf(at.id, at.children[0]!);
+      const { id } = (await askLeave(parent.cookie, at.children[0]!)).body;
+      expect((await decide(at.teacher.cookie, id, 'reject')).status).toBe(400);
+      const { body } = await decide(at.teacher.cookie, id, 'reject', 'There is a test');
+      expect(body).toMatchObject({ status: 'rejected', decision: { note: 'There is a test' } });
+      expect(marks((await save(at.teacher.cookie, at, ['absent', 'present'])).body)).toEqual([
+        'absent',
+        'present',
+      ]);
+      expect(await sent(at.id, 'student.absent')).toBe(1);
+      expect((await askLeave(parent.cookie, at.children[0]!)).status).toBe(201);
+    });
+
+    it('is made once, by the teacher of the child or the office', async () => {
+      const at = await room();
+      const parent = await parentOf(at.id, at.children[0]!);
+      const { id } = (await askLeave(parent.cookie, at.children[0]!)).body;
+      expect((await decide(parent.cookie, id, 'approve')).status).toBe(403);
+      const outside = [
+        await person(at.id, 'teacher'),
+        await person(at.id, 'admin', []),
+        await owner(),
+      ];
+      for (const { cookie } of outside) {
+        expect((await decide(cookie, id, 'approve')).status).toBe(404);
+      }
+      const both = await Promise.all([
+        decide(at.cookie, id, 'approve'),
+        decide(at.teacher.cookie, id, 'reject', 'No'.repeat(2)),
+      ]);
+      expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(both.find(({ status }) => status === 409)!.body.code).toBe('LEAVE_DECIDED');
+    });
+
+    it('about a locked list needs an admin', async () => {
+      const at = await room();
+      await save(at.teacher.cookie, at, ['absent', 'present']);
+      await moveBack(at, 3);
+      const { id } = (await askLeave(at.cookie, at.children[0]!, -3)).body;
+      const refused = await decide(at.teacher.cookie, id, 'approve');
+      expect(refused).toMatchObject({ status: 403, body: { code: 'ATTENDANCE_LOCKED' } });
+      expect(await leaves(at.cookie, '?status=pending')).toHaveLength(1);
+      expect((await decide(at.cookie, id, 'approve')).status).toBe(200);
+      expect(marks((await sheet(at.cookie, at.sessionId)).body)).toEqual(['leave', 'present']);
+    });
+  });
+}

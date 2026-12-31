@@ -338,6 +338,10 @@ export {
   type SaveAttendance,
 } from './attendance.js';
 export {
+  approveLeaveSchema,
+  type ApproveLeave,
+  rejectLeaveSchema,
+  type RejectLeave,
   LEAVE_STATUSES,
   leaveListQuerySchema,
   leaveListSchema,

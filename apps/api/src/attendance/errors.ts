@@ -60,3 +60,16 @@ export const leaveInPast = refusal(
   'Date not accepted',
   'Ask for leave from today on. The office can enter earlier days.',
 );
+
+export const leaveDecided = refusal(
+  409,
+  'LEAVE_DECIDED',
+  'Already decided',
+  'Somebody has decided about this request. Load the page again.',
+);
+export const adminMustApprove = refusal(
+  403,
+  'ATTENDANCE_LOCKED',
+  'An admin must approve this',
+  'The leave changes attendance that is locked for teachers.',
+);

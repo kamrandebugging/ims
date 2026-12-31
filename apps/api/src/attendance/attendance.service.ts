@@ -16,6 +16,7 @@ import { lockClass, visibleClasses } from '../academics/visible-classes.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { type Absent, AbsenceAlerts } from './absence-alerts.js';
+import { studentsOnLeave } from './approved-leave.js';
 import {
   attendanceLocked,
   changeOneByOne,
@@ -64,7 +65,14 @@ export class AttendanceService {
       if (!lock.canChange) throw attendanceLocked();
 
       const enrolled = await this.enrolled(tx, row);
-      const wanted = new Map(records.map((one) => [one.enrollmentId, one.status]));
+      const away = await this.away(tx, row, enrolled);
+      // Somebody who came in spite of the leave stays present.
+      const wanted = new Map(
+        records.map(({ enrollmentId, status }) => [
+          enrollmentId,
+          status === 'absent' && away.has(enrollmentId) ? 'leave' : status,
+        ]),
+      );
       if (wanted.size !== enrolled.length || !enrolled.every(({ id }) => wanted.has(id))) {
         throw wrongStudents();
       }
@@ -126,7 +134,7 @@ export class AttendanceService {
     principal: Principal,
     access: RequestAccess,
     id: string,
-    { status, reason }: CorrectAttendance,
+    { status: asked, reason }: CorrectAttendance,
   ): Promise<AttendanceDetail> {
     const { tenantId } = principal;
     return withInstitute(this.db, tenantId, async (tx) => {
@@ -136,6 +144,11 @@ export class AttendanceService {
       const lock = lockOf(access, dayOf(row.date), true);
       if (!lock.canChange) throw attendanceLocked();
       if (lock.needsReason && !reason) throw reasonNeeded();
+      const enrollment = await tx.enrollment.findFirst({
+        where: { tenantId, id: record.enrollmentId },
+      });
+      const away = await this.away(tx, row, [enrollment!]);
+      const status = asked === 'absent' && away.size > 0 ? 'leave' : asked;
       if (status === record.status) return this.history(tx, access, record, row);
 
       const old = { status: record.status };
@@ -262,6 +275,17 @@ export class AttendanceService {
     });
   }
 
+  /** The enrolments of students who have approved leave on the day of the class. */
+  private async away(
+    tx: Transaction,
+    { tenantId, date }: ClassRow,
+    of: { id: string; studentId: string }[],
+  ): Promise<Set<string>> {
+    const students = of.map(({ studentId }) => studentId);
+    const onLeave = await studentsOnLeave(tx, tenantId, date, students);
+    return new Set(of.filter(({ studentId }) => onLeave.has(studentId)).map(({ id }) => id));
+  }
+
   private records(tx: Transaction, { tenantId, id }: ClassRow): Promise<RecordRow[]> {
     return tx.attendanceRecord.findMany({ where: { tenantId, sessionId: id } });
   }
@@ -292,6 +316,11 @@ export class AttendanceService {
     ]);
     const list = [...ids].map((enrollmentId) => ({ enrollmentId }));
     const students = await this.students(tx, row.tenantId, list);
+    const away = await this.away(
+      tx,
+      row,
+      [...students].map(([id, student]) => ({ id, studentId: student.id })),
+    );
     return attendanceSheetSchema.parse({
       ...row,
       date,
@@ -301,6 +330,7 @@ export class AttendanceService {
         .map(({ enrollmentId }) => ({
           enrollmentId,
           student: students.get(enrollmentId)!,
+          onLeave: away.has(enrollmentId),
           record: shownRecord(records.find((one) => one.enrollmentId === enrollmentId)),
         }))
         .sort((a, b) => a.student.name.localeCompare(b.student.name)),

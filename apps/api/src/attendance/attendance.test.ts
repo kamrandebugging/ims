@@ -2,6 +2,7 @@ import {
   attendanceScenarios,
   correctionMessageScenarios,
   correctionScenarios,
+  leaveDecisionScenarios,
   leaveRequestScenarios,
   substituteScenarios,
 } from '../testing/attendance-scenarios.js';
@@ -13,3 +14,4 @@ substituteScenarios(world);
 correctionScenarios(world);
 correctionMessageScenarios(world);
 leaveRequestScenarios(world);
+leaveDecisionScenarios(world);

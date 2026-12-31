@@ -25,6 +25,11 @@ export const requestLeaveSchema = z
     message: `A leave can have ${MAX_LEAVE_DAYS} days.`,
   });
 
+/** What the parent reads about the decision. */
+const note = z.string().trim().min(3).max(500);
+export const approveLeaveSchema = z.strictObject({ note: note.optional() });
+export const rejectLeaveSchema = z.strictObject({ note });
+
 export const leaveListQuerySchema = listQuerySchema.extend({
   cursor: z.uuid().optional(),
   status: z.enum(LEAVE_STATUSES).optional(),
@@ -50,6 +55,8 @@ export const leaveListSchema = z.object({
   page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
 });
 
+export type ApproveLeave = z.infer<typeof approveLeaveSchema>;
+export type RejectLeave = z.infer<typeof rejectLeaveSchema>;
 export type Leave = z.infer<typeof leaveSchema>;
 export type LeaveList = z.infer<typeof leaveListSchema>;
 export type LeaveListQuery = z.infer<typeof leaveListQuerySchema>;
