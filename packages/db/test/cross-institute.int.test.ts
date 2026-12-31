@@ -84,6 +84,10 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   import_rows: () =>
     `INSERT INTO import_rows (tenant_id, job_id, row, status)
      SELECT '${school}', j.id, (random() * 100000)::int, 'invalid' FROM jobs j LIMIT 1`,
+  subjects: () => `INSERT INTO subjects (tenant_id, name) VALUES ('${school}', '${randomUUID()}')`,
+  course_subjects: () =>
+    `INSERT INTO course_subjects (tenant_id, course_id, subject_id)
+     SELECT '${school}', c.id, s.id FROM courses c, subjects s LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -105,6 +109,8 @@ const ONE_EACH = [
   'enrollments',
   'jobs',
   'import_rows',
+  'subjects',
+  'course_subjects',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

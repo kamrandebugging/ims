@@ -259,3 +259,24 @@ export {
   type ImportUpload,
 } from './student-import.js';
 export { dayOf, today } from './day.js';
+export {
+  courseListSchema,
+  courseSchema,
+  createCourseSchema,
+  createSubjectSchema,
+  subjectListSchema,
+  subjectSchema,
+  TEACHING_STATUSES,
+  teachingListQuerySchema,
+  updateCourseSchema,
+  updateSubjectSchema,
+  type Course,
+  type CourseList,
+  type CreateCourse,
+  type CreateSubject,
+  type Subject,
+  type SubjectList,
+  type TeachingListQuery,
+  type UpdateCourse,
+  type UpdateSubject,
+} from './course.js';

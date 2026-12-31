@@ -73,6 +73,8 @@ model Tenant {
   enrollments      Enrollment[]
   jobs             Job[]
   importRows       ImportRow[]
+  subjects         Subject[]
+  courseSubjects   CourseSubject[]
 
   @@map("tenants")
 }
@@ -699,7 +701,8 @@ model Course {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  batches Batch[]
+  batches  Batch[]
+  subjects CourseSubject[]
 
   @@unique([tenantId, id])
   @@map("courses")
@@ -807,4 +810,34 @@ model ImportRow {
   @@id([tenantId, jobId, row])
   @@index([tenantId, studentId])
   @@map("import_rows")
+}
+
+// What is taught, such as Physics. One subject can be part of many courses.
+model Subject {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  // active or inactive.
+  status    String   @default("active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  courses CourseSubject[]
+
+  @@unique([tenantId, id])
+  @@map("subjects")
+}
+
+model CourseSubject {
+  tenantId  String  @map("tenant_id") @db.Uuid
+  tenant    Tenant  @relation(fields: [tenantId], references: [id])
+  courseId  String  @map("course_id") @db.Uuid
+  course    Course  @relation(fields: [tenantId, courseId], references: [tenantId, id])
+  subjectId String  @map("subject_id") @db.Uuid
+  subject   Subject @relation(fields: [tenantId, subjectId], references: [tenantId, id])
+
+  @@id([tenantId, courseId, subjectId])
+  @@index([tenantId, subjectId])
+  @@map("course_subjects")
 }

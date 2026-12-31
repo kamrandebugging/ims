@@ -159,6 +159,32 @@ class RoleTable extends Table {
   }
 }
 
+/** Refuses a second row with the same values in some fields, in any case of the letters. */
+class UniqueTable extends Table {
+  constructor(
+    defaults: Row,
+    private readonly fields: string[],
+  ) {
+    super(defaults);
+  }
+
+  override create({ data }: { data: Row }) {
+    return this.taken(data) ?? super.create({ data });
+  }
+
+  override async update({ where, data }: { where: Where; data: Row }) {
+    const row = await this.findUnique({ where });
+    return this.taken({ ...row, ...data }) ?? super.update({ where, data });
+  }
+
+  private taken(wanted: Row): Promise<never> | null {
+    const keyOf = (row: Row) =>
+      JSON.stringify(['tenantId', ...this.fields].map((field) => row[field])).toLowerCase();
+    const other = this.rows.some((r) => r['id'] !== wanted['id'] && keyOf(r) === keyOf(wanted));
+    return other ? Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' })) : null;
+  }
+}
+
 class StudentTable extends Table {
   override create({ data }: { data: Row }) {
     const taken = this.rows.some(
@@ -228,7 +254,9 @@ export class FakeDb {
     studentNoPrefix: 'A',
     lastStudentNo: 0,
   });
-  readonly course = new Table({ status: 'active' });
+  readonly course = new UniqueTable({ status: 'active' }, ['name']);
+  readonly subject = new UniqueTable({ status: 'active' }, ['name']);
+  readonly courseSubject = new Table();
   readonly batch = new Table({ status: 'active', teacherId: null, room: null });
   readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
   readonly importRow = new Table({ data: null, studentId: null });
