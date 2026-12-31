@@ -3,7 +3,7 @@ name: Pull request rules
 # Enforces the branch flow in CLAUDE.md:
 # story branch -> own Kamran or Usman (direct merge) -> Dev -> main (pull requests).
 # Pull requests into other branches are optional, but follow the same rules.
-# Lint, type, test, build and security checks are added in story 02.
+# Lint, type, test, build and security checks are in ci.yml. See docs/ci.md.
 on:
   pull_request:
     branches: [Dev, main, Kamran, Usman, 'story/**']
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The branch owner check compares every branch.
           fetch-depth: 0

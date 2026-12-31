@@ -1,6 +1,14 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client.js';
 
+export type {
+  MembershipRole,
+  MembershipStatus,
+  Prisma,
+  TenantStatus,
+  TenantType,
+} from './generated/prisma/client.js';
+export { addOutboxEvent } from './outbox.js';
 export { PrismaClient };
 
 /**

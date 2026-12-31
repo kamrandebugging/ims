@@ -45,6 +45,13 @@ fi
 
 [[ "$BODY" =~ [^[:space:]] ]] || fail "The description is empty. List what was built and how it was tested."
 
+# The title and description can end up in the merge commit message, where one of these
+# would make GitHub skip every check after the merge.
+if grep -qiE '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks: *true' \
+  <<<"$TITLE"$'\n'"$BODY"; then
+  fail "Remove the text that tells GitHub to skip checks from the title and description."
+fi
+
 bash "$here/check-branch-owner.sh" "$HEAD" "$HEAD_SHA" || failed=1
 
 git grep -nE '^(<<<<<<<|>>>>>>>) ' -- .

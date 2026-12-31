@@ -1,0 +1,163 @@
+name: CI
+
+# Every job is a required check on Dev and main. See docs/ci.md before changing a job name.
+# Never add "paths", "if:" or "needs" to a job: a skipped required check counts as passed.
+on:
+  pull_request:
+    branches: [Dev, main]
+  # The same checks run again after every merge.
+  push:
+    branches: [Dev, main]
+  # Weekly on main (scheduled runs use the default branch), so new vulnerabilities are found.
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request cancels the old run. Runs after a merge are never cancelled.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DO_NOT_TRACK: '1'
+  NEXT_TELEMETRY_DISABLED: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+  # Images are tagged with the commit they were built from.
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  lint:
+    name: Lint and format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      # Prettier names only the files. This shows the lines.
+      - name: Show the format changes that are needed
+        if: failure()
+        run: pnpm format && git diff
+
+  typecheck:
+    name: Type check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck
+
+  unit:
+    name: Unit tests and coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm test
+      - name: Publish the coverage table
+        if: always()
+        run: node .github/scripts/coverage-summary.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      # The same compose files as on a developer's computer. The runner is new every
+      # time, so PostgreSQL and both Redis servers start empty.
+      - name: Start PostgreSQL, PgBouncer and Redis
+        run: pnpm services:up
+      - name: Apply the database migrations to the empty database
+        run: pnpm --filter @ims/db db:deploy
+      # Empty database, upgrade from the released version, and schema comparison.
+      # On main itself the version before the merge is the released one.
+      - name: Check the database migrations
+        run: pnpm db:check
+        env:
+          MIGRATION_BASE: ${{ github.ref == 'refs/heads/main' && 'HEAD^1' || 'origin/main' }}
+      # Story 05 (IMS-37) adds the isolation check here.
+      - run: pnpm test:integration
+      - name: Show the service logs
+        if: failure()
+        run: docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml logs --tail 100
+
+  build:
+    name: Production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      # Builds the three images, starts them and waits until each one reports healthy.
+      - run: pnpm images:check
+
+  contract:
+    name: API contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      # A pull request is compared with its target branch, a merge with the commit before it.
+      - run: pnpm openapi:check
+        env:
+          OPENAPI_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'HEAD^1' }}
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node infra/scripts/security-scan.mjs secrets
+
+  dependencies:
+    name: Dependency scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The setup fails when pnpm-lock.yaml does not match the package.json files.
+      - uses: ./.github/actions/setup
+      - run: pnpm scan:dependencies
+
+  code:
+    name: Code security scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node infra/scripts/security-scan.mjs code
+
+  images:
+    name: Docker image scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node infra/scripts/create-env-files.mjs
+      - run: node infra/scripts/check-images.mjs --build-only
+      - run: node infra/scripts/security-scan.mjs images

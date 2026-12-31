@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Logger, ServiceUnavailableException } from '@nestjs/common';
-import type { Health } from '@ims/contracts';
+import { ApiOkResponse } from '@nestjs/swagger';
+import { healthSchema, type Health } from '@ims/contracts';
 import { PrismaClient } from '@ims/db';
 
 @Controller('health')
@@ -10,12 +11,14 @@ export class HealthController {
 
   /** The process is running. It does not check any other service. */
   @Get()
+  @ApiOkResponse({ standardSchema: healthSchema })
   live(): Health {
     return { status: 'ok', service: 'api' };
   }
 
   /** The process can do its work: the database answers through PgBouncer. */
   @Get('ready')
+  @ApiOkResponse({ standardSchema: healthSchema })
   async ready(): Promise<Health> {
     try {
       await this.db.$queryRaw`SELECT 1`;

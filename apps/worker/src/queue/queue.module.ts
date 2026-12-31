@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { ENV, type Env } from '../env.js';
+import { JobPublisher } from './job-publisher.js';
 
 @Injectable()
 class QueueRedisShutdown implements OnApplicationShutdown {
@@ -34,7 +35,8 @@ class QueueRedisShutdown implements OnApplicationShutdown {
       },
     },
     QueueRedisShutdown,
+    JobPublisher,
   ],
-  exports: [Redis],
+  exports: [Redis, JobPublisher],
 })
 export class QueueModule {}

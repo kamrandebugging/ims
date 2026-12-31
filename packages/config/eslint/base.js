@@ -20,6 +20,26 @@ export function base(tsconfigRootDir) {
       },
     },
     { languageOptions: { globals: globals.node } },
+    {
+      // A skipped or focused test looks green without testing anything, so it cannot be merged.
+      // Comments cannot switch this off.
+      files: ['**/*.test.{ts,tsx}'],
+      linterOptions: { noInlineConfig: true },
+      rules: {
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector: 'MemberExpression[property.name=/^(only|skip|skipIf|runIf|todo)$/]',
+            message: 'Tests must not be focused or skipped.',
+          },
+          {
+            selector:
+              'CallExpression[callee.name=/^(it|test|describe)$/] > ObjectExpression > Property[key.name=/^(only|skip|todo)$/]',
+            message: 'Tests must not be focused or skipped.',
+          },
+        ],
+      },
+    },
     prettier,
   );
 }

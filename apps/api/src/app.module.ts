@@ -1,4 +1,5 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
+import { ServerModule } from '@ims/server';
 import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
 import { HealthController } from './health/health.controller.js';
@@ -9,7 +10,7 @@ export class AppModule {
   static register(env: Env): DynamicModule {
     return {
       module: AppModule,
-      imports: [DatabaseModule],
+      imports: [ServerModule.register({ service: 'api', level: env.LOG_LEVEL }), DatabaseModule],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],
       exports: [ENV],

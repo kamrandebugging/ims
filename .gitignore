@@ -28,3 +28,6 @@ generated/
 
 # Written by "next dev" on each computer
 apps/web/AGENTS.md
+
+# Left behind only if the migration check is stopped half-way.
+packages/db/.migration-check-*/

@@ -6,7 +6,11 @@
   "exports": {
     "./eslint/base": "./eslint/base.js",
     "./eslint/next": "./eslint/next.js",
-    "./typescript/*": "./typescript/*"
+    "./typescript/*": "./typescript/*",
+    "./vitest": {
+      "types": "./vitest/base.d.ts",
+      "default": "./vitest/base.js"
+    }
   },
   "dependencies": {
     "@eslint/js": "10.0.1",
@@ -18,6 +22,15 @@
   },
   "peerDependencies": {
     "eslint": "10.17.0",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
+  },
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "vitest": "4.1.12"
   }
 }
