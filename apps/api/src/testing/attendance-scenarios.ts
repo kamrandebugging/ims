@@ -198,3 +198,80 @@ export function attendanceScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+export function substituteScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = attendanceClient(world);
+  const { room, save, sheet, moveBack, person, owner, patch, post, get, names, readBatch } = client;
+  const classes = async (cookie: string, days = 0) =>
+    ((await get(`sessions?date=${daysFromNow(days)}`, cookie)).body as ClassList).data;
+
+  describe('a substitute', () => {
+    it('opens and marks the assigned class, and no other class of that batch', async () => {
+      const at = await room();
+      const helper = await person(at.id, 'teacher');
+      const path = `sessions/${at.sessionId}`;
+      const assign = { substituteId: helper.id };
+      expect((await patch(path, assign, at.teacher.cookie)).status).toBe(403);
+      expect((await patch(path, assign, helper.cookie)).status).toBe(403);
+      expect((await patch(path, assign, at.cookie)).body).toMatchObject({
+        teacher: { id: at.teacher.id },
+        substitute: { id: helper.id },
+        taughtBy: null,
+      });
+      const [next] = await classes(at.cookie, 7);
+      expect((await classes(helper.cookie)).map(({ id }) => id)).toEqual([at.sessionId]);
+      expect(await classes(helper.cookie, 7)).toEqual([]);
+      expect((await sheet(helper.cookie, next!.id)).status).toBe(404);
+      expect((await save(helper.cookie, at, ['present', 'present'], next!.id)).status).toBe(404);
+      expect(await names(helper.cookie)).toEqual([]);
+      expect(await readBatch(helper.cookie, at.batchId)).toMatchObject({ status: 404 });
+
+      expect((await save(helper.cookie, at, ['present', 'late'])).status).toBe(200);
+      // The teacher share is counted by who gave the class.
+      expect(await classes(at.cookie)).toMatchObject([{ taughtBy: { id: helper.id } }]);
+      expect((await patch(path, { substituteId: null }, at.cookie)).body).toMatchObject({
+        code: 'ATTENDANCE_SAVED',
+      });
+      expect(
+        (await world.auditRows(at.id)).filter((row) => row.action === 'class_session.update'),
+      ).toMatchObject([
+        { oldValue: { substituteId: null }, newValue: { substituteId: helper.id } },
+      ]);
+    });
+
+    it('loses the class when somebody else gets it', async () => {
+      const at = await room();
+      const [one, two] = [await person(at.id, 'teacher'), await person(at.id, 'teacher')];
+      const path = `sessions/${at.sessionId}`;
+      await patch(path, { substituteId: one.id }, at.cookie);
+      await patch(path, { substituteId: two.id }, at.cookie);
+      expect(await classes(one.cookie)).toEqual([]);
+      expect(await classes(two.cookie)).toHaveLength(1);
+      expect((await save(one.cookie, at, ['present', 'present'])).status).toBe(404);
+    });
+
+    it('must teach in that branch, and the class must take place', async () => {
+      const at = await room();
+      const south = (await post('branches', { name: 'South' }, at.cookie)).body['id'] as string;
+      const [far, accountant] = [
+        await person(at.id, 'teacher', [south]),
+        await person(at.id, 'accountant'),
+      ];
+      const stranger = await person((await owner()).id, 'teacher');
+      const path = `sessions/${at.sessionId}`;
+      const codeFor = async (substituteId: string) =>
+        (await patch(path, { substituteId }, at.cookie)).body['code'];
+      for (const { id } of [far, accountant, stranger]) {
+        expect(await codeFor(id)).toBe('TEACHER_UNKNOWN');
+      }
+      expect(await codeFor(at.teacher.id)).toBe('SAME_TEACHER');
+      await patch(path, { status: 'cancelled', reason: 'Rain' }, at.cookie);
+      const helper = await person(at.id, 'teacher');
+      expect(await codeFor(helper.id)).toBe('CLASS_CANCELLED');
+      await moveBack(at, 0);
+    });
+  });
+}

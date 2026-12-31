@@ -19,14 +19,8 @@ import { assertOpenBranch } from '../admissions/new-application.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { AuditTrail } from './audit-trail.js';
-import {
-  capacityTooSmall,
-  courseUnknown,
-  nameTaken,
-  sessionUnknown,
-  teacherUnknown,
-} from './errors.js';
-import { namesOf } from './names-of.js';
+import { capacityTooSmall, courseUnknown, nameTaken, sessionUnknown } from './errors.js';
+import { assertTeaches, namesOf } from './teachers.js';
 import { visibleBatches } from './visible-batches.js';
 
 type Transaction = Prisma.TransactionClient;
@@ -37,9 +31,6 @@ const KINDS: Record<string, BatchKind> = {
   class_section: 'section',
   program_semester: 'semester',
 };
-/** Owners and admins of a small academy often teach too. */
-const TEACHING_ROLES = ['teacher', 'admin', 'owner'] as const;
-
 @Injectable()
 export class BatchesService {
   constructor(
@@ -95,7 +86,7 @@ export class BatchesService {
         where: { tenantId, id: input.academicSessionId },
       });
       if (!session || dayOf(session.endDate) < today()) throw sessionUnknown();
-      if (input.teacherId) await this.assertTeaches(tx, tenantId, input.teacherId, input.branchId);
+      if (input.teacherId) await assertTeaches(tx, tenantId, input.teacherId, input.branchId);
       const settings = await tx.tenantSettings.findUniqueOrThrow({ where: { tenantId } });
 
       const row = await tx.batch.create({
@@ -120,7 +111,7 @@ export class BatchesService {
       const found = assertInBranch(access, await tx.batch.findFirst({ where: { tenantId, id } }));
       const before = await this.one(tx, access, found);
       if (data.teacherId && data.teacherId !== found.teacherId) {
-        await this.assertTeaches(tx, tenantId, data.teacherId, found.branchId);
+        await assertTeaches(tx, tenantId, data.teacherId, found.branchId);
       }
       // The update locks the row, so nobody takes a place before the count.
       const row = await tx.batch.update({ where: { tenantId_id: { tenantId, id } }, data });
@@ -150,16 +141,6 @@ export class BatchesService {
   private async setTimes(tx: Transaction, { tenantId, id: batchId }: Row, times: BatchTime[]) {
     await tx.batchTime.deleteMany({ where: { tenantId, batchId } });
     await tx.batchTime.createMany({ data: times.map((time) => ({ ...time, tenantId, batchId })) });
-  }
-
-  private async assertTeaches(tx: Transaction, tenantId: string, id: string, branchId: string) {
-    const member = await tx.membership.findFirst({
-      where: { tenantId, id, status: 'active', role: { in: [...TEACHING_ROLES] } },
-      include: { branches: true },
-    });
-    const works =
-      member && (member.allBranches || member.branches.some((one) => one.branchId === branchId));
-    if (!works) throw teacherUnknown();
   }
 
   private async one(tx: Transaction, access: RequestAccess, row: Row): Promise<Batch> {

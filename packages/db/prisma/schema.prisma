@@ -447,10 +447,11 @@ model Membership {
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches      MembershipBranch[]
-  batches       Batch[]
-  classSessions ClassSession[]     @relation("ClassTeacher")
-  taughtClasses ClassSession[]     @relation("ClassTaughtBy")
+  branches          MembershipBranch[]
+  batches           Batch[]
+  classSessions     ClassSession[]     @relation("ClassTeacher")
+  taughtClasses     ClassSession[]     @relation("ClassTaughtBy")
+  substituteClasses ClassSession[]     @relation("ClassSubstitute")
 
   @@unique([tenantId, userId])
   @@unique([tenantId, id])
@@ -890,12 +891,16 @@ model ClassSession {
   taughtById        String?            @map("taught_by") @db.Uuid
   taughtBy          Membership?        @relation("ClassTaughtBy", fields: [tenantId, taughtById], references: [tenantId, id], onDelete: Restrict)
   attendance        AttendanceRecord[]
+  // Another teacher who gives only this class.
+  substituteId      String?            @map("substitute_id") @db.Uuid
+  substitute        Membership?        @relation("ClassSubstitute", fields: [tenantId, substituteId], references: [tenantId, id], onDelete: Restrict)
 
   @@unique([tenantId, id])
   @@unique([tenantId, batchId, date, startsAt])
   @@index([tenantId, date])
   @@index([tenantId, teacherId, date])
   @@index([tenantId, taughtById, date])
+  @@index([tenantId, substituteId, date])
   @@map("class_sessions")
 }
 

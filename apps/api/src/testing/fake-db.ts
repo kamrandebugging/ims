@@ -283,7 +283,14 @@ export class FakeDb {
   readonly batchTime = new Table();
   readonly attendanceRecord = new UniqueTable({ alertedAt: null }, ['sessionId', 'enrollmentId']);
   readonly classSession = new UniqueTable(
-    { status: 'scheduled', cancelReason: null, attendanceSavedAt: null, taughtById: null },
+    {
+      status: 'scheduled',
+      cancelReason: null,
+      attendanceSavedAt: null,
+      taughtById: null,
+      substituteId: null,
+      teacherId: null,
+    },
     ['batchId', 'date', 'startsAt'],
   );
   readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });

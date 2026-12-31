@@ -98,7 +98,8 @@ export class AttendanceService {
           leave: count('leave'),
         });
       }
-      const first = { attendanceSavedAt: new Date(), taughtById: row.teacherId };
+      const taughtById = row.substituteId ?? row.teacherId;
+      const first = { attendanceSavedAt: new Date(), taughtById };
       const now = row.attendanceSavedAt
         ? row
         : await tx.classSession.update({ where: { tenantId_id: { tenantId, id } }, data: first });

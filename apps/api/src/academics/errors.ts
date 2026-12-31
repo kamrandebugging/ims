@@ -90,3 +90,16 @@ export const attendanceSaved = refusal(
   'The class has taken place',
   'The attendance of this class is saved, so the class cannot change.',
 );
+
+export const cancelledClass = refusal(
+  422,
+  'CLASS_CANCELLED',
+  'The class is cancelled',
+  'Take the cancellation back before you choose a substitute.',
+);
+export const sameTeacher = refusal(
+  422,
+  'SAME_TEACHER',
+  'This is the teacher of the class',
+  'Choose another teacher as the substitute.',
+);

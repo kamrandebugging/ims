@@ -16,7 +16,9 @@ export async function visibleClasses(
   if (access.scope === 'own' && role !== 'parent') {
     const member = await tx.membership.findFirst({ where: { tenantId, userId } });
     // Nobody has an empty id, so a person without a membership sees nothing.
-    return member ? { tenantId, teacherId: member.id } : { tenantId, id: { in: [] } };
+    // A substitute sees the assigned class, and nothing else of that batch.
+    const mine = member && [{ teacherId: member.id }, { substituteId: member.id }];
+    return mine ? { tenantId, OR: mine } : { tenantId, id: { in: [] } };
   }
   const batches = await tx.batch.findMany({
     where: await visibleBatches(tx, principal, access, askedBranch),
