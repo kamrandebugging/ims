@@ -19,8 +19,12 @@ You need about 5 GB of free disk space. To get pnpm, run `npm install --global p
 git clone https://github.com/kamrandebugging/ims.git
 cd ims
 pnpm install
+pnpm services:up
+pnpm --filter @ims/db db:deploy
 pnpm dev
 ```
+
+Run `db:deploy` again after every pull that adds a database migration.
 
 `pnpm dev` creates the missing `.env` files, starts the Docker services, waits until they are healthy, and then starts the three apps. The first run takes longer, because it downloads the Docker images.
 
@@ -45,6 +49,8 @@ Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm se
 | `pnpm typecheck`         | Check the types                                              |
 | `pnpm test`              | Unit tests. They need no Docker services                     |
 | `pnpm test:integration`  | Tests against the real local PostgreSQL, PgBouncer and Redis |
+| `pnpm openapi`           | Write the API document from the code                         |
+| `pnpm openapi:check`     | See that it is current and breaks no client                  |
 | `pnpm images:check`      | Build the three Docker images and see that they are healthy  |
 | `pnpm scan:secrets`      | Look for keys and passwords in the commits                   |
 | `pnpm scan:dependencies` | Check packages for vulnerabilities and licences              |
@@ -56,7 +62,7 @@ Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm se
 
 ## Checks before a merge
 
-Every pull request runs ten checks, and all must pass. [docs/ci.md](docs/ci.md) lists them, how to run each one on your computer, how security exceptions work and how to add a check. Before you push, run:
+Every pull request runs eleven checks, and all must pass. [docs/ci.md](docs/ci.md) lists them, how to run each one on your computer, how security exceptions work and how to add a check. Before you push, run:
 
 ```sh
 pnpm lint
@@ -64,6 +70,17 @@ pnpm typecheck
 pnpm test
 pnpm test:integration
 ```
+
+## Writing backend code
+
+- **Input:** give every body, query and route parameter a Zod schema from `packages/contracts`: `@Body({ schema })`. An input without one is refused, and so is a field that the schema does not have.
+- **Output:** name the success shape with `@ApiOkResponse({ standardSchema })`, then run `pnpm openapi` and commit `apps/api/openapi.json`.
+- **Errors:** throw `AppError` from `@ims/server`. Its words are sent to the user. The message of any other error is never sent.
+- **Logs:** use the NestJS `Logger`. Lines are JSON with the request number; phone numbers and secrets are removed.
+
+- **Events:** work that happens after a change (a message, a receipt) is saved with `addOutboxEvent` from `@ims/db`, inside the same transaction as the change. Never add a job to a queue directly. The worker sends the event, also after Redis was down. Put ids in the payload, never names or phone numbers, and write every job handler so that running it twice does nothing new.
+
+Outside production, the API documentation is at <http://localhost:3001/api/v1/docs>.
 
 ## Structure
 
@@ -76,6 +93,7 @@ apps/
 packages/
   db/         Prisma schema, migrations, seed, database client
   contracts/  Zod schemas and types shared by the apps
+  server/     What the API and worker share: errors, logs, request numbers
   ui/         React components
   config/     Lint and TypeScript settings
 infra/        Docker services and scripts
@@ -92,7 +110,14 @@ All ports are open to your own computer only.
 | redis-queue | 6381 | Jobs. It never drops data and saves it to disk                |
 | redis-cache | 6382 | Cache. It drops old entries when it is full                   |
 
-There are two database users. `ims_migrator` owns the tables and runs migrations. `ims_app` is used by the apps and cannot create tables or bypass Row-Level Security.
+There are two database users. `ims_migrator` owns the tables and runs migrations. `ims_app` is used by the apps and cannot create tables or bypass Row-Level Security. The worker switches to the `ims_relay` role for one job only: reading the outbox of every institute.
+
+A database created before the `ims_relay` role existed needs it once, before `db:deploy`:
+
+```sh
+pnpm services:up
+docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/relay-role.sql
+```
 
 ## WhatsApp and payments
 

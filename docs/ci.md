@@ -16,10 +16,15 @@ Every pull request into `Dev` or `main` must pass all of these. One failure bloc
 | 8   | Dependency scan          | A high or critical vulnerability, a licence that is not allowed, or a lockfile that does not match | `pnpm scan:dependencies`                                          |
 | 9   | Code security scan       | Semgrep finds a serious unsafe pattern                                                             | `pnpm scan:code`                                                  |
 | 10  | Docker image scan        | Grype finds a high or critical vulnerability that has a fix                                        | `pnpm images:check`, then `pnpm scan:images`                      |
+| 11  | API contract             | `apps/api/openapi.json` is out of date, or a change breaks existing clients                        | `pnpm openapi:check`                                              |
 
 The checks that run tools in containers need Docker. The first run downloads large scanner images and a vulnerability database.
 
 `Branch owner` is one more workflow. It turns red after a wrong direct merge into a story or personal branch (see CLAUDE.md).
+
+## The API contract
+
+`apps/api/openapi.json` is written from the code by `pnpm openapi`. Commit it with every change to an endpoint. The check fails when the file does not match the code. It also compares it with the file in the target branch using [oasdiff](https://github.com/oasdiff/oasdiff) (Apache-2.0) and fails on a change that breaks existing clients. Such a change needs a new address, `/api/v2`. Locally the comparison is with `origin/Dev`; set `OPENAPI_BASE` to choose another commit.
 
 ## Tools
 
@@ -60,7 +65,7 @@ After the end date the scan fails until the entry is removed or approved again. 
 
 ## Branch protection
 
-GitHub rulesets on `Dev` and `main` require a pull request, require the ten checks, and block force pushes and deletion. A branch does not have to be up to date with its target, because code does not flow back from `Dev`; the checks that run on `Dev` and `main` after every merge catch two changes that break each other. Nobody can bypass them.
+GitHub rulesets on `Dev` and `main` require a pull request, require the checks above, and block force pushes and deletion. A branch does not have to be up to date with its target, because code does not flow back from `Dev`; the checks that run on `Dev` and `main` after every merge catch two changes that break each other. Nobody can bypass them. A new check is added to the rulesets when its job first reaches `Dev`; "API contract" is waiting for that.
 
 Rulesets are free on a public repository. On a private repository they need a paid GitHub plan ([pricing](https://github.com/pricing)). Ask the owner before paying, and before making the repository private.
 
@@ -75,7 +80,6 @@ A renamed job stays "expected" for ever in the rulesets, so change the name ther
 
 | Later check            | Story                               |
 | ---------------------- | ----------------------------------- |
-| API contract           | 03 (IMS-35)                         |
 | Database migrations    | 04 (IMS-36), in the integration job |
 | Isolation, permissions | 05 (IMS-37) and 10 (IMS-43)         |
 | Translations           | 31                                  |
