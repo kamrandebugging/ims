@@ -69,14 +69,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       # The same compose files as on a developer's computer. The runner is new every
       # time, so PostgreSQL and both Redis servers start empty.
       - name: Start PostgreSQL, PgBouncer and Redis
         run: pnpm services:up
-      # Story 04 (IMS-36) adds the migration check here, and story 05 (IMS-37) the isolation check.
       - name: Apply the database migrations to the empty database
         run: pnpm --filter @ims/db db:deploy
+      # Empty database, upgrade from the released version, and schema comparison.
+      # On main itself the version before the merge is the released one.
+      - name: Check the database migrations
+        run: pnpm db:check
+        env:
+          MIGRATION_BASE: ${{ github.ref == 'refs/heads/main' && 'HEAD^1' || 'origin/main' }}
+      # Includes the institute isolation tests and the check that every table is protected.
       - run: pnpm test:integration
       - name: Show the service logs
         if: failure()

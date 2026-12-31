@@ -16,6 +16,7 @@ datasource db {
 model OutboxEvent {
   id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
   tenantId    String    @map("tenant_id") @db.Uuid
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
   queue       String
   type        String
   payload     Json      @db.JsonB
@@ -26,4 +27,159 @@ model OutboxEvent {
   failedAt    DateTime? @map("failed_at") @db.Timestamptz(3)
 
   @@map("outbox_events")
+}
+
+enum TenantType {
+  academy
+  school
+  college
+
+  @@map("tenant_type")
+}
+
+enum TenantStatus {
+  active
+  suspended
+
+  @@map("tenant_status")
+}
+
+// An institute.
+model Tenant {
+  id        String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name      String
+  slug      String       @unique
+  type      TenantType
+  status    TenantStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  branches     Branch[]
+  outboxEvents OutboxEvent[]
+  auditLogs    AuditLog[]
+  memberships  Membership[]
+
+  @@map("tenants")
+}
+
+model Branch {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  city      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships MembershipBranch[]
+
+  // Other tables point here with both columns, so a row cannot name another institute's branch.
+  @@unique([tenantId, id])
+  @@map("branches")
+}
+
+// A person's account. It is shared by all institutes, so it has no tenant_id.
+model User {
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name         String
+  phone        String?  @unique
+  email        String?  @unique
+  passwordHash String?  @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships Membership[]
+  auditLogs   AuditLog[]
+
+  @@map("users")
+}
+
+// Fixed roles for now. Story 10 adds the roles and permissions tables.
+enum MembershipRole {
+  owner
+  admin
+  teacher
+  accountant
+  parent
+  student
+
+  @@map("membership_role")
+}
+
+enum MembershipStatus {
+  invited
+  active
+  disabled
+
+  @@map("membership_status")
+}
+
+// Which institute a person belongs to, in which role. One per person and institute,
+// because a login token names only the person and the institute.
+model Membership {
+  id          String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String           @map("tenant_id") @db.Uuid
+  tenant      Tenant           @relation(fields: [tenantId], references: [id])
+  userId      String           @map("user_id") @db.Uuid
+  user        User             @relation(fields: [userId], references: [id])
+  role        MembershipRole
+  status      MembershipStatus @default(invited)
+  // True: every branch, also ones added later. False: only the listed branches.
+  allBranches Boolean          @default(false) @map("all_branches")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  branches MembershipBranch[]
+
+  @@unique([tenantId, userId])
+  @@unique([tenantId, id])
+  @@index([userId])
+  @@map("memberships")
+}
+
+model MembershipBranch {
+  tenantId     String     @map("tenant_id") @db.Uuid
+  membershipId String     @map("membership_id") @db.Uuid
+  branchId     String     @map("branch_id") @db.Uuid
+  // Both relations include tenant_id, so both rows must belong to the same institute.
+  membership   Membership @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+  branch       Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id])
+
+  @@id([tenantId, membershipId, branchId])
+  @@index([tenantId, branchId])
+  @@map("membership_branches")
+}
+
+// Who did it: a member, our support team, or the worker on its own.
+enum AuditActor {
+  user
+  support
+  worker
+
+  @@map("audit_actor")
+}
+
+// The history of important changes. The application can only add to it and read it.
+model AuditLog {
+  id          String     @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  tenant      Tenant     @relation(fields: [tenantId], references: [id])
+  actorType   AuditActor @map("actor_type")
+  actorUserId String?    @map("actor_user_id") @db.Uuid
+  actor       User?      @relation(fields: [actorUserId], references: [id])
+  action      String
+  recordType  String     @map("record_type")
+  recordId    String     @map("record_id") @db.Uuid
+  oldValue    Json?      @map("old_value") @db.JsonB
+  newValue    Json?      @map("new_value") @db.JsonB
+  reason      String?
+  requestId   String?    @map("request_id")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  // created_at is in the key, so the table can later be split by month.
+  @@id([id, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, actorUserId, createdAt])
+  @@index([tenantId, recordType, recordId, createdAt])
+  @@map("audit_logs")
 }

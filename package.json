@@ -20,6 +20,7 @@
     "services:down": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml down",
     "services:status": "docker compose --env-file .env -f infra/compose.yaml -f infra/compose.local.yaml ps -a",
     "images:check": "pnpm services:up && node infra/scripts/check-images.mjs",
+    "db:check": "node infra/scripts/check-migrations.mjs",
     "openapi": "turbo run build --filter=@ims/api && node infra/scripts/check-openapi.mjs --write",
     "openapi:check": "turbo run build --filter=@ims/api && node infra/scripts/check-openapi.mjs",
     "scan:secrets": "node infra/scripts/security-scan.mjs secrets",
