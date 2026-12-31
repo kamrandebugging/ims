@@ -13,8 +13,9 @@ import { assertInBranch } from '../access/branch-scope.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { AuditTrail } from './audit-trail.js';
+import { attendanceSaved } from './errors.js';
 import { namesOf } from './names-of.js';
-import { visibleClasses } from './visible-classes.js';
+import { lockClass, visibleClasses } from './visible-classes.js';
 
 type Transaction = Prisma.TransactionClient;
 type Row = Prisma.ClassSessionGetPayload<object>;
@@ -56,6 +57,7 @@ export class ClassesService {
     const { tenantId } = principal;
     return withInstitute(this.db, tenantId, async (tx) => {
       const row = await this.find(tx, tenantId, access, id);
+      if (row.attendanceSavedAt) throw attendanceSaved();
       const before = { status: row.status, reason: row.cancelReason };
       const cancelReason = change.status === 'cancelled' ? change.reason : null;
       const data = { status: change.status, cancelReason };
@@ -70,6 +72,8 @@ export class ClassesService {
   }
 
   private async find(tx: Transaction, tenantId: string, access: RequestAccess, id: string) {
+    // Nobody saves the attendance of the class while it changes.
+    await lockClass(tx, id);
     const row = await tx.classSession.findFirst({ where: { tenantId, id } });
     if (!row) throw notFound();
     assertInBranch(access, await tx.batch.findFirst({ where: { tenantId, id: row.batchId } }));

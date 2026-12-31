@@ -56,27 +56,28 @@ model Tenant {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches         Branch[]
-  auditLogs        AuditLog[]
-  memberships      Membership[]
-  roles            Role[]
-  settings         TenantSettings?
-  features         TenantFeature[]
-  files            File[]
-  academicSessions AcademicSession[]
-  staffInvitations StaffInvitation[]
-  applications     Application[]
-  students         Student[]
-  guardians        Guardian[]
-  courses          Course[]
-  batches          Batch[]
-  enrollments      Enrollment[]
-  jobs             Job[]
-  importRows       ImportRow[]
-  subjects         Subject[]
-  courseSubjects   CourseSubject[]
-  batchTimes       BatchTime[]
-  classSessions    ClassSession[]
+  branches          Branch[]
+  auditLogs         AuditLog[]
+  memberships       Membership[]
+  roles             Role[]
+  settings          TenantSettings?
+  features          TenantFeature[]
+  files             File[]
+  academicSessions  AcademicSession[]
+  staffInvitations  StaffInvitation[]
+  applications      Application[]
+  students          Student[]
+  guardians         Guardian[]
+  courses           Course[]
+  batches           Batch[]
+  enrollments       Enrollment[]
+  jobs              Job[]
+  importRows        ImportRow[]
+  subjects          Subject[]
+  courseSubjects    CourseSubject[]
+  batchTimes        BatchTime[]
+  classSessions     ClassSession[]
+  attendanceRecords AttendanceRecord[]
 
   @@map("tenants")
 }
@@ -449,6 +450,7 @@ model Membership {
   branches      MembershipBranch[]
   batches       Batch[]
   classSessions ClassSession[]     @relation("ClassTeacher")
+  taughtClasses ClassSession[]     @relation("ClassTaughtBy")
 
   @@unique([tenantId, userId])
   @@unique([tenantId, id])
@@ -747,19 +749,20 @@ model Batch {
 
 // A student in a batch.
 model Enrollment {
-  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  tenantId  String    @map("tenant_id") @db.Uuid
-  tenant    Tenant    @relation(fields: [tenantId], references: [id])
-  studentId String    @map("student_id") @db.Uuid
-  student   Student   @relation(fields: [tenantId, studentId], references: [tenantId, id])
-  batchId   String    @map("batch_id") @db.Uuid
-  batch     Batch     @relation(fields: [tenantId, batchId], references: [tenantId, id])
+  id         String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId   String             @map("tenant_id") @db.Uuid
+  tenant     Tenant             @relation(fields: [tenantId], references: [id])
+  studentId  String             @map("student_id") @db.Uuid
+  student    Student            @relation(fields: [tenantId, studentId], references: [tenantId, id])
+  batchId    String             @map("batch_id") @db.Uuid
+  batch      Batch              @relation(fields: [tenantId, batchId], references: [tenantId, id])
   // active, transferred or left. Attendance and fees keep the enrolment they began with.
-  status    String    @default("active")
-  startedOn DateTime  @map("started_on") @db.Date
-  endedOn   DateTime? @map("ended_on") @db.Date
-  reason    String?
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  status     String             @default("active")
+  startedOn  DateTime           @map("started_on") @db.Date
+  endedOn    DateTime?          @map("ended_on") @db.Date
+  reason     String?
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  attendance AttendanceRecord[]
 
   @@unique([tenantId, id])
   @@index([tenantId, batchId, status])
@@ -865,26 +868,55 @@ model BatchTime {
 
 // One class on one day.
 model ClassSession {
-  id           String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  tenantId     String      @map("tenant_id") @db.Uuid
-  tenant       Tenant      @relation(fields: [tenantId], references: [id])
-  batchId      String      @map("batch_id") @db.Uuid
-  batch        Batch       @relation(fields: [tenantId, batchId], references: [tenantId, id])
+  id                String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId          String             @map("tenant_id") @db.Uuid
+  tenant            Tenant             @relation(fields: [tenantId], references: [id])
+  batchId           String             @map("batch_id") @db.Uuid
+  batch             Batch              @relation(fields: [tenantId, batchId], references: [tenantId, id])
   // The day in the calendar of Pakistan.
-  date         DateTime    @db.Date
-  startsAt     String      @map("starts_at")
-  endsAt       String      @map("ends_at")
+  date              DateTime           @db.Date
+  startsAt          String             @map("starts_at")
+  endsAt            String             @map("ends_at")
   // The teacher of the batch when the class was planned.
-  teacherId    String?     @map("teacher_id") @db.Uuid
-  teacher      Membership? @relation("ClassTeacher", fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Restrict)
+  teacherId         String?            @map("teacher_id") @db.Uuid
+  teacher           Membership?        @relation("ClassTeacher", fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Restrict)
   // scheduled or cancelled.
-  status       String      @default("scheduled")
-  cancelReason String?     @map("cancel_reason")
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  status            String             @default("scheduled")
+  cancelReason      String?            @map("cancel_reason")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  // Set when the attendance is saved for the first time. Such a class never changes.
+  attendanceSavedAt DateTime?          @map("attendance_saved_at") @db.Timestamptz(3)
+  // Who gave the class. The teacher share counts these.
+  taughtById        String?            @map("taught_by") @db.Uuid
+  taughtBy          Membership?        @relation("ClassTaughtBy", fields: [tenantId, taughtById], references: [tenantId, id], onDelete: Restrict)
+  attendance        AttendanceRecord[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, batchId, date, startsAt])
   @@index([tenantId, date])
   @@index([tenantId, teacherId, date])
+  @@index([tenantId, taughtById, date])
   @@map("class_sessions")
+}
+
+// Whether one student was in one class.
+model AttendanceRecord {
+  id           String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  tenant       Tenant       @relation(fields: [tenantId], references: [id])
+  sessionId    String       @map("session_id") @db.Uuid
+  session      ClassSession @relation(fields: [tenantId, sessionId], references: [tenantId, id])
+  enrollmentId String       @map("enrollment_id") @db.Uuid
+  enrollment   Enrollment   @relation(fields: [tenantId, enrollmentId], references: [tenantId, id])
+  // present, absent, late or leave.
+  status       String
+  // When the absence alert to the parent was put on its way.
+  alertedAt    DateTime?    @map("alerted_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, sessionId, enrollmentId])
+  @@index([tenantId, enrollmentId])
+  @@map("attendance_records")
 }

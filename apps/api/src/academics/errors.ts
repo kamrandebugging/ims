@@ -83,3 +83,10 @@ export const wrongDay = refusal(
   'Date not accepted',
   'Choose a day in the academic session, after the student joined and not in the future.',
 );
+
+export const attendanceSaved = refusal(
+  422,
+  'ATTENDANCE_SAVED',
+  'The class has taken place',
+  'The attendance of this class is saved, so the class cannot change.',
+);

@@ -9,6 +9,7 @@ import { InstituteModule } from './institute/institute.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { StudentsModule } from './students/students.module.js';
+import { AttendanceModule } from './attendance/attendance.module.js';
 import { AcademicsModule } from './academics/academics.module.js';
 import { HealthController } from './health/health.controller.js';
 
@@ -28,6 +29,7 @@ export class AppModule {
         AdmissionsModule,
         StudentsModule,
         AcademicsModule,
+        AttendanceModule,
         JobsModule,
       ],
       controllers: [HealthController],

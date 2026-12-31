@@ -1,0 +1,200 @@
+import type { AttendanceSheet, AttendanceStatus, ClassList } from '@ims/contracts';
+import { randomUUID } from 'node:crypto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { academicClient, daysFromNow, weekdayOf } from './academic-scenarios.js';
+import type { InstituteWorld } from './institute-scenarios.js';
+import { newPhone } from './phone.js';
+
+const letter = (i: number) => String.fromCharCode(97 + i);
+
+/** Calls the API as people who mark attendance. */
+export function attendanceClient(world: InstituteWorld) {
+  const client = academicClient(world);
+  const { school, addBatch, person, put, patch, get, inDatabase } = client;
+  const at9 = { weekday: weekdayOf(daysFromNow(0)), startsAt: '09:00', endsAt: '10:00' };
+
+  /** A batch with a teacher, some students and a class today. */
+  const room = async (students = 2, consent = true) => {
+    const at = await school();
+    const teacher = await person(at.id, 'teacher');
+    const { body } = await addBatch(at, { teacherId: teacher.id, times: [at9], capacity: 60 });
+    // Straight in the database: a whole class through the API takes too long.
+    const { id: tenantId, branchId } = at;
+    const ids = () => Array.from({ length: students }, () => randomUUID());
+    const [children, guardians, enrollments] = [ids(), ids(), ids()];
+    await inDatabase(tenantId, async (tx) => {
+      await tx.student.createMany({
+        data: children.map((id, i) => ({
+          id,
+          tenantId,
+          branchId,
+          studentNo: `T-${i}`,
+          name: `${letter(i % 26).toUpperCase()}${letter(Math.floor(i / 26))} Child`,
+          dateOfBirth: new Date('2015-01-01'),
+        })),
+      });
+      await tx.guardian.createMany({
+        data: guardians.map((id) => ({
+          id,
+          tenantId,
+          name: 'Parent Test',
+          phone: newPhone(),
+          whatsappConsentedAt: consent ? new Date() : null,
+        })),
+      });
+      await tx.studentGuardian.createMany({
+        data: children.map((studentId, i) => ({
+          tenantId,
+          studentId,
+          guardianId: guardians[i]!,
+          relation: 'father',
+          isMain: true,
+        })),
+      });
+      await tx.enrollment.createMany({
+        data: enrollments.map((id, i) => ({
+          id,
+          tenantId,
+          studentId: children[i]!,
+          batchId: body.id,
+          startedOn: new Date(daysFromNow(-30)),
+        })),
+      });
+    });
+    const [today] = ((await get('sessions', at.cookie)).body as ClassList).data;
+    return { ...at, teacher, batchId: body.id, enrollments, children, sessionId: today!.id };
+  };
+  type Room = Awaited<ReturnType<typeof room>>;
+
+  const save = async (
+    cookie: string,
+    at: Room,
+    statuses: AttendanceStatus[],
+    id = at.sessionId,
+  ) => {
+    const records = statuses.map((status, i) => ({ enrollmentId: at.enrollments[i], status }));
+    const { status, body } = await put(`sessions/${id}/attendance`, { records }, cookie);
+    return { status, body: body as unknown as AttendanceSheet & { code?: string } };
+  };
+  const sheet = async (cookie: string, id: string) => {
+    const answer = await get(`sessions/${id}/attendance`, cookie);
+    return { status: answer.status, body: answer.body as AttendanceSheet };
+  };
+  const marks = ({ students }: AttendanceSheet) => students.map(({ record }) => record?.status);
+  /** The messages of one kind that are on their way. */
+  const sent = (tenantId: string, type: string) =>
+    inDatabase(
+      tenantId,
+      async (tx) => (await tx.outboxEvent.findMany({ where: { tenantId, type } })).length,
+    );
+  /** Puts the class of today some days back. */
+  const moveBack = (at: Room, days: number) =>
+    inDatabase(at.id, (tx) =>
+      tx.classSession.updateMany({
+        where: { tenantId: at.id, id: at.sessionId },
+        data: { date: new Date(daysFromNow(-days)) },
+      }),
+    );
+  return { ...client, patch, room, save, sheet, marks, sent, moveBack };
+}
+
+export function attendanceScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = attendanceClient(world);
+  const { room, save, sheet, marks, sent, moveBack, person, owner, patch, post, inDatabase } =
+    client;
+
+  describe('the attendance of a class', () => {
+    it('is saved for 40 students in one request, and again without any change', async () => {
+      const at = await room(40);
+      const empty = await sheet(at.teacher.cookie, at.sessionId);
+      expect(empty.body).toMatchObject({
+        savedAt: null,
+        lock: { teacherUntil: daysFromNow(1), locked: false, canChange: true, needsReason: false },
+      });
+      expect(empty.body.students).toHaveLength(40);
+      const all = at.enrollments.map((_, i) =>
+        i < 3 ? 'absent' : i < 5 ? 'late' : i < 6 ? 'leave' : 'present',
+      );
+      const [one, two] = await Promise.all([
+        save(at.teacher.cookie, at, all),
+        save(at.teacher.cookie, at, all),
+      ]);
+      expect([one.status, two.status]).toEqual([200, 200]);
+      expect((await save(at.teacher.cookie, at, all)).body).toEqual(one.body);
+      expect(marks(one.body).filter((mark) => mark === 'absent')).toHaveLength(3);
+      expect(await sent(at.id, 'student.absent')).toBe(3);
+      const [count, row] = await inDatabase(at.id, async (tx) => [
+        await tx.attendanceRecord.count({ where: { tenantId: at.id } }),
+        await tx.classSession.findFirst({ where: { tenantId: at.id, id: at.sessionId } }),
+      ]);
+      expect({ count, taughtBy: row!.taughtById }).toEqual({ count: 40, taughtBy: at.teacher.id });
+      const audit = (await world.auditRows(at.id)).filter(
+        ({ action }) => action === 'class_session.attendance',
+      );
+      expect(audit).toMatchObject([{ newValue: { present: 34, absent: 3, late: 2, leave: 1 } }]);
+    });
+
+    it('can be changed the same day, and an absence is told once', async () => {
+      const at = await room();
+      await save(at.teacher.cookie, at, ['absent', 'present']);
+      await save(at.teacher.cookie, at, ['present', 'absent']);
+      const { body } = await save(at.teacher.cookie, at, ['absent', 'absent']);
+      expect(marks(body)).toEqual(['absent', 'absent']);
+      expect(await sent(at.id, 'student.absent')).toBe(2);
+      const actions = (await world.auditRows(at.id)).map(({ action }) => action);
+      expect(actions.filter((action) => action === 'attendance.correct')).toHaveLength(3);
+    });
+
+    it('tells no parent who did not agree to messages', async () => {
+      const at = await room(1, false);
+      expect((await save(at.teacher.cookie, at, ['absent'])).status).toBe(200);
+      expect(await sent(at.id, 'student.absent')).toBe(0);
+    });
+
+    it('needs the whole class, on the day or later', async () => {
+      const at = await room();
+      const codeOf = async (...input: Parameters<typeof save>) => {
+        const { status, body } = await save(...input);
+        return [status, body.code];
+      };
+      const { cookie } = at.teacher;
+      expect(await codeOf(cookie, at, ['present'])).toEqual([422, 'WRONG_STUDENTS']);
+      const stranger = {
+        ...at,
+        enrollments: [at.enrollments[0]!, (await room(1)).enrollments[0]!],
+      };
+      expect(await codeOf(cookie, stranger, ['present', 'present'])).toEqual([
+        422,
+        'WRONG_STUDENTS',
+      ]);
+      await moveBack(at, -1);
+      expect(await codeOf(cookie, at, ['present', 'present'])).toEqual([422, 'CLASS_NOT_YET']);
+      await moveBack(at, 0);
+      await patch(`sessions/${at.sessionId}`, { status: 'cancelled', reason: 'Rain' }, at.cookie);
+      expect(await codeOf(cookie, at, ['present', 'present'])).toEqual([422, 'CLASS_CANCELLED']);
+      expect(await sent(at.id, 'student.absent')).toBe(0);
+    });
+
+    it('is saved by the teacher of the class and by the office only', async () => {
+      const at = await room();
+      const other = await person(at.id, 'teacher');
+      const accountant = await person(at.id, 'accountant');
+      const south = (await post('branches', { name: 'South' }, at.cookie)).body['id'] as string;
+      const elsewhere = await person(at.id, 'admin', [south]);
+      const all: AttendanceStatus[] = ['present', 'present'];
+      for (const cookie of [other.cookie, elsewhere.cookie, (await owner()).cookie]) {
+        expect((await save(cookie, at, all)).status).toBe(404);
+        expect((await sheet(cookie, at.sessionId)).status).toBe(404);
+      }
+      expect((await save(accountant.cookie, at, all)).status).toBe(403);
+      expect((await save(at.cookie, at, all)).status).toBe(200);
+      const change = { status: 'cancelled', reason: 'Too late for this' };
+      expect((await patch(`sessions/${at.sessionId}`, change, at.cookie)).body).toMatchObject({
+        code: 'ATTENDANCE_SAVED',
+      });
+    });
+  });
+}

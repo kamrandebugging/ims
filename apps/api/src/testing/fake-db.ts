@@ -48,6 +48,7 @@ function matches(row: Row, where: Where): boolean {
       if (test === 'in') return (limit as unknown[]).includes(value);
       if (test === 'gt') return (value as Date) > (limit as Date);
       if (test === 'gte') return (value as Date) >= (limit as Date);
+      if (test === 'lte') return (value as Date) <= (limit as Date);
       if (test === 'mode') return true;
       if (test === 'equals') return lower(value) === lower(limit);
       if (test === 'contains') {
@@ -280,11 +281,11 @@ export class FakeDb {
     'name',
   ]);
   readonly batchTime = new Table();
-  readonly classSession = new UniqueTable({ status: 'scheduled', cancelReason: null }, [
-    'batchId',
-    'date',
-    'startsAt',
-  ]);
+  readonly attendanceRecord = new UniqueTable({ alertedAt: null }, ['sessionId', 'enrollmentId']);
+  readonly classSession = new UniqueTable(
+    { status: 'scheduled', cancelReason: null, attendanceSavedAt: null, taughtById: null },
+    ['batchId', 'date', 'startsAt'],
+  );
   readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
   readonly importRow = new Table({ data: null, studentId: null });
   readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });

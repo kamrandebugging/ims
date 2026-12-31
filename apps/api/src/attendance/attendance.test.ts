@@ -1,0 +1,5 @@
+import { attendanceScenarios } from '../testing/attendance-scenarios.js';
+import { createFakeWorld } from '../testing/fake-world.js';
+
+const world = createFakeWorld();
+attendanceScenarios(world);

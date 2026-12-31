@@ -130,7 +130,13 @@ export class BatchesService {
       if (times || data.status) await planClasses(tx, tenantId, tomorrow, id);
       if (data.teacherId !== undefined) {
         await tx.classSession.updateMany({
-          where: { tenantId, batchId: id, status: 'scheduled', date: { gte: new Date(today()) } },
+          where: {
+            tenantId,
+            batchId: id,
+            status: 'scheduled',
+            attendanceSavedAt: null,
+            date: { gte: new Date(today()) },
+          },
           data: { teacherId: data.teacherId },
         });
       }

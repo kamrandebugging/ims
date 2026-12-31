@@ -258,7 +258,7 @@ export {
   type ImportRequest,
   type ImportUpload,
 } from './student-import.js';
-export { dayOf, today } from './day.js';
+export { addDays, dayOf, today } from './day.js';
 export {
   courseListSchema,
   courseSchema,
@@ -322,3 +322,14 @@ export {
   type ClassSession,
   type UpdateClass,
 } from './class-session.js';
+export {
+  ATTENDANCE_STATUSES,
+  attendanceLockSchema,
+  attendanceRecordSchema,
+  attendanceSheetSchema,
+  saveAttendanceSchema,
+  type AttendanceLock,
+  type AttendanceSheet,
+  type AttendanceStatus,
+  type SaveAttendance,
+} from './attendance.js';

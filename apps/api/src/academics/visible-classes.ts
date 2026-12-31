@@ -24,3 +24,8 @@ export async function visibleClasses(
   });
   return { tenantId, batchId: { in: batches.map(({ id }) => id) } };
 }
+
+/** Changes to one class and its attendance wait for each other. */
+export async function lockClass(tx: Prisma.TransactionClient, id: string): Promise<void> {
+  await tx.$queryRaw`SELECT 1 FROM class_sessions WHERE id = ${id}::uuid FOR UPDATE`;
+}

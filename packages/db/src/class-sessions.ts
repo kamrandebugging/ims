@@ -54,6 +54,8 @@ export async function planClasses(
     where: {
       tenantId,
       status: 'scheduled',
+      // A class with attendance never changes.
+      attendanceSavedAt: null,
       date: { gte: first, lte: last },
       ...(batchId && { batchId }),
     },
