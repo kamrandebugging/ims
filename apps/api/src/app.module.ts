@@ -1,6 +1,7 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { ServerModule } from '@ims/server';
 import { AccessModule } from './access/access.module.js';
+import { AdmissionsModule } from './admissions/admissions.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
@@ -21,6 +22,7 @@ export class AppModule {
         AccessModule,
         InstituteModule,
         StaffModule,
+        AdmissionsModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

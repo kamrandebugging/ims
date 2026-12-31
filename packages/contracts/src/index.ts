@@ -52,6 +52,35 @@ export {
   type UpdateAcademicSession,
 } from './academic-session.js';
 export {
+  APPLICATION_SOURCES,
+  APPLICATION_STATUSES,
+  applicationReceivedSchema,
+  applicationSchema,
+  DOCUMENT_KINDS,
+  GENDERS,
+  GUARDIAN_RELATIONS,
+  publicApplicationSchema,
+  publicFormQuerySchema,
+  publicFormSchema,
+  MAX_DOCUMENTS,
+  slugSchema,
+  type Application,
+  type ApplicationReceived,
+  type PublicApplication,
+  type PublicForm,
+  type PublicFormQuery,
+} from './application.js';
+export {
+  acceptedConsentSchema,
+  CONSENT_LANGUAGES,
+  CONSENT_TEXTS,
+  consentSchema,
+  CURRENT_CONSENT,
+  type Consent,
+  type ConsentLanguage,
+  type ConsentText,
+} from './consent.js';
+export {
   BRANCH_STATUSES,
   branchListQuerySchema,
   branchListSchema,
@@ -65,12 +94,16 @@ export {
   type UpdateBranch,
 } from './branch.js';
 export {
+  DOCUMENT_TYPES,
+  documentUploadSchema,
   FILE_PURPOSES,
   FILE_RULES,
   fileSchema,
   IMAGE_TYPES,
   uploadLinkSchema,
   uploadUrlSchema,
+  type DocumentType,
+  type DocumentUpload,
   type FileInfo,
   type FilePurpose,
   type ImageType,

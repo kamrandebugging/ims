@@ -48,7 +48,9 @@ A branch is never deleted. It becomes `inactive`, so its records stay readable, 
 
 The API never receives a file. `POST /files/upload-url` adds a `pending` row and returns a link to private storage (Cloudflare R2) for one PUT of the stated type and size. `POST /files/:id/complete` then reads the first copy, checks what the bytes really are, writes the checked bytes to a second place that no link can change, and makes the row `ready` or `refused`. Use a file only after `assertReady`, and show it with a link from `FilesService`, which works for 10 minutes. A new purpose needs `FILE_RULES` in `packages/contracts` and a migration for the checks on `files`.
 
-The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` made before this needs the four `R2_` lines of `apps/api/.env.example`.
+A parent uploads documents before the form is sent, without a login (`/public/:slug/documents`). The form makes each file `linked` to one application (`documents`). A job in the `documents` queue removes a file that is not linked after one day, from storage too, and leaves its row as `removed`.
+
+The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` or `apps/worker/.env` made before this needs the four `R2_` lines of its `.env.example`.
 
 ## Academic sessions
 
@@ -65,6 +67,10 @@ The fee settings are for invoices made from now on. An invoice copies the dates,
 ## Staff invitations
 
 `invitations` holds a link for one new staff member, with the role and the branches. The membership is made when the link is accepted. Only the hash of the token is stored, and one invitation for a person can be open at a time. Before anybody is logged in, `findInvitingInstitute` finds the institute of a link as `ims_auth`, which sees only the row with that hash. Somebody who was removed and is invited again gets the old membership back.
+
+## Applications
+
+`applications` holds every request for admission, from the public form (`online`) and from the office. The public form has no login: `findInstituteBySlug` finds the active institute of a web name as `ims_auth`. A row cannot be stored without the version and language of the consent text that was accepted. The texts are in `CONSENT_TEXTS` in `packages/contracts`; never change one that was in use, add a new version. A B-Form or CNIC number is encrypted with a key from `AUTH_SECRET`, with a keyed hash to compare and the last 4 digits to show, so changing `AUTH_SECRET` needs these columns to be written again.
 
 ## Audit log
 

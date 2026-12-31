@@ -4,24 +4,20 @@ import {
   type FileInfo,
   type FilePurpose,
   fileSchema,
+  type DocumentUpload,
   type UploadLink,
   type UploadUrl,
 } from '@ims/contracts';
-import { type Prisma, PrismaClient, recordAudit, withInstitute } from '@ims/db';
-import { LogContext } from '@ims/server';
+import { addOutboxEvent, type Prisma, PrismaClient, recordAudit, withInstitute } from '@ims/db';
+import { fileKey, LINK_SECONDS, LogContext, Storage, uploadKey } from '@ims/server';
 import { assertAllBranches } from '../access/branch-scope.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
-import { fileRefused, notUploaded } from './errors.js';
-import { readImage } from './image.js';
-import { LINK_SECONDS, Storage } from './storage.js';
+import { documentRefused, fileRefused, notUploaded } from './errors.js';
+import { readFile } from './document.js';
 
-/**
- * An upload link can be used again until it expires, so what it wrote is never used. The
- * checked bytes are written to a second place that no link can change.
- */
-const uploadKey = (tenantId: string, id: string) => `uploads/${tenantId}/${id}`;
-const fileKey = (tenantId: string, id: string) => `files/${tenantId}/${id}`;
+/** The states before a document belongs to an application or is removed. */
+const CHECKABLE: FileInfo['status'][] = ['pending', 'ready', 'refused'];
 
 @Injectable()
 export class FilesService {
@@ -33,19 +29,38 @@ export class FilesService {
     @Inject(LogContext) private readonly logs: LogContext,
   ) {}
 
-  async requestUpload(
+  requestUpload(
     { tenantId, userId }: Principal,
     access: RequestAccess,
-    { purpose, contentType, sizeBytes }: UploadUrl,
+    input: UploadUrl,
   ): Promise<UploadLink> {
     // A logo is for the whole institute.
     assertAllBranches(access);
-    const { id } = await withInstitute(this.db, tenantId, (tx) =>
-      tx.file.create({
-        data: { tenantId, purpose, contentType, sizeBytes, createdBy: userId },
-        select: { id: true },
-      }),
-    );
+    return this.start(tenantId, { ...input, createdBy: userId });
+  }
+
+  /** For somebody without a login. The worker removes the file if no form uses it. */
+  requestDocument(tenantId: string, input: DocumentUpload): Promise<UploadLink> {
+    return this.start(tenantId, { ...input, purpose: 'application_document', createdBy: null });
+  }
+
+  private async start(
+    tenantId: string,
+    data: DocumentUpload & { purpose: FilePurpose; createdBy: string | null },
+  ): Promise<UploadLink> {
+    const { contentType, sizeBytes } = data;
+    const { id } = await withInstitute(this.db, tenantId, async (tx) => {
+      const file = await tx.file.create({ data: { ...data, tenantId }, select: { id: true } });
+      if (data.purpose === 'application_document') {
+        await addOutboxEvent(tx, {
+          queue: 'documents',
+          type: 'file.remove_if_unused',
+          tenantId,
+          payload: { fileId: file.id },
+        });
+      }
+      return file;
+    });
     const expiresAt = new Date(Date.now() + LINK_SECONDS * 1000).toISOString();
     const url = await this.storage.uploadLink(uploadKey(tenantId, id), contentType, sizeBytes);
     return {
@@ -55,31 +70,44 @@ export class FilesService {
   }
 
   /** Looks at what really arrived. Safe to call again. */
-  async complete(principal: Principal, access: RequestAccess, id: string): Promise<FileInfo> {
+  complete({ tenantId, userId }: Principal, access: RequestAccess, id: string): Promise<FileInfo> {
     assertAllBranches(access);
-    const { tenantId } = principal;
+    return this.check(tenantId, id, 'logo', userId);
+  }
+
+  completeDocument(tenantId: string, id: string): Promise<FileInfo> {
+    return this.check(tenantId, id, 'application_document', null);
+  }
+
+  private async check(
+    tenantId: string,
+    id: string,
+    purpose: FilePurpose,
+    userId: string | null,
+  ): Promise<FileInfo> {
     const found = await withInstitute(this.db, tenantId, (tx) =>
-      tx.file.findFirst({ where: { tenantId, id } }),
+      tx.file.findFirst({ where: { tenantId, id, purpose, status: { in: CHECKABLE } } }),
     );
     if (!found) throw notFound();
     const file = fileSchema.parse(found);
+    const refused = purpose === 'logo' ? fileRefused : documentRefused;
     if (file.status === 'ready') return file;
-    if (file.status === 'refused') throw fileRefused();
+    if (file.status === 'refused') throw refused();
 
     const rules = FILE_RULES[file.purpose];
     const bytes = await this.storage.read(uploadKey(tenantId, id), rules.maxBytes);
     if (!bytes) throw notUploaded();
-    const image = readImage(bytes);
+    const real = readFile(bytes);
     const accepted =
       bytes.length === file.sizeBytes &&
-      image?.contentType === file.contentType &&
-      Math.max(image.width, image.height) <= rules.maxPixels;
+      real?.contentType === file.contentType &&
+      real.pixels <= rules.maxPixels;
 
     if (accepted) await this.storage.write(fileKey(tenantId, id), bytes, file.contentType);
     const status = accepted ? 'ready' : 'refused';
-    await this.finish(principal, file, status);
+    await this.finish(tenantId, userId, file, status);
     await this.removeUpload(tenantId, id);
-    if (!accepted) throw fileRefused();
+    if (!accepted) throw refused();
     return { ...file, status };
   }
 
@@ -108,8 +136,12 @@ export class FilesService {
     if (!found) throw notFound();
   }
 
-  private finish(principal: Principal, file: FileInfo, status: 'ready' | 'refused') {
-    const { tenantId, userId } = principal;
+  private finish(
+    tenantId: string,
+    userId: string | null,
+    file: FileInfo,
+    status: 'ready' | 'refused',
+  ) {
     const { id, purpose, contentType, sizeBytes } = file;
     return withInstitute(this.db, tenantId, async (tx) => {
       // Two calls at once: the first one decides and is recorded.
@@ -117,7 +149,8 @@ export class FilesService {
         where: { tenantId, id, status: 'pending' },
         data: { status },
       });
-      if (count === 0) return;
+      // An application keeps its own files, so a parent's upload needs no entry.
+      if (count === 0 || !userId) return;
       await recordAudit(tx, {
         tenantId,
         actor: { type: 'user', userId },

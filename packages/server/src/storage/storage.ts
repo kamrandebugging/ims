@@ -1,15 +1,26 @@
-import { Inject, Injectable } from '@nestjs/common';
 import { AwsV4Signer } from 'aws4fetch';
-import { ENV, type Env } from '../env.js';
 
 /** Links to files need a login to get, and stop working after 10 minutes. */
 export const LINK_SECONDS = 10 * 60;
 const TIMEOUT_MS = 15_000;
 
+export interface StorageSettings {
+  R2_ENDPOINT: string;
+  R2_BUCKET: string;
+  R2_ACCESS_KEY_ID: string;
+  R2_SECRET_ACCESS_KEY: string;
+}
+
+/**
+ * An upload link can be used again until it expires, so what it wrote is never used. The
+ * checked bytes are written to a second place that no link can change.
+ */
+export const uploadKey = (tenantId: string, id: string) => `uploads/${tenantId}/${id}`;
+export const fileKey = (tenantId: string, id: string) => `files/${tenantId}/${id}`;
+
 /** The private bucket in Cloudflare R2, through its S3 API. */
-@Injectable()
 export class Storage {
-  constructor(@Inject(ENV) private readonly env: Env) {}
+  constructor(private readonly settings: StorageSettings) {}
 
   /** For one PUT of exactly this type and size: both are part of the signature. */
   uploadLink(key: string, contentType: string, sizeBytes: number): Promise<string> {
@@ -70,15 +81,15 @@ export class Storage {
   ) {
     return new AwsV4Signer({
       ...request,
-      accessKeyId: this.env.R2_ACCESS_KEY_ID,
-      secretAccessKey: this.env.R2_SECRET_ACCESS_KEY,
+      accessKeyId: this.settings.R2_ACCESS_KEY_ID,
+      secretAccessKey: this.settings.R2_SECRET_ACCESS_KEY,
       service: 's3',
       region: 'auto',
     }).sign();
   }
 
   private address(key: string): string {
-    return `${this.env.R2_ENDPOINT.replace(/\/$/, '')}/${this.env.R2_BUCKET}/${key}`;
+    return `${this.settings.R2_ENDPOINT.replace(/\/$/, '')}/${this.settings.R2_BUCKET}/${key}`;
   }
 
   private assertDone(method: string, response: Response): void {

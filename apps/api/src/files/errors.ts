@@ -9,6 +9,12 @@ export const notUploaded = refusal(
   'No file yet',
   'The file has not arrived. Upload it with the link first.',
 );
+export const documentRefused = refusal(
+  422,
+  'FILE_REFUSED',
+  'File not accepted',
+  'Use a PDF, or a PNG or JPEG picture of at most 12000 x 12000 pixels.',
+);
 export const fileRefused = refusal(
   422,
   'FILE_REFUSED',

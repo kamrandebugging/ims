@@ -58,6 +58,7 @@ export function instituteClient(world: InstituteWorld) {
     return {
       id: institute.id,
       name: institute.name,
+      slug: institute.slug,
       branchId: branch.id,
       phone,
       cookie: await cookieOf(phone),

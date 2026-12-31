@@ -17,3 +17,18 @@ export async function findInvitingInstitute(
     return found?.tenantId ?? null;
   });
 }
+
+/** No person: the other rule of ims_auth, about a person's own institutes, needs a value. */
+const NOBODY = '00000000-0000-0000-0000-000000000000';
+
+/** The active institute with this web name, for a public form. */
+export async function findInstituteBySlug(db: PrismaClient, slug: string): Promise<string | null> {
+  return db.$transaction(async (tx) => {
+    // All end with the transaction.
+    await tx.$executeRaw`SELECT set_config('app.slug', ${slug}, true), set_config('app.user_id', ${NOBODY}, true)`;
+    await tx.$executeRaw`SET LOCAL ROLE ims_auth`;
+    const [found] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM tenants WHERE slug = ${slug} AND status = 'active'`;
+    return found?.id ?? null;
+  });
+}

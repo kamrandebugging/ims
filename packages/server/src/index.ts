@@ -15,3 +15,10 @@ export {
 } from './security/secrets.js';
 export { ServerModule } from './server.module.js';
 export { setUpServer } from './set-up-server.js';
+export {
+  fileKey,
+  LINK_SECONDS,
+  Storage,
+  type StorageSettings,
+  uploadKey,
+} from './storage/storage.js';
