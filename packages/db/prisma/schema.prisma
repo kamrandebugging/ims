@@ -58,6 +58,7 @@ model Tenant {
   outboxEvents OutboxEvent[]
   auditLogs    AuditLog[]
   memberships  Membership[]
+  roles        Role[]
 
   @@map("tenants")
 }
@@ -101,7 +102,7 @@ model User {
   @@map("users")
 }
 
-// Fixed roles for now. Story 10 adds the roles and permissions tables.
+// The kind of a membership. It decides how the person logs in and how long a login lasts.
 enum MembershipRole {
   owner
   admin
@@ -130,6 +131,9 @@ model Membership {
   userId      String           @map("user_id") @db.Uuid
   user        User             @relation(fields: [userId], references: [id])
   role        MembershipRole
+  // A role the institute made. Without one, the built-in role of the kind applies.
+  roleId      String?          @map("role_id") @db.Uuid
+  customRole  Role?            @relation(fields: [tenantId, roleId, role], references: [tenantId, id, base])
   status      MembershipStatus @default(invited)
   // True: every branch, also ones added later. False: only the listed branches.
   allBranches Boolean          @default(false) @map("all_branches")
@@ -155,6 +159,49 @@ model MembershipBranch {
   @@id([tenantId, membershipId, branchId])
   @@index([tenantId, branchId])
   @@map("membership_branches")
+}
+
+// A right the system knows, named resource.action. The list is filled by the migration.
+model Permission {
+  key String @id
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+// A set of rights. Every institute gets the six built-in ones from a trigger.
+model Role {
+  id        String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  name      String
+  base      MembershipRole
+  isSystem  Boolean        @default(false) @map("is_system")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  permissions RolePermission[]
+  memberships Membership[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, id])
+  // A membership points here with its kind too, so the two cannot disagree.
+  @@unique([tenantId, id, base])
+  @@map("roles")
+}
+
+model RolePermission {
+  tenantId   String     @map("tenant_id") @db.Uuid
+  roleId     String     @map("role_id") @db.Uuid
+  permission String
+  // "all" records in the person's branches, or only their "own".
+  scope      String
+  role       Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+  right      Permission @relation(fields: [permission], references: [key])
+
+  @@id([tenantId, roleId, permission])
+  @@map("role_permissions")
 }
 
 // Login data belongs to the person, not to an institute, so these tables have no tenant_id.

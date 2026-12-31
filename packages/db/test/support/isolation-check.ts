@@ -7,6 +7,8 @@ import type { Prisma } from '../../src/index.js';
 const SHARED_TABLES = [
   '_prisma_migrations',
   'users',
+  // The list of rights, the same for every institute.
+  'permissions',
   // Login data of a person. No institute owns it, and it is read before one is chosen.
   'auth_sessions',
   'authenticators',

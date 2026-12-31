@@ -43,3 +43,26 @@ export {
   type SwitchInstitute,
 } from './session.js';
 export { auditEntrySchema, type AuditEntry } from './audit.js';
+export {
+  branchQuerySchema,
+  canGrant,
+  createRoleSchema,
+  CUSTOM_ROLE_BASES,
+  DEFAULT_ROLES,
+  findScope,
+  grantSchema,
+  PERMISSIONS,
+  ROLE_BASES,
+  roleListQuerySchema,
+  roleListSchema,
+  roleSchema,
+  SCOPES,
+  type CreateRole,
+  type Grant,
+  type Permission,
+  type Role,
+  type RoleBase,
+  type RoleList,
+  type RoleListQuery,
+  type Scope,
+} from './permissions.js';

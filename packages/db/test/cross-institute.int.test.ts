@@ -29,6 +29,10 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   audit_logs: () =>
     `INSERT INTO audit_logs (tenant_id, actor_type, action, record_type, record_id)
      VALUES ('${school}', 'worker', 'test.cross', 'test', '${school}')`,
+  roles: () => `INSERT INTO roles (tenant_id, name, base) VALUES ('${school}', 'Other', 'admin')`,
+  role_permissions: () =>
+    `INSERT INTO role_permissions (tenant_id, role_id, permission, scope)
+     SELECT '${school}', gen_random_uuid(), 'fee.view', 'all'`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
