@@ -88,6 +88,8 @@ const world: World = {
     }
     return found;
   },
+  expireCodes: (phone) =>
+    db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
   resetLimits: () => redis.flushdb(),
   async stored(person) {
     const user = await db.user.findUnique({ where: { id: person.id } });
