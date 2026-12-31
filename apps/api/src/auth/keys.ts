@@ -9,11 +9,13 @@ export class Keys {
   readonly authenticator: Buffer;
   readonly code: Buffer;
   readonly message: Buffer;
+  readonly access: Buffer;
 
   constructor(@Inject(ENV) env: Env) {
     this.ticket = deriveKey(env.AUTH_SECRET, 'login-ticket');
     this.authenticator = deriveKey(env.AUTH_SECRET, 'authenticator-secret');
     this.code = deriveKey(env.AUTH_SECRET, 'login-code');
     this.message = deriveKey(env.MESSAGE_SECRET, 'message');
+    this.access = deriveKey(env.AUTH_SECRET, 'access-token');
   }
 }
