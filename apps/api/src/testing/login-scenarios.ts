@@ -18,6 +18,10 @@ export interface World {
   app(): INestApplication<Server>;
   addPerson(role: StaffRole | null, password: string | null): Promise<Person>;
   changeRole(person: Person, role: StaffRole): Promise<void>;
+  /** Gives the person a role their institute made. */
+  assignRole(person: Person, roleId: string): Promise<void>;
+  /** The actions in the audit log of the person's institute. */
+  auditActions(person: Person): Promise<string[]>;
   /** The messages queued for one phone number or address, oldest first. */
   messagesTo(recipient: string): Promise<Message[]>;
   /** Makes every code for this number too old. */
