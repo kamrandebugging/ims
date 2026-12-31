@@ -1,0 +1,96 @@
+import { Body, Controller, Header, HttpCode, Inject, Post, Req, Res } from '@nestjs/common';
+import { ApiAcceptedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  acceptedSchema,
+  authenticatorKeySchema,
+  forgotPasswordSchema,
+  loginResultSchema,
+  loginSchema,
+  passwordChangedSchema,
+  resetPasswordSchema,
+  secondFactorSchema,
+  signedInSchema,
+  totpSetupSchema,
+  type Login,
+  type ResetPassword,
+  type SecondFactor,
+} from '@ims/contracts';
+import { cookie, DEVICE_COOKIE, readCookie } from './cookies.js';
+import { LoginService, TRUSTED_DAYS } from './login.service.js';
+import { PasswordResetService } from './password-reset.service.js';
+
+/** The parts of the request and answer that are used here. */
+interface HttpRequest {
+  ip?: string;
+  headers: { cookie?: string };
+}
+interface HttpResponse {
+  setHeader(name: string, value: string): void;
+}
+
+const addressOf = (request: HttpRequest) => request.ip ?? 'unknown';
+
+@Controller('auth')
+export class AuthController {
+  constructor(
+    @Inject(LoginService) private readonly logins: LoginService,
+    @Inject(PasswordResetService) private readonly resets: PasswordResetService,
+  ) {}
+
+  @Post('login')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: loginResultSchema })
+  login(@Body({ schema: loginSchema }) body: Login, @Req() request: HttpRequest) {
+    const device = readCookie(request.headers.cookie, DEVICE_COOKIE);
+    return this.logins.login(body, addressOf(request), device);
+  }
+
+  @Post('totp/setup')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: authenticatorKeySchema })
+  setUpAuthenticator(@Body({ schema: totpSetupSchema }) body: { ticket: string }) {
+    return this.logins.setUpAuthenticator(body.ticket);
+  }
+
+  @Post('login/second-factor')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: signedInSchema })
+  async secondFactor(
+    @Body({ schema: secondFactorSchema }) body: SecondFactor,
+    @Req() request: HttpRequest,
+    @Res({ passthrough: true }) response: HttpResponse,
+  ) {
+    const { deviceToken } = await this.logins.secondFactor(body, addressOf(request));
+    if (deviceToken) {
+      const seconds = TRUSTED_DAYS * 86_400;
+      response.setHeader('Set-Cookie', cookie(DEVICE_COOKIE, deviceToken, seconds));
+    }
+    return { status: 'signed_in' as const };
+  }
+
+  @Post('password/forgot')
+  @HttpCode(202)
+  @ApiAcceptedResponse({ standardSchema: acceptedSchema })
+  async forgot(
+    @Body({ schema: forgotPasswordSchema }) body: { identifier: string },
+    @Req() request: HttpRequest,
+  ) {
+    await this.resets.forgot(body.identifier, addressOf(request));
+    return { status: 'accepted' as const };
+  }
+
+  @Post('password/reset')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: passwordChangedSchema })
+  async reset(
+    @Body({ schema: resetPasswordSchema }) body: ResetPassword,
+    @Req() request: HttpRequest,
+  ) {
+    await this.resets.reset(body, addressOf(request));
+    return { status: 'password_changed' as const };
+  }
+}

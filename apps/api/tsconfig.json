@@ -1,4 +1,4 @@
 {
   "extends": "@ims/config/typescript/nest.json",
-  "include": ["src", "*.ts"]
+  "include": ["src", "test", "*.ts"]
 }
