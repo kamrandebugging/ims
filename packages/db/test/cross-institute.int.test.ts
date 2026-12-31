@@ -1,0 +1,114 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedDemoData, seedInstituteId, SEED_USERS } from '../prisma/seed-data.js';
+import { createPrismaClient, type Prisma, type PrismaClient } from '../src/index.js';
+import { actAs } from './support/institute.js';
+
+const url = process.env['DATABASE_URL'];
+if (!url) throw new Error('Start the local services first: pnpm services:up');
+
+let db: PrismaClient;
+beforeAll(() => void (db = createPrismaClient(url)));
+afterAll(() => db.$disconnect());
+
+const academy = seedInstituteId(1);
+const school = seedInstituteId(2);
+
+/** One row written for another institute, for each table that holds institute data. */
+const INSERTS: Record<string, (ids: { membership: string; branch: string }) => string> = {
+  tenants: () =>
+    `INSERT INTO tenants (id, name, slug, type)
+     VALUES ('${randomUUID()}', 'Other', 'other-${randomUUID()}', 'school')`,
+  branches: () => `INSERT INTO branches (tenant_id, name) VALUES ('${school}', 'Other')`,
+  memberships: () =>
+    `INSERT INTO memberships (tenant_id, user_id, role)
+     VALUES ('${school}', '${SEED_USERS[0]!.id}', 'admin')`,
+  membership_branches: ({ membership, branch }) =>
+    `INSERT INTO membership_branches (tenant_id, membership_id, branch_id)
+     VALUES ('${school}', '${membership}', '${branch}')`,
+  outbox_events: () =>
+    `INSERT INTO outbox_events (tenant_id, queue, type, payload)
+     VALUES ('${school}', 'messages', 'test.cross', '{}')`,
+};
+
+/** Runs one statement and keeps the transaction usable when the database refuses it. */
+async function attempt(tx: Prisma.TransactionClient, statement: string) {
+  await tx.$executeRawUnsafe('SAVEPOINT attempt');
+  try {
+    return { rows: await tx.$executeRawUnsafe(statement) };
+  } catch (error) {
+    await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT attempt');
+    return { refused: String(error) };
+  }
+}
+
+/** Both institutes are filled, then the work is done as the academy. Nothing is kept. */
+async function asTheAcademy(
+  work: (tx: Prisma.TransactionClient, ids: { membership: string; branch: string }) => unknown,
+) {
+  const rollback = new Error('rollback');
+  await db
+    .$transaction(async (tx) => {
+      await seedDemoData(tx);
+      await actAs(tx, school);
+      await tx.outboxEvent.create({
+        data: { tenantId: school, queue: 'messages', type: 'test.cross', payload: {} },
+      });
+      // The school owner has all branches, so is in no branch list yet.
+      const membership = await tx.membership.findFirstOrThrow({ where: { role: 'owner' } });
+      const branch = await tx.branch.findFirstOrThrow();
+
+      await actAs(tx, academy);
+      await work(tx, { membership: membership.id, branch: branch.id });
+      throw rollback;
+    })
+    .catch((error: unknown) => {
+      if (error !== rollback) throw error;
+    });
+}
+
+const column = (table: string) => (table === 'tenants' ? 'id' : 'tenant_id');
+
+describe('one institute against another', () => {
+  it('has a case for every table that holds institute data', async () => {
+    const tables = await db.$queryRaw<{ name: string }[]>`
+      SELECT 'tenants' AS name
+      UNION SELECT table_name::text FROM information_schema.columns
+      WHERE table_schema = 'public' AND column_name = 'tenant_id'`;
+    expect(Object.keys(INSERTS).sort()).toEqual(tables.map((table) => table.name).sort());
+  });
+
+  it.each(Object.keys(INSERTS))('cannot read, create, change or remove in %s', async (table) => {
+    await asTheAcademy(async (tx, ids) => {
+      const theirs = `${column(table)} = '${school}'`;
+      const count = () =>
+        tx.$queryRawUnsafe<{ n: number }[]>(
+          `SELECT count(*)::int AS n FROM ${table} WHERE ${theirs}`,
+        );
+      await actAs(tx, school);
+      const [before] = await count();
+      expect(before!.n).toBeGreaterThan(0);
+      await actAs(tx, academy);
+
+      expect(await count()).toEqual([{ n: 0 }]);
+      expect(await attempt(tx, INSERTS[table]!(ids))).toEqual({
+        refused: expect.stringMatching(/row-level security/) as string,
+      });
+      for (const statement of [
+        `UPDATE ${table} SET ${column(table)} = ${column(table)} WHERE ${theirs}`,
+        `DELETE FROM ${table} WHERE ${theirs}`,
+      ]) {
+        const result = await attempt(tx, statement);
+        if ('refused' in result) expect(result.refused).toMatch(/permission denied/);
+        else expect(result.rows).toBe(0);
+      }
+      // Handing an own row to the other institute is refused too.
+      expect(await attempt(tx, `UPDATE ${table} SET ${column(table)} = '${school}'`)).toEqual({
+        refused: expect.stringMatching(/row-level security|permission denied/) as string,
+      });
+
+      await actAs(tx, school);
+      expect(await count()).toEqual([before]);
+    });
+  });
+});

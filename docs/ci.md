@@ -4,19 +4,21 @@ Every pull request into `Dev` or `main` must pass all of these. One failure bloc
 
 ## The checks
 
-| No. | Job name on GitHub       | Fails when                                                                                         | Run it locally                                                    |
-| --- | ------------------------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| 1   | Pull request rules (Dev) | Wrong source branch, no Jira key, empty description, conflict markers                              | `bash .github/scripts/check-pull-request.test.sh` tests the rules |
-| 2   | Lint and format          | Any lint or format error, or a skipped or focused test                                             | `pnpm lint`                                                       |
-| 3   | Type check               | Any TypeScript error                                                                               | `pnpm typecheck`                                                  |
-| 4   | Unit tests and coverage  | A test fails, or an app or package covers less than 80%                                            | `pnpm test`                                                       |
-| 5   | Integration tests        | A test fails with real PostgreSQL, PgBouncer and both Redis                                        | `pnpm test:integration`                                           |
-| 6   | Production build         | An app or image does not build, start, report healthy or run as non-root                           | `pnpm build`, then `pnpm images:check`                            |
-| 7   | Secret scan              | Gitleaks finds a key, password or token in any commit                                              | `pnpm scan:secrets`                                               |
-| 8   | Dependency scan          | A high or critical vulnerability, a licence that is not allowed, or a lockfile that does not match | `pnpm scan:dependencies`                                          |
-| 9   | Code security scan       | Semgrep finds a serious unsafe pattern                                                             | `pnpm scan:code`                                                  |
-| 10  | Docker image scan        | Grype finds a high or critical vulnerability that has a fix                                        | `pnpm images:check`, then `pnpm scan:images`                      |
-| 11  | API contract             | `apps/api/openapi.json` is out of date, or a change breaks existing clients                        | `pnpm openapi:check`                                              |
+| No. | Job name on GitHub       | Fails when                                                                                                                   | Run it locally                                                    |
+| --- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| 1   | Pull request rules (Dev) | Wrong source branch, no Jira key, empty description, conflict markers                                                        | `bash .github/scripts/check-pull-request.test.sh` tests the rules |
+| 2   | Lint and format          | Any lint or format error, or a skipped or focused test                                                                       | `pnpm lint`                                                       |
+| 3   | Type check               | Any TypeScript error                                                                                                         | `pnpm typecheck`                                                  |
+| 4   | Unit tests and coverage  | A test fails, or an app or package covers less than 80%                                                                      | `pnpm test`                                                       |
+| 5   | Integration tests        | A test fails with real PostgreSQL, PgBouncer and both Redis                                                                  | `pnpm test:integration`                                           |
+| 6   | Production build         | An app or image does not build, start, report healthy or run as non-root                                                     | `pnpm build`, then `pnpm images:check`                            |
+| 7   | Secret scan              | Gitleaks finds a key, password or token in any commit                                                                        | `pnpm scan:secrets`                                               |
+| 8   | Dependency scan          | A high or critical vulnerability, a licence that is not allowed, or a lockfile that does not match                           | `pnpm scan:dependencies`                                          |
+| 9   | Code security scan       | Semgrep finds a serious unsafe pattern                                                                                       | `pnpm scan:code`                                                  |
+| 10  | Docker image scan        | Grype finds a high or critical vulnerability that has a fix                                                                  | `pnpm images:check`, then `pnpm scan:images`                      |
+| 11  | API contract             | `apps/api/openapi.json` is out of date, or a change breaks existing clients                                                  | `pnpm openapi:check`                                              |
+| 12  | Integration tests        | A migration fails on an empty database or on the version in `main`, a released one was changed, or the schema does not match | `pnpm db:check`                                                   |
+| 13  | Integration tests        | A table with institute data has no forced policy, or one institute can reach another's rows                                  | `pnpm test:integration`                                           |
 
 The checks that run tools in containers need Docker. The first run downloads large scanner images and a vulnerability database.
 
@@ -65,7 +67,7 @@ After the end date the scan fails until the entry is removed or approved again. 
 
 ## Branch protection
 
-GitHub rulesets on `Dev` and `main` require a pull request, require the checks above, and block force pushes and deletion. A branch does not have to be up to date with its target, because code does not flow back from `Dev`; the checks that run on `Dev` and `main` after every merge catch two changes that break each other. Nobody can bypass them. A new check is added to the rulesets when its job first reaches `Dev`; "API contract" is waiting for that.
+GitHub rulesets on `Dev` and `main` require a pull request, require the checks above, and block force pushes and deletion. A branch does not have to be up to date with its target, because code does not flow back from `Dev`; the checks that run on `Dev` and `main` after every merge catch two changes that break each other. Nobody can bypass them. A new job is added to the rulesets when it first reaches `Dev`.
 
 Rulesets are free on a public repository. On a private repository they need a paid GitHub plan ([pricing](https://github.com/pricing)). Ask the owner before paying, and before making the repository private.
 
@@ -78,10 +80,9 @@ Rulesets are free on a public repository. On a private repository they need a pa
 
 A renamed job stays "expected" for ever in the rulesets, so change the name there at the same time.
 
-| Later check            | Story                               |
-| ---------------------- | ----------------------------------- |
-| Database migrations    | 04 (IMS-36), in the integration job |
-| Isolation, permissions | 05 (IMS-37) and 10 (IMS-43)         |
-| Translations           | 31                                  |
-| Browser tests          | 32                                  |
-| Scheduling engine      | 43                                  |
+| Later check       | Story       |
+| ----------------- | ----------- |
+| Permissions       | 10 (IMS-43) |
+| Translations      | 31          |
+| Browser tests     | 32          |
+| Scheduling engine | 43          |

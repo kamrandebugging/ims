@@ -24,7 +24,7 @@ pnpm --filter @ims/db db:deploy
 pnpm dev
 ```
 
-Run `db:deploy` again after every pull that adds a database migration.
+Run `db:deploy` again after every pull that adds a database migration. `pnpm --filter @ims/db db:seed` adds two made-up institutes to work with ([database guide](docs/database.md)).
 
 `pnpm dev` creates the missing `.env` files, starts the Docker services, waits until they are healthy, and then starts the three apps. The first run takes longer, because it downloads the Docker images.
 
@@ -49,6 +49,7 @@ Press `Ctrl+C` to stop the apps. The Docker services keep running until `pnpm se
 | `pnpm typecheck`         | Check the types                                              |
 | `pnpm test`              | Unit tests. They need no Docker services                     |
 | `pnpm test:integration`  | Tests against the real local PostgreSQL, PgBouncer and Redis |
+| `pnpm db:check`          | Check the database migrations. Needs the services            |
 | `pnpm openapi`           | Write the API document from the code                         |
 | `pnpm openapi:check`     | See that it is current and breaks no client                  |
 | `pnpm images:check`      | Build the three Docker images and see that they are healthy  |
@@ -78,6 +79,7 @@ pnpm test:integration
 - **Errors:** throw `AppError` from `@ims/server`. Its words are sent to the user. The message of any other error is never sent.
 - **Logs:** use the NestJS `Logger`. Lines are JSON with the request number; phone numbers and secrets are removed.
 
+- **Institute data:** read and write it only inside `withInstitute(db, tenantId, ...)` from `@ims/db`. In the worker, build job handlers with `instituteProcessor`. A query without an institute fails.
 - **Events:** work that happens after a change (a message, a receipt) is saved with `addOutboxEvent` from `@ims/db`, inside the same transaction as the change. Never add a job to a queue directly. The worker sends the event, also after Redis was down. Put ids in the payload, never names or phone numbers, and write every job handler so that running it twice does nothing new.
 
 Outside production, the API documentation is at <http://localhost:3001/api/v1/docs>.

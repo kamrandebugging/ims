@@ -7,6 +7,7 @@ import {
   type Prisma,
   type PrismaClient,
 } from '../src/index.js';
+import { actAs, createInstitute, inRollback } from './support/institute.js';
 
 const url = process.env['DATABASE_URL'];
 if (!url) throw new Error('Start the local services first: pnpm services:up');
@@ -24,22 +25,12 @@ const event = (tenantId: string) => ({
   payload: { studentId: '1' },
 });
 
-const actAs = (tx: Prisma.TransactionClient, tenantId: string) =>
-  tx.$queryRaw`SELECT set_config('app.tenant_id', ${tenantId}, true)`;
-
-const rollback = new Error('rollback');
-/** Runs the work as one institute and keeps nothing, so no test leaves rows behind. */
-async function asInstitute(tenantId: string, work: (tx: Prisma.TransactionClient) => unknown) {
-  await db
-    .$transaction(async (tx) => {
-      await actAs(tx, tenantId);
-      await work(tx);
-      throw rollback;
-    })
-    .catch((error: unknown) => {
-      if (error !== rollback) throw error;
-    });
-}
+/** Every case starts with its institute, because an event must belong to one. */
+const asInstitute = (tenantId: string, work: (tx: Prisma.TransactionClient) => unknown) =>
+  inRollback(db, tenantId, async (tx) => {
+    await createInstitute(tx, tenantId);
+    await work(tx);
+  });
 
 describe('outbox_events keeps institutes apart', () => {
   it('has Row-Level Security enabled and forced', async () => {
