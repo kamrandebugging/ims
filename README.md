@@ -112,13 +112,22 @@ All ports are open to your own computer only.
 | redis-queue | 6381 | Jobs. It never drops data and saves it to disk                |
 | redis-cache | 6382 | Cache. It drops old entries when it is full                   |
 
-There are two database users. `ims_migrator` owns the tables and runs migrations. `ims_app` is used by the apps and cannot create tables or bypass Row-Level Security. The worker switches to the `ims_relay` role for one job only: reading the outbox of every institute.
+There are two database users. `ims_migrator` owns the tables and runs migrations. `ims_app` is used by the apps and cannot create tables or bypass Row-Level Security. The worker switches to the `ims_relay` role for one job only: reading the outbox of every institute. The login switches to the `ims_auth` role to list the institutes of one person, before an institute is chosen.
 
-A database created before the `ims_relay` role existed needs it once, before `db:deploy`:
+A database created before these roles existed needs each missing one once, before `db:deploy`:
 
 ```sh
 pnpm services:up
 docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/relay-role.sql
+docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/auth-role.sql
+```
+
+## Messages and login codes on your computer
+
+With `MESSAGE_PROVIDER=mock` in `apps/worker/.env`, the worker sends nothing and keeps each message for 10 minutes. Read the newest one, for example a teacher's login code or a password reset link:
+
+```sh
+docker compose --env-file .env -f infra/compose.yaml exec redis-queue redis-cli lindex mock:messages 0
 ```
 
 ## WhatsApp and payments
