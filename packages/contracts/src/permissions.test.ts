@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canGrant, createRoleSchema, DEFAULT_ROLES, findScope } from './index.js';
+import { canGrant, createRoleSchema, DEFAULT_ROLES, findScope, grantSchema } from './index.js';
 
 describe('findScope', () => {
   it('is the widest scope held, or nothing', () => {
@@ -26,6 +26,16 @@ describe('canGrant', () => {
     expect(canGrant(teacher, { permission: 'student.view', scope: 'own' })).toBe(true);
     expect(canGrant(teacher, { permission: 'student.view', scope: 'all' })).toBe(false);
     expect(canGrant(teacher, { permission: 'staff.manage', scope: 'own' })).toBe(false);
+  });
+});
+
+describe('the built-in roles', () => {
+  it.each(Object.values(DEFAULT_ROLES))('$name has only scopes that mean something', (role) => {
+    for (const grant of role.grants) expect(grantSchema.safeParse(grant).success).toBe(true);
+  });
+
+  it('cannot limit a right to own records when nothing would apply the limit', () => {
+    expect(grantSchema.safeParse({ permission: 'staff.manage', scope: 'own' }).success).toBe(false);
   });
 });
 

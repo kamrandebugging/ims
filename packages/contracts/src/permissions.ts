@@ -135,10 +135,29 @@ export function canGrant(
   return scope === 'all' || scope === wanted.scope;
 }
 
-export const grantSchema = z.strictObject({
-  permission: z.enum(PERMISSIONS),
-  scope: z.enum(SCOPES),
-});
+/**
+ * The rights that can be limited to a person's own records. The others are all or nothing:
+ * an endpoint that needs one of them does not look at the scope.
+ */
+export const OWN_SCOPE_PERMISSIONS: readonly Permission[] = [
+  'student.view',
+  'attendance.mark',
+  'marks.enter',
+  'schedule.view',
+  'fee.view',
+  'availability.request',
+  'share.view_own',
+];
+
+export const grantSchema = z
+  .strictObject({ permission: z.enum(PERMISSIONS), scope: z.enum(SCOPES) })
+  .refine(
+    ({ permission, scope }) => scope === 'all' || OWN_SCOPE_PERMISSIONS.includes(permission),
+    {
+      message: 'This right cannot be limited to own records.',
+      path: ['scope'],
+    },
+  );
 
 export const createRoleSchema = z.strictObject({
   name: z.string().trim().min(2).max(50),

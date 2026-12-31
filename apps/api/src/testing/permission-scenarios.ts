@@ -218,6 +218,10 @@ export function permissionScenarios(world: World): void {
       ['an unknown right', roleWith('admin', ['everything.do'])],
       ['the same right twice', roleWith('admin', ['fee.view', 'fee.view'])],
       ['no rights at all', roleWith('admin', [])],
+      [
+        'a limit that no endpoint would apply',
+        { name: 'HR', base: 'admin', permissions: [{ permission: 'staff.manage', scope: 'own' }] },
+      ],
       ['an institute of its own choice', { ...roleWith('admin', ['fee.view']), tenantId: 'x' }],
     ])('refuse %s', async (_, body) => {
       const { cookie } = await confirmed('owner');
