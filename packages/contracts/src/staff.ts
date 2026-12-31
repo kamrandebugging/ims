@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { passwordSchema, phoneSchema } from './auth.js';
-import { ROLE_BASES } from './permissions.js';
+import { listQuerySchema } from './list-query.js';
+import { branchQuerySchema, ROLE_BASES } from './permissions.js';
 
 /** Shapes of the staff endpoints: invitations, roles, branches and the list. */
 
@@ -61,6 +62,19 @@ export const staffSchema = z.object({
   invitationExpiresAt: z.iso.datetime().nullable(),
 });
 
+export const staffListQuerySchema = listQuerySchema.extend({
+  cursor: z.uuid().optional(),
+  role: z.enum(STAFF_ROLES).optional(),
+  /** Without it: everybody except the removed ones. */
+  status: z.enum(STAFF_STATUSES).optional(),
+  ...branchQuerySchema.shape,
+});
+
+export const staffListSchema = z.object({
+  data: z.array(staffSchema),
+  page: z.object({ nextCursor: z.string().nullable(), hasMore: z.boolean() }),
+});
+
 export const acceptInvitationSchema = z.strictObject({
   /** A new password, or the current one when the person already has an account. */
   password: passwordSchema,
@@ -78,5 +92,7 @@ export type StaffBranches = z.infer<typeof staffBranchesSchema>;
 export type StaffRole = z.infer<typeof staffRoleSchema>;
 export type InviteStaff = z.infer<typeof inviteStaffSchema>;
 export type StaffStatus = (typeof STAFF_STATUSES)[number];
+export type StaffListQuery = z.infer<typeof staffListQuerySchema>;
+export type StaffList = z.infer<typeof staffListSchema>;
 export type Staff = z.infer<typeof staffSchema>;
 export type InvitationAccepted = z.infer<typeof invitationAcceptedSchema>;

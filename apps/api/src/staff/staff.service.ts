@@ -1,5 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type Staff, STAFF_ROLES, type StaffBranches, type StaffRole } from '@ims/contracts';
+import {
+  type Staff,
+  STAFF_ROLES,
+  type StaffBranches,
+  type StaffList,
+  type StaffListQuery,
+  type StaffRole,
+} from '@ims/contracts';
 import {
   lockInstitute,
   type MembershipStatus,
@@ -9,12 +16,12 @@ import {
   withInstitute,
 } from '@ims/db';
 import { LogContext } from '@ims/server';
-import { assertCanManage } from '../access/branch-scope.js';
+import { assertCanManage, branchScope } from '../access/branch-scope.js';
 import { notPermitted } from '../access/errors.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { lastOwner } from './errors.js';
-import { checkBranches, roleToGive, shownStaff } from './staff-rules.js';
+import { checkBranches, invited, OPEN, roleToGive, shownStaff } from './staff-rules.js';
 
 type Transaction = Prisma.TransactionClient;
 type Member = Prisma.MembershipGetPayload<{ include: { branches: true } }>;
@@ -26,6 +33,69 @@ export class StaffService {
     @Inject(PrismaClient) private readonly db: PrismaClient,
     @Inject(LogContext) private readonly logs: LogContext,
   ) {}
+
+  /** Staff and open invitations in one list, in the order in which they were added. */
+  async list(
+    { tenantId }: Principal,
+    access: RequestAccess,
+    { limit, cursor, role, status, branch_id: branchId }: StaffListQuery,
+  ): Promise<StaffList> {
+    return withInstitute(this.db, tenantId, async (tx) => {
+      // Not found for a branch outside the access.
+      await branchScope(tx, access, branchId);
+      const own = { branchId: { in: [...access.branchIds] } };
+      const roles = STAFF_ROLES.filter((r) => access.allBranches || r !== 'owner');
+      const where = {
+        tenantId,
+        role: { in: roles.filter((r) => !role || r === role) },
+        ...(cursor && { id: { gt: cursor } }),
+        AND: [
+          // The same people that this person may manage.
+          access.allBranches ? {} : { allBranches: false, branches: { some: own, every: own } },
+          branchId ? { OR: [{ allBranches: true }, { branches: { some: { branchId } } }] } : {},
+        ],
+      };
+      const page = {
+        orderBy: { id: 'asc' as const },
+        take: limit + 1,
+        include: { branches: true },
+      };
+      const joined = status === 'removed' ? 'disabled' : 'active';
+      const members =
+        status === 'invited'
+          ? []
+          : await tx.membership.findMany({ where: { ...where, status: joined }, ...page });
+      const invitations =
+        status && status !== 'invited'
+          ? []
+          : await tx.staffInvitation.findMany({ where: { ...where, ...OPEN }, ...page });
+
+      // Ids of version 7 are in the order of creation in both tables.
+      const found = [...(await withPeople(tx, members)), ...invitations.map(invited)].sort(
+        (a, b) => (a.id < b.id ? -1 : 1),
+      );
+      const data = await shownStaff(tx, tenantId, found.slice(0, limit));
+      const hasMore = found.length > limit;
+      return { data, page: { nextCursor: hasMore ? data.at(-1)!.id : null, hasMore } };
+    });
+  }
+
+  /** A removed person can still be opened: earlier work points to them. */
+  get({ tenantId }: Principal, access: RequestAccess, id: string): Promise<Staff> {
+    return withInstitute(this.db, tenantId, async (tx) => {
+      const include = { branches: true };
+      const invitation = await tx.staffInvitation.findFirst({
+        where: { tenantId, id, ...OPEN },
+        include,
+      });
+      if (!invitation) {
+        return this.shown(tx, await this.find(tx, tenantId, access, id, ['active', 'disabled']));
+      }
+      const branchIds = invitation.branches.map(({ branchId }) => branchId);
+      assertCanManage(access, { allBranches: invitation.allBranches, branchIds });
+      return (await shownStaff(tx, tenantId, [invited(invitation)]))[0]!;
+    });
+  }
 
   setBranches(
     principal: Principal,

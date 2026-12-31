@@ -91,6 +91,8 @@ describe('OpenAPI document', () => {
         '/api/v1/institute',
         '/api/v1/me',
         '/api/v1/roles',
+        '/api/v1/staff',
+        '/api/v1/staff/{id}',
         '/api/v1/staff/{id}/branches',
         '/api/v1/staff/{id}/role',
         '/api/v1/staff/invitations',

@@ -1,4 +1,4 @@
-import type { RoleList, Staff } from '@ims/contracts';
+import type { RoleList, Staff, StaffList } from '@ims/contracts';
 import { PrismaClient, type Prisma, withInstitute } from '@ims/db';
 import { randomInt, randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -352,6 +352,111 @@ export function staffAccessScenarios(world: InstituteWorld): void {
       );
       expect(promoted.body).toMatchObject({ role: 'owner', ...EVERYWHERE });
       expect((await put(`staff/${id}/role`, teacher, boss.cookie)).status).toBe(200);
+    });
+  });
+}
+
+export function staffListScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { post, get, owner, member, invite, join, inDatabase } = staffClient(world);
+
+  /** One owner, an admin of the north, and a teacher and an invited person in each branch. */
+  async function setUp() {
+    const boss = await owner();
+    const north = boss.branchId;
+    const south = (await post('branches', { name: 'South' }, boss.cookie)).body['id'] as string;
+    const add = (role: string, name: string, branches: object) =>
+      join(boss.cookie, role, { name, ...branches });
+    const admin = await add('admin', 'North admin', only(north));
+    await add('teacher', 'North teacher', only(north));
+    await add('teacher', 'South teacher', only(south));
+    await add('teacher', 'Both', only(north, south));
+    await add('teacher', 'Everywhere', EVERYWHERE);
+    await invite(boss.cookie, 'teacher', { name: 'North invited', ...only(north) });
+    await invite(boss.cookie, 'accountant', { name: 'South invited', ...only(south) });
+    return { boss, admin, north, south };
+  }
+  const list = async (cookie: string, query = '') =>
+    (await get(`staff${query}`, cookie)).body as StaffList;
+  const names = async (cookie: string, query = '') =>
+    (await list(cookie, query)).data.map(({ name }) => name);
+
+  describe('the staff list', () => {
+    it('has everybody for an owner, invited people too, and the filters narrow it', async () => {
+      const { boss, north, south } = await setUp();
+      const all = [
+        'Test Owner',
+        'North admin',
+        'North teacher',
+        'South teacher',
+        'Both',
+        'Everywhere',
+        'North invited',
+        'South invited',
+      ];
+      expect(await names(boss.cookie)).toEqual(all);
+      const cases: [string, string[]][] = [
+        ['role=admin', ['North admin']],
+        ['role=owner', ['Test Owner']],
+        ['status=invited', ['North invited', 'South invited']],
+        ['status=active&role=teacher', ['North teacher', 'South teacher', 'Both', 'Everywhere']],
+        ['status=removed', []],
+        [
+          `branch_id=${south}`,
+          ['Test Owner', 'South teacher', 'Both', 'Everywhere', 'South invited'],
+        ],
+        [`branch_id=${north}&role=teacher&status=invited`, ['North invited']],
+      ];
+      for (const [query, expected] of cases) {
+        expect([query, await names(boss.cookie, `?${query}`)]).toEqual([query, expected]);
+      }
+      expect((await get('staff?role=parent', boss.cookie)).status).toBe(400);
+    });
+
+    it('comes in pages across staff and invitations', async () => {
+      const { boss } = await setUp();
+      const seen: string[] = [];
+      let query = '?limit=3';
+      for (let page = 0; page < 5; page += 1) {
+        const { data, page: next } = await list(boss.cookie, query);
+        seen.push(...data.map(({ name }) => name));
+        if (!next.hasMore) break;
+        query = `?limit=3&cursor=${next.nextCursor}`;
+      }
+      expect(seen).toEqual(await names(boss.cookie));
+      expect(seen).toHaveLength(8);
+    });
+
+    it('has only the staff inside the branches of an admin', async () => {
+      const { boss, admin, north, south } = await setUp();
+      const mine = ['North admin', 'North teacher', 'North invited'];
+      expect(await names(admin.cookie)).toEqual(mine);
+      expect(await names(admin.cookie, `?branch_id=${north}`)).toEqual(mine);
+      expect((await get(`staff?branch_id=${south}`, admin.cookie)).status).toBe(404);
+
+      // A direct link shows the same people as the list.
+      for (const { id, name } of (await list(boss.cookie)).data) {
+        const seen = await get(`staff/${id}`, admin.cookie);
+        expect([name, seen.status]).toEqual([name, mine.includes(name) ? 200 : 404]);
+        if (seen.status === 200) expect(seen.body).toMatchObject({ id, name });
+      }
+    });
+
+    it('leaves out parents, students and other institutes', async () => {
+      const boss = await owner();
+      const parent = await world.addPerson(null, null);
+      await inDatabase(boss.id, (tx) =>
+        tx.membership.create({
+          data: { tenantId: boss.id, userId: parent.id, role: 'parent', status: 'active' },
+        }),
+      );
+      expect(await names(boss.cookie)).toEqual(['Test Owner']);
+      const [{ id } = { id: '' }] = (await list((await owner()).cookie)).data;
+      expect((await get(`staff/${id}`, boss.cookie)).status).toBe(404);
+      const teacher = await member(boss.id, 'teacher', 'all');
+      expect((await get('staff', teacher)).status).toBe(403);
     });
   });
 }

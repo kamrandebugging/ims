@@ -22,13 +22,12 @@ import { accountExists } from '../institute/errors.js';
 import { storedPhone } from '../institute/phone.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { alreadyMember, invalidInvitation, invitationExists } from './errors.js';
-import { checkBranches, roleToGive, shownStaff } from './staff-rules.js';
+import { checkBranches, invited, OPEN, roleToGive, shownStaff } from './staff-rules.js';
 
 export const INVITATION_HOURS = 72;
 
 type Invitation = Prisma.StaffInvitationGetPayload<{ include: { branches: true } }>;
 
-const OPEN = { acceptedAt: null, cancelledAt: null };
 const validUntil = () => new Date(Date.now() + INVITATION_HOURS * 3_600_000);
 
 @Injectable()
@@ -226,8 +225,7 @@ export class InvitationsService {
   }
 
   private async shown(tx: Prisma.TransactionClient, invitation: Invitation): Promise<Staff> {
-    const rows = [{ ...invitation, status: 'invited' as const }];
-    return (await shownStaff(tx, invitation.tenantId, rows))[0]!;
+    return (await shownStaff(tx, invitation.tenantId, [invited(invitation)]))[0]!;
   }
 
   private audit(

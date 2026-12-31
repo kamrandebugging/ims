@@ -67,6 +67,10 @@ export interface StaffRow extends StoredRole {
   expiresAt?: Date;
 }
 
+/** An invitation that was neither accepted nor cancelled. */
+export const OPEN = { acceptedAt: null, cancelledAt: null };
+export const invited = <T extends object>(row: T) => ({ ...row, status: 'invited' as const });
+
 /** The answer for some rows, with the names of their roles. */
 export async function shownStaff(
   tx: Transaction,
