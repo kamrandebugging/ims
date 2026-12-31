@@ -52,6 +52,8 @@ describe('every endpoint of the app', () => {
       'SessionController.reauthenticate',
       'SessionController.refresh',
       'SessionController.switchInstitute',
+      'SignupController.requestCode',
+      'SignupController.signUp',
     ]);
   });
 });

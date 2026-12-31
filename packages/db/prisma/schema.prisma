@@ -15,8 +15,8 @@ datasource db {
 // and the partial index are written as SQL in the migration.
 model OutboxEvent {
   id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  // No reference to tenants: a sign-up code is sent before its institute exists.
   tenantId    String    @map("tenant_id") @db.Uuid
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
   queue       String
   type        String
   payload     Json      @db.JsonB
@@ -50,17 +50,43 @@ model Tenant {
   name      String
   slug      String       @unique
   type      TenantType
+  // Which features the plan includes is in PLAN_FEATURES (packages/contracts).
+  plan      String       @default("trial")
   status    TenantStatus @default(active)
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   branches     Branch[]
-  outboxEvents OutboxEvent[]
   auditLogs    AuditLog[]
   memberships  Membership[]
   roles        Role[]
+  settings     TenantSettings?
+  features     TenantFeature[]
 
   @@map("tenants")
+}
+
+// The settings of an institute, one row each. A trigger adds the row with the defaults of
+// the institute's type. The allowed words and ranges are checks in the migration.
+model TenantSettings {
+  tenantId        String   @id @map("tenant_id") @db.Uuid
+  tenant          Tenant   @relation(fields: [tenantId], references: [id])
+  grouping        String
+  feeBasis        String   @map("fee_basis")
+  attendanceMode  String   @map("attendance_mode")
+  examStyle       String   @map("exam_style")
+  invoiceDay      Int      @default(1) @map("invoice_day")
+  dueDay          Int      @default(10) @map("due_day")
+  graceDays       Int      @default(5) @map("grace_days")
+  // In paisa. Empty: no late fee.
+  lateFeePaisa    BigInt?  @map("late_fee_paisa")
+  fullFeeUntilDay Int      @default(15) @map("full_fee_until_day")
+  lateJoinPercent Int      @default(50) @map("late_join_percent")
+  paymentOrder    String   @default("oldest_first") @map("payment_order")
+  applyAdvance    Boolean  @default(true) @map("apply_advance")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("tenant_settings")
 }
 
 model Branch {
@@ -77,6 +103,19 @@ model Branch {
   // Other tables point here with both columns, so a row cannot name another institute's branch.
   @@unique([tenantId, id])
   @@map("branches")
+}
+
+// Whether a feature is on for an institute. A trigger adds a row for every feature with the
+// defaults of the institute's type. A feature without a row is off.
+model TenantFeature {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  feature   String
+  enabled   Boolean
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([tenantId, feature])
+  @@map("tenant_features")
 }
 
 // A person's account. It is shared by all institutes, so it has no tenant_id.
@@ -253,6 +292,7 @@ model PasswordReset {
 enum LoginCodePurpose {
   second_factor
   sign_in
+  sign_up
 
   @@map("login_code_purpose")
 }

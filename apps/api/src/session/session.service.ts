@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { Me } from '@ims/contracts';
+import { type Me, TERMS } from '@ims/contracts';
 import { findAccess, PrismaClient } from '@ims/db';
 import { randomToken, sha256 } from '@ims/server';
 import { z } from 'zod';
@@ -164,6 +164,9 @@ export class SessionService {
       permissions: access.permissions,
       allBranches: access.allBranches,
       branchIds: access.branchIds,
+      instituteType: access.institute.type,
+      features: access.institute.features,
+      terms: TERMS[access.institute.type],
       user: { id: user.id, name: user.name },
       institute: institutes.find(({ id }) => id === principal.tenantId)!,
       institutes,

@@ -7,7 +7,7 @@ import { readIdentifier } from './identifier.js';
 import { Keys } from './keys.js';
 import { queueMessage } from './login-codes.js';
 import { SessionService } from '../session/session.service.js';
-import { hashPassword, passwordProblem } from './password.js';
+import { hashPassword, requireGoodPassword } from './password.js';
 import { LIMITS, RateLimiter } from './rate-limiter.js';
 import { contactOf, staffMemberships } from './staff.js';
 
@@ -68,16 +68,8 @@ export class PasswordResetService {
   /** Sets the new password. The second step stays required, and older logins stop. */
   async reset({ token, password }: ResetPassword, address: string): Promise<void> {
     await this.limiter.attempt(LIMITS.resetAddress, address);
-    const problem = passwordProblem(password);
     // Checked before the link is used up, so the person can try another password.
-    if (problem) {
-      throw new AppError({
-        status: 422,
-        code: 'WEAK_PASSWORD',
-        title: 'Password not accepted',
-        detail: problem,
-      });
-    }
+    requireGoodPassword(password);
     const found = await this.db.passwordReset.findUnique({ where: { tokenHash: sha256(token) } });
     if (!found || found.usedAt || found.expiresAt <= new Date()) throw invalidLink();
     const passwordHash = await hashPassword(password);

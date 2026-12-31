@@ -14,7 +14,9 @@ import { readEnv } from '../env.js';
 import { testEnv } from '../test-env.js';
 import { FakeDb } from './fake-db.js';
 import { FakeRedis } from './fake-redis.js';
-import type { World } from './login-scenarios.js';
+import type { SignupWorld } from './signup-scenarios.js';
+
+type World = SignupWorld;
 
 /** The app with a database and Redis in memory. */
 export async function createFakeApp(db: FakeDb, cache: object, controllers: Type[] = []) {
@@ -44,6 +46,11 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     app = await createFakeApp(db, redis, controllers);
   });
   afterAll(() => app.close());
+
+  const messageOf = (row: Record<string, unknown>) => {
+    const { sealed } = row['payload'] as { sealed: string };
+    return messageSchema.parse(JSON.parse(open(messageKey, sealed)));
+  };
 
   const addToInstitute: World['addToInstitute'] = async (person, role) => {
     const tenantId = randomUUID();
@@ -105,12 +112,25 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     expireCodes: (phone) =>
       db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
     messagesTo(recipient) {
-      const all = db.outboxEvent.rows.map((row) => {
-        const { sealed } = row['payload'] as { sealed: string };
-        return messageSchema.parse(JSON.parse(open(messageKey, sealed)));
-      });
+      const all = db.outboxEvent.rows.map(messageOf);
       return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === recipient));
     },
+    signupMessages(phone) {
+      const all = db.outboxEvent.rows.map(messageOf);
+      return Promise.resolve(all.filter(({ to }) => 'phone' in to && to.phone === phone));
+    },
+    account(phone) {
+      const row = db.user.rows.find((user) => user['phone'] === phone);
+      if (!row) return Promise.resolve(null);
+      const passwordHash = (row['passwordHash'] ?? null) as string | null;
+      return Promise.resolve({ id: row['id'] as string, passwordHash });
+    },
+    auditOf(tenantId) {
+      const entries = db.auditLog.rows.filter((row) => row['tenantId'] === tenantId);
+      return Promise.resolve(entries.map((row) => row['action'] as string));
+    },
+    setFeature: (tenantId, feature, enabled) =>
+      db.tenantFeature.updateMany({ where: { tenantId, feature }, data: { enabled } }),
     resetLimits: () => redis.flushdb(),
     stored: () =>
       Promise.resolve(

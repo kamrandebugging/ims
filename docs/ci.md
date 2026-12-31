@@ -26,7 +26,7 @@ The checks that run tools in containers need Docker. The first run downloads lar
 
 ## The API contract
 
-`apps/api/openapi.json` is written from the code by `pnpm openapi`. Commit it with every change to an endpoint. The check fails when the file does not match the code. It also compares it with the file in the target branch using [oasdiff](https://github.com/oasdiff/oasdiff) (Apache-2.0) and fails on a change that breaks existing clients. Such a change needs a new address, `/api/v2`. Locally the comparison is with `origin/Dev`; set `OPENAPI_BASE` to choose another commit.
+`apps/api/openapi.json` is written from the code by `pnpm openapi`. Commit it with every change to an endpoint. The check fails when the file does not match the code. It also compares it with the file in the target branch using [oasdiff](https://github.com/oasdiff/oasdiff) (Apache-2.0) and fails on a change that breaks existing clients. Such a change needs a new address, `/api/v2`. An answer may gain fields; removing or changing one breaks clients, and so does a new required field in a request. Locally the comparison is with `origin/Dev`; set `OPENAPI_BASE` to choose another commit.
 
 ## Tools
 

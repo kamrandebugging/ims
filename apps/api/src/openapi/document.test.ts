@@ -83,6 +83,8 @@ describe('OpenAPI document', () => {
       '/api/v1/health/ready',
       '/api/v1/me',
       '/api/v1/roles',
+      '/api/v1/signup',
+      '/api/v1/signup/code',
       '/api/v1/students',
       '/api/v1/students/{id}',
     ]);
@@ -114,6 +116,17 @@ describe('OpenAPI document', () => {
       'cursor',
       'limit',
     ]);
+  });
+
+  it('lets answers gain fields later, but not requests', () => {
+    const create = document.paths['/api/v1/signup']?.post;
+    expect(JSON.stringify(create?.requestBody)).toContain('"additionalProperties":false');
+    for (const item of Object.values(document.paths)) {
+      for (const operation of Object.values(item)) {
+        const { responses } = operation as { responses: object };
+        expect(JSON.stringify(responses)).not.toContain('"additionalProperties":false');
+      }
+    }
   });
 
   it('describes how a user is recognised', () => {

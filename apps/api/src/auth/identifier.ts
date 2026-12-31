@@ -8,3 +8,8 @@ export function readIdentifier(text: string): { email: string } | { phone: strin
   const digits = value.replace(/[\s()-]/g, '').replace(/^(\+92|0092|92|0)/, '');
   return { phone: `+92${digits}` };
 }
+
+/** The stored form of the number. The request shape allows no email address here. */
+export function phoneOf(text: string): string {
+  return (readIdentifier(text) as { phone: string }).phone;
+}

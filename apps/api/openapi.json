@@ -31,8 +31,7 @@
                   "required": [
                     "status",
                     "service"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -83,8 +82,7 @@
                   "required": [
                     "status",
                     "service"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -165,8 +163,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -230,8 +227,7 @@
                   "required": [
                     "secret",
                     "uri"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -302,8 +298,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -366,8 +361,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -435,8 +429,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -499,8 +492,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -569,8 +561,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -612,8 +603,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -655,8 +645,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -719,8 +708,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -788,8 +776,7 @@
                   },
                   "required": [
                     "status"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -842,8 +829,7 @@
                       "required": [
                         "id",
                         "name"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "institute": {
                       "type": "object",
@@ -864,8 +850,7 @@
                         "id",
                         "name",
                         "role"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "institutes": {
                       "type": "array",
@@ -888,8 +873,7 @@
                           "id",
                           "name",
                           "role"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "permissions": {
@@ -911,8 +895,7 @@
                         "required": [
                           "permission",
                           "scope"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "allBranches": {
@@ -925,6 +908,257 @@
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                       }
+                    },
+                    "instituteType": {
+                      "type": "string",
+                      "enum": [
+                        "academy",
+                        "school",
+                        "college"
+                      ]
+                    },
+                    "features": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "admissions",
+                          "attendance",
+                          "messages",
+                          "fees",
+                          "installments",
+                          "family_vouchers",
+                          "online_payments",
+                          "expenses",
+                          "teacher_shares",
+                          "partner_shares",
+                          "parent_portal",
+                          "reports"
+                        ]
+                      }
+                    },
+                    "terms": {
+                      "type": "object",
+                      "properties": {
+                        "en": {
+                          "type": "object",
+                          "properties": {
+                            "group": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "course": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "batch": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "finalDocument": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "group",
+                            "course",
+                            "batch",
+                            "finalDocument"
+                          ]
+                        },
+                        "ur": {
+                          "type": "object",
+                          "properties": {
+                            "group": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "course": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "batch": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "finalDocument": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "group",
+                            "course",
+                            "batch",
+                            "finalDocument"
+                          ]
+                        },
+                        "ur-Latn": {
+                          "type": "object",
+                          "properties": {
+                            "group": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "course": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "batch": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            },
+                            "finalDocument": {
+                              "type": "object",
+                              "properties": {
+                                "one": {
+                                  "type": "string"
+                                },
+                                "many": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "one",
+                                "many"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "group",
+                            "course",
+                            "batch",
+                            "finalDocument"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "en",
+                        "ur",
+                        "ur-Latn"
+                      ]
                     }
                   },
                   "required": [
@@ -933,9 +1167,11 @@
                     "institutes",
                     "permissions",
                     "allBranches",
-                    "branchIds"
-                  ],
-                  "additionalProperties": false
+                    "branchIds",
+                    "instituteType",
+                    "features",
+                    "terms"
+                  ]
                 }
               }
             }
@@ -1041,8 +1277,7 @@
                               "required": [
                                 "permission",
                                 "scope"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           }
                         },
@@ -1052,8 +1287,7 @@
                           "base",
                           "isSystem",
                           "permissions"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "page": {
@@ -1070,15 +1304,13 @@
                       "required": [
                         "nextCursor",
                         "hasMore"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "required": [
                     "data",
                     "page"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1234,8 +1466,7 @@
                         "required": [
                           "permission",
                           "scope"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -1245,8 +1476,7 @@
                     "base",
                     "isSystem",
                     "permissions"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1269,6 +1499,242 @@
         ],
         "tags": [
           "Roles"
+        ]
+      }
+    },
+    "/api/v1/signup/code": {
+      "post": {
+        "operationId": "SignupController_requestCode",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "maxLength": 30,
+                    "pattern": "^\\+?[\\d\\s()-]{7,}$"
+                  }
+                },
+                "required": [
+                  "phone"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "accepted"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Signup"
+        ]
+      }
+    },
+    "/api/v1/signup": {
+      "post": {
+        "operationId": "SignupController_signUp",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "maxLength": 30,
+                    "pattern": "^\\+?[\\d\\s()-]{7,}$"
+                  },
+                  "code": {
+                    "type": "string",
+                    "pattern": "^\\d{6}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "ownerName": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  },
+                  "institute": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 100
+                      },
+                      "slug": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 50,
+                        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "academy",
+                          "school",
+                          "college"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "slug",
+                      "type"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "branch": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 100
+                      },
+                      "city": {
+                        "type": "string",
+                        "minLength": 2,
+                        "maxLength": 100
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "phone",
+                  "code",
+                  "password",
+                  "ownerName",
+                  "institute",
+                  "branch"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "institute": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "academy",
+                            "school",
+                            "college"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "slug",
+                        "type"
+                      ]
+                    },
+                    "branch": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "institute",
+                    "branch"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Signup"
         ]
       }
     }
@@ -1332,8 +1798,7 @@
                 "field",
                 "code",
                 "message"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
@@ -1344,8 +1809,7 @@
           "detail",
           "code",
           "requestId"
-        ],
-        "additionalProperties": false
+        ]
       }
     }
   }
