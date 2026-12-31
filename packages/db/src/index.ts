@@ -10,6 +10,7 @@ export type {
 } from './generated/prisma/client.js';
 export { withInstitute } from './institute.js';
 export { addOutboxEvent } from './outbox.js';
+export { findOwnMemberships, type OwnMembership } from './person.js';
 export { PrismaClient };
 
 /**
