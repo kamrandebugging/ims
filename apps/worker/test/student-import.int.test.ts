@@ -32,7 +32,7 @@ afterAll(async () => {
 });
 
 it('imports 500 rows once, also when two jobs run and the job comes again', async () => {
-  const { jobId, userId } = await withInstitute(db, tenantId, async (tx) => {
+  const { jobId } = await withInstitute(db, tenantId, async (tx) => {
     await tx.tenant.create({
       data: { id: tenantId, name: 'Test institute', slug: `test-${tenantId}`, type: 'school' },
     });
@@ -74,9 +74,8 @@ it('imports 500 rows once, also when two jobs run and the job comes again', asyn
         },
       })),
     });
-    return { jobId: job.id, userId: user.id };
+    return { jobId: job.id };
   });
-  expect(userId).toBeTruthy();
   const send = async () => {
     const type = 'student.import';
     const payload = { jobId };
@@ -89,6 +88,8 @@ it('imports 500 rows once, also when two jobs run and the job comes again', asyn
   await vi.waitFor(async () => expect(await queue.getCompletedCount()).toBe(2), {
     timeout: 60_000,
   });
+  // Nobody had to wait too long, so no job needed another try.
+  expect((await queue.getCompleted()).map(({ attemptsMade }) => attemptsMade)).toEqual([1, 1]);
   await send();
   await vi.waitFor(async () => expect(await queue.getCompletedCount()).toBe(3), {
     timeout: 60_000,

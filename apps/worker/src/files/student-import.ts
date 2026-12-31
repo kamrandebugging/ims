@@ -3,6 +3,7 @@ import {
   type ImportData,
   importDataSchema,
   type ImportProblem,
+  jobSchema,
   today,
 } from '@ims/contracts';
 import {
@@ -15,7 +16,7 @@ import {
   recordAudit,
   withInstitute,
 } from '@ims/db';
-import { UnrecoverableError } from 'bullmq';
+import { type Job, UnrecoverableError } from 'bullmq';
 import { z } from 'zod';
 import { instituteProcessor } from '../queue/institute-processor.js';
 
@@ -26,6 +27,8 @@ export const STUDENT_IMPORT = 'student.import';
 const NOTHING = Prisma.DbNull;
 /** Rows for one transaction. Other work of the institute waits only that long. */
 const GROUP = 25;
+/** The wait for another import of the institute counts too. */
+const LONG = { timeout: 60_000 };
 
 const payloadSchema = z.object({ jobId: z.uuid() });
 
@@ -45,17 +48,30 @@ export const studentImportProcessor = (db: PrismaClient) =>
         data: { status: 'running' },
       }),
     );
-    while ((await job.run((tx) => importGroup(tx, tenantId, jobId))) > 0);
+    while ((await job.run((tx) => importGroup(tx, tenantId, jobId), LONG)) > 0);
   });
 
-/** After the last retry. The rows that were added stay, and a new start goes on from there. */
-export const importFailed = (db: PrismaClient, tenantId: string, jobId: string) =>
-  withInstitute(db, tenantId, (tx) =>
+/**
+ * Tells the person who waits, when no retry is left. The rows that were added stay, and a
+ * new start goes on from there.
+ */
+export async function importGivenUp(
+  db: PrismaClient,
+  { data, attemptsMade, opts }: Pick<Job, 'data' | 'attemptsMade' | 'opts'>,
+  error: Error,
+): Promise<void> {
+  const job = jobSchema.safeParse(data).data;
+  const id = payloadSchema.safeParse(job?.payload).data?.jobId;
+  const last = error instanceof UnrecoverableError || attemptsMade >= (opts.attempts ?? 1);
+  if (!last || job?.type !== STUDENT_IMPORT || !id) return;
+  const { tenantId } = job;
+  await withInstitute(db, tenantId, (tx) =>
     tx.job.updateMany({
-      where: { tenantId, id: jobId, status: { in: ['waiting', 'running'] } },
+      where: { tenantId, id, status: { in: ['waiting', 'running'] } },
       data: { status: 'failed' },
     }),
   );
+}
 
 /** The number of rows that were worked on. */
 export async function importGroup(tx: Transaction, tenantId: string, jobId: string) {
