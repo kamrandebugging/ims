@@ -12,6 +12,8 @@ export {
 export {
   acceptedSchema,
   authenticatorKeySchema,
+  codeRequestSchema,
+  codeVerifySchema,
   forgotPasswordSchema,
   loginResultSchema,
   loginSchema,
@@ -20,6 +22,8 @@ export {
   secondFactorSchema,
   signedInSchema,
   totpSetupSchema,
+  type CodeRequest,
+  type CodeVerify,
   type Login,
   type LoginResult,
   type ResetPassword,

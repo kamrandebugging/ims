@@ -20,6 +20,8 @@ export interface World {
   changeRole(person: Person, role: StaffRole): Promise<void>;
   /** The messages queued for one phone number or address, oldest first. */
   messagesTo(recipient: string): Promise<Message[]>;
+  /** Makes every code for this number too old. */
+  expireCodes(phone: string): Promise<unknown>;
   /** Forgets all counted attempts. */
   resetLimits(): Promise<unknown>;
   /** Everything stored about the person and their codes, as text. */
@@ -310,6 +312,132 @@ export function loginScenarios(world: World): void {
       for (let attempt = 1; attempt <= 30; attempt += 1) await unknown(attempt);
 
       expect((await unknown(31)).status).toBe(429);
+    });
+  });
+
+  describe('code of a parent or student', () => {
+    const ask = (phone: string) => post('otp/request', { phone });
+    const verify = (phone: string, code: string) => post('otp/verify', { phone, code });
+
+    const askedCode = async (person: Person) => {
+      expect((await ask(person.phone)).status).toBe(202);
+      return lastCode(person);
+    };
+
+    it.each(['parent', 'student'] as const)('signs a %s in without a password', async (role) => {
+      const person = await world.addPerson(role, null);
+      const code = await askedCode(person);
+
+      const done = await verify(person.phone, code);
+
+      expect(done.status).toBe(200);
+      expect(done.body).toEqual({ status: 'signed_in' });
+    });
+
+    it('accepts the number as people type it', async () => {
+      const person = await world.addPerson('parent', null);
+      const local = `0${person.phone.slice(3, 6)} ${person.phone.slice(6)}`;
+
+      expect((await ask(local)).status).toBe(202);
+
+      expect((await verify(local, await lastCode(person))).status).toBe(200);
+    });
+
+    it('answers the same for an unknown number, and for staff, and sends nothing', async () => {
+      const teacher = await world.addPerson('teacher', PASSWORD);
+      const nobody = await world.addPerson(null, null);
+
+      for (const phone of [teacher.phone, nobody.phone, '+920000000000']) {
+        const response = await ask(phone);
+        expect(response.status).toBe(202);
+        expect(response.body).toEqual({ status: 'accepted' });
+      }
+      await expect(world.messagesTo(teacher.phone)).resolves.toHaveLength(0);
+      await expect(world.messagesTo(nobody.phone)).resolves.toHaveLength(0);
+    });
+
+    it('takes a correct code once, and refuses a wrong one', async () => {
+      const person = await world.addPerson('parent', null);
+      const code = await askedCode(person);
+
+      expect((await verify(person.phone, wrong(code))).body.code).toBe('INVALID_CODE');
+      expect((await verify(person.phone, code)).status).toBe(200);
+      expect((await verify(person.phone, code)).body.code).toBe('INVALID_CODE');
+    });
+
+    it('refuses a code that is too old', async () => {
+      const person = await world.addPerson('parent', null);
+      const code = await askedCode(person);
+      await world.expireCodes(person.phone);
+
+      expect((await verify(person.phone, code)).status).toBe(401);
+    });
+
+    it('accepts only the newest code', async () => {
+      const person = await world.addPerson('parent', null);
+      const old = await askedCode(person);
+      const fresh = await askedCode(person);
+
+      if (old !== fresh) expect((await verify(person.phone, old)).status).toBe(401);
+      expect((await verify(person.phone, fresh)).status).toBe(200);
+    });
+
+    it('lets one of two requests with the same code at the same moment in', async () => {
+      const person = await world.addPerson('parent', null);
+      const code = await askedCode(person);
+
+      const both = await Promise.all([verify(person.phone, code), verify(person.phone, code)]);
+
+      expect(both.map(({ status }) => status).sort()).toEqual([200, 401]);
+    });
+
+    it('does not take a code meant for the second step of a teacher', async () => {
+      const teacher = await world.addPerson('teacher', PASSWORD);
+      await login(teacher);
+
+      expect((await verify(teacher.phone, await lastCode(teacher))).status).toBe(401);
+    });
+
+    it('sends no fourth code, for a known and an unknown number alike', async () => {
+      const person = await world.addPerson('parent', null);
+      for (const phone of [person.phone, '+920000000001']) {
+        for (let attempt = 1; attempt <= 3; attempt += 1) {
+          expect((await ask(phone)).status).toBe(202);
+        }
+        const refused = await ask(phone);
+        expect(refused.status).toBe(429);
+        expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+      }
+      await expect(world.messagesTo(person.phone)).resolves.toHaveLength(3);
+    });
+
+    it('kills the code after five wrong tries', async () => {
+      const person = await world.addPerson('parent', null);
+      const code = await askedCode(person);
+      for (let attempt = 1; attempt <= 5; attempt += 1) await verify(person.phone, wrong(code));
+      expect((await verify(person.phone, code)).status).toBe(429);
+
+      // Even when the counter in Redis is lost.
+      await world.resetLimits();
+
+      expect((await verify(person.phone, code)).status).toBe(401);
+    });
+
+    it('limits one address over many numbers', async () => {
+      const numbered = (n: number) => ask(`+9200099${String(n).padStart(5, '0')}`);
+      for (let attempt = 1; attempt <= 30; attempt += 1) await numbered(attempt);
+
+      expect((await numbered(31)).status).toBe(429);
+    });
+
+    it('stores the code only as a hash', async () => {
+      const person = await world.addPerson('parent', null);
+      const code = await askedCode(person);
+
+      const stored = await world.stored(person);
+
+      expect(stored).toContain('codeHash');
+      expect(stored).not.toMatch(new RegExp(`(?<![0-9a-f])${code}(?![0-9a-f])`));
     });
   });
 

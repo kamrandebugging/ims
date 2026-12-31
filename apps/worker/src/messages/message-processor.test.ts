@@ -70,6 +70,16 @@ describe('a queued message', () => {
     expect(sent).toEqual([message]);
   });
 
+  it('goes to the email address when the phone cannot be reached', async () => {
+    const { sent, run, failOnce } = setUp();
+    const withEmail = { ...message, fallback: 'parent@example.test' };
+    failOnce();
+
+    await run(job(seal(key, JSON.stringify(withEmail))));
+
+    expect(sent).toEqual([{ ...message, to: { email: 'parent@example.test' } }]);
+  });
+
   it('that cannot be read is never retried, and its content is not named', async () => {
     const { sent, run } = setUp();
     const wrongKey = seal(deriveKey('x'.repeat(32), 'message'), JSON.stringify(message));

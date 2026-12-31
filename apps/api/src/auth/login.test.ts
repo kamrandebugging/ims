@@ -67,6 +67,8 @@ const world: World = {
     });
     return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === recipient));
   },
+  expireCodes: (phone) =>
+    db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
   resetLimits: () => redis.flushdb(),
   stored: () =>
     Promise.resolve(

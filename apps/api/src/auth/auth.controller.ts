@@ -3,6 +3,8 @@ import { ApiAcceptedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   acceptedSchema,
   authenticatorKeySchema,
+  codeRequestSchema,
+  codeVerifySchema,
   forgotPasswordSchema,
   loginResultSchema,
   loginSchema,
@@ -11,10 +13,13 @@ import {
   secondFactorSchema,
   signedInSchema,
   totpSetupSchema,
+  type CodeRequest,
+  type CodeVerify,
   type Login,
   type ResetPassword,
   type SecondFactor,
 } from '@ims/contracts';
+import { CodeLoginService } from './code-login.service.js';
 import { cookie, DEVICE_COOKIE, readCookie } from './cookies.js';
 import { LoginService, TRUSTED_DAYS } from './login.service.js';
 import { PasswordResetService } from './password-reset.service.js';
@@ -35,6 +40,7 @@ export class AuthController {
   constructor(
     @Inject(LoginService) private readonly logins: LoginService,
     @Inject(PasswordResetService) private readonly resets: PasswordResetService,
+    @Inject(CodeLoginService) private readonly codeLogins: CodeLoginService,
   ) {}
 
   @Post('login')
@@ -68,6 +74,29 @@ export class AuthController {
       const seconds = TRUSTED_DAYS * 86_400;
       response.setHeader('Set-Cookie', cookie(DEVICE_COOKIE, deviceToken, seconds));
     }
+    return { status: 'signed_in' as const };
+  }
+
+  @Post('otp/request')
+  @HttpCode(202)
+  @ApiAcceptedResponse({ standardSchema: acceptedSchema })
+  async requestCode(
+    @Body({ schema: codeRequestSchema }) body: CodeRequest,
+    @Req() request: HttpRequest,
+  ) {
+    await this.codeLogins.request(body, addressOf(request));
+    return { status: 'accepted' as const };
+  }
+
+  @Post('otp/verify')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: signedInSchema })
+  async verifyCode(
+    @Body({ schema: codeVerifySchema }) body: CodeVerify,
+    @Req() request: HttpRequest,
+  ) {
+    await this.codeLogins.verify(body, addressOf(request));
     return { status: 'signed_in' as const };
   }
 

@@ -22,6 +22,17 @@ const RETRIES: Record<QueueName, JobsOptions> = {
   scheduled: growing(3, MINUTE),
 };
 
+/** Messages that a person is waiting for right now. */
+const URGENT = new Set(['login.code', 'password.reset']);
+
+/**
+ * In the messages queue an urgent message has no priority number, which BullMQ takes
+ * before every numbered one. So a login code never waits behind a long list of notices.
+ */
+export function priorityOf(queue: QueueName, type: string): JobsOptions {
+  return queue === 'messages' && !URGENT.has(type) ? { priority: 10 } : {};
+}
+
 export function jobOptions(queue: QueueName): JobsOptions {
   return {
     ...RETRIES[queue],

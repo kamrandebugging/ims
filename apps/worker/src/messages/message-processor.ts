@@ -1,4 +1,4 @@
-import { messageSchema } from '@ims/contracts';
+import { type Message, messageSchema } from '@ims/contracts';
 import type { PrismaClient } from '@ims/db';
 import { open } from '@ims/server';
 import { UnrecoverableError } from 'bullmq';
@@ -19,6 +19,17 @@ function read(key: Buffer, sealed: unknown) {
   }
 }
 
+/** Tries the phone first. When that fails and there is an email address, uses it. */
+async function deliver(provider: MessageProvider, message: Message): Promise<void> {
+  const { fallback, ...first } = message;
+  try {
+    await provider.send(first);
+  } catch (error) {
+    if (!fallback) throw error;
+    await provider.send({ ...first, to: { email: fallback } });
+  }
+}
+
 /**
  * Delivers one queued message. The event is claimed before it is sent, so two runs of the
  * same job, also at the same moment, send it once.
@@ -34,7 +45,7 @@ export const messageProcessor = (
     const sent = `message:sent:${data.eventId}`;
     if (!(await redis.set(sent, '1', 'EX', CLAIM_SECONDS, 'NX'))) return;
     try {
-      await provider.send(message);
+      await deliver(provider, message);
     } catch (error) {
       // Free again, so the retry of the queue can send it.
       await redis.del(sent);

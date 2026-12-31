@@ -4,6 +4,7 @@ import { addOutboxEvent, PrismaClient, withInstitute } from '@ims/db';
 import { keyedHash, sameText, seal } from '@ims/server';
 import { randomInt } from 'node:crypto';
 import { Keys } from './keys.js';
+import { addressOf, type Contact } from './staff.js';
 
 export const CODE_MINUTES = 5;
 /** Wrong tries allowed for one code. */
@@ -37,8 +38,8 @@ export class LoginCodes {
   ) {}
 
   /** Makes a new code, cancels the earlier ones and queues the message. */
-  async send(to: Message['to'], purpose: Purpose, tenantId: string): Promise<void> {
-    const recipient = 'phone' in to ? to.phone : to.email;
+  async send(contact: Contact, purpose: Purpose, tenantId: string): Promise<void> {
+    const recipient = addressOf(contact);
     const code = randomInt(1_000_000).toString().padStart(6, '0');
 
     await withInstitute(this.db, tenantId, async (tx) => {
@@ -55,7 +56,7 @@ export class LoginCodes {
         },
       });
       await queueMessage(tx, this.keys, tenantId, 'login.code', {
-        to,
+        ...contact,
         template: 'login_code',
         values: { code, minutes: `${CODE_MINUTES}` },
       });
