@@ -80,6 +80,7 @@ pnpm test:integration
 - **Logs:** use the NestJS `Logger`. Lines are JSON with the request number; phone numbers and secrets are removed.
 
 - **Institute data:** read and write it only inside `withInstitute(db, tenantId, ...)` from `@ims/db`. In the worker, build job handlers with `instituteProcessor`. A query without an institute fails.
+- **Audit:** for a change an institute must be able to trace (fees, attendance corrections, permissions, support access), call `recordAudit(tx, ...)` from `@ims/db` in the same transaction.
 - **Events:** work that happens after a change (a message, a receipt) is saved with `addOutboxEvent` from `@ims/db`, inside the same transaction as the change. Never add a job to a queue directly. The worker sends the event, also after Redis was down. Put ids in the payload, never names or phone numbers, and write every job handler so that running it twice does nothing new.
 
 Outside production, the API documentation is at <http://localhost:3001/api/v1/docs>.

@@ -42,3 +42,4 @@ export {
   type Reauthenticate,
   type SwitchInstitute,
 } from './session.js';
+export { auditEntrySchema, type AuditEntry } from './audit.js';

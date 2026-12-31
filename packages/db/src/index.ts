@@ -2,12 +2,14 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from './generated/prisma/client.js';
 
 export type {
+  AuditActor,
   MembershipRole,
   MembershipStatus,
   Prisma,
   TenantStatus,
   TenantType,
 } from './generated/prisma/client.js';
+export { recordAudit } from './audit.js';
 export { withInstitute } from './institute.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';

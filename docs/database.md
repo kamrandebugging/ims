@@ -34,6 +34,10 @@ Row-Level Security is forced, so it also holds the migration user, which has no 
 
 Before an institute is chosen, the login lists a person's institutes with `findOwnMemberships`. It reads as `ims_auth`, which sees only the rows of that one person. Do not use it for anything else.
 
+## Audit log
+
+Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.
+
 ## Every new table
 
 - IDs are `uuidv7()`. Times are `timestamptz`. Money is `bigint` in paisa.

@@ -56,6 +56,7 @@ model Tenant {
 
   branches     Branch[]
   outboxEvents OutboxEvent[]
+  auditLogs    AuditLog[]
   memberships  Membership[]
 
   @@map("tenants")
@@ -90,6 +91,7 @@ model User {
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships Membership[]
+  auditLogs   AuditLog[]
 
   authenticator  Authenticator?
   trustedDevices TrustedDevice[]
@@ -258,4 +260,38 @@ model RefreshToken {
 
   @@index([sessionId])
   @@map("refresh_tokens")
+}
+
+// Who did it: a member, our support team, or the worker on its own.
+enum AuditActor {
+  user
+  support
+  worker
+
+  @@map("audit_actor")
+}
+
+// The history of important changes. The application can only add to it and read it.
+model AuditLog {
+  id          String     @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  tenant      Tenant     @relation(fields: [tenantId], references: [id])
+  actorType   AuditActor @map("actor_type")
+  actorUserId String?    @map("actor_user_id") @db.Uuid
+  actor       User?      @relation(fields: [actorUserId], references: [id])
+  action      String
+  recordType  String     @map("record_type")
+  recordId    String     @map("record_id") @db.Uuid
+  oldValue    Json?      @map("old_value") @db.JsonB
+  newValue    Json?      @map("new_value") @db.JsonB
+  reason      String?
+  requestId   String?    @map("request_id")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  // created_at is in the key, so the table can later be split by month.
+  @@id([id, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, actorUserId, createdAt])
+  @@index([tenantId, recordType, recordId, createdAt])
+  @@map("audit_logs")
 }
