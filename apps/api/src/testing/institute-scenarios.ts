@@ -310,7 +310,7 @@ export function logoScenarios(world: InstituteWorld): void {
       const { cookie } = await owner();
       const picture = png(40, 40);
       const { fileId, upload } = await send(cookie, picture);
-      const page = Buffer.from('<script>alert(1)</script>'.padEnd(picture.length));
+      const page = Buffer.from('<html>not a picture</html>'.padEnd(picture.length));
       expect(page.length).toBe(picture.length);
       await world.atStorage('PUT', upload.url, page, 'image/png');
 
