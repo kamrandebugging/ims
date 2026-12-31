@@ -163,6 +163,7 @@ export class BatchesService {
     // Other batches of the same teachers, for the warnings.
     const theirs = await tx.batch.findMany({
       where: { tenantId, status: 'active', teacherId: { in: pick('teacherId').id.in } },
+      orderBy: { id: 'asc' },
     });
     const ids = rows.map(({ id }) => id);
     const times = await tx.batchTime.findMany({

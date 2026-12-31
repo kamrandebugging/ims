@@ -1,5 +1,14 @@
 import { today } from '@ims/contracts';
-import type { Batch, BatchList, Course, CourseList, Subject, SubjectList } from '@ims/contracts';
+import type {
+  Batch,
+  BatchList,
+  Course,
+  CourseList,
+  Enrollment,
+  EnrollmentList,
+  Subject,
+  SubjectList,
+} from '@ims/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { InstituteWorld } from './institute-scenarios.js';
 import { studentClient } from './student-scenarios.js';
@@ -262,6 +271,159 @@ export function batchScenarios(world: InstituteWorld): void {
         capacity: 2,
         places: { used: 2, free: 0 },
       });
+    });
+  });
+}
+
+export function enrollmentScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = academicClient(world);
+  const { school, addBatch, readBatch, person, owner, add, profile, names, post, patch, get } =
+    client;
+  const enroll = async (cookie: string, batchId: string, studentId: string, more: object = {}) => {
+    const path = `batches/${batchId}/enrollments`;
+    const { status, body } = await post(path, { studentId, ...more }, cookie);
+    return { status, body: body as unknown as Enrollment & { code?: string } };
+  };
+  const inBatch = async (cookie: string, batchId: string, query = '') =>
+    ((await get(`batches/${batchId}/enrollments${query}`, cookie)).body as EnrollmentList).data;
+
+  describe('enrolments', () => {
+    it('move with a date and a reason, and the old one stays', async () => {
+      const at = await school();
+      const [morning, evening] = [
+        (await addBatch(at)).body,
+        (await addBatch(at, { name: 'Evening' })).body,
+      ];
+      const child = (await add(at.cookie, at.branchId, 'One Child')).body;
+      const joined = await enroll(at.cookie, morning.id, child.id, { startedOn: daysFromNow(-30) });
+      expect(joined).toMatchObject({
+        status: 201,
+        body: { student: { name: 'One Child' }, status: 'active', startedOn: daysFromNow(-30) },
+      });
+      expect((await enroll(at.cookie, morning.id, child.id)).body.code).toBe('ALREADY_ENROLLED');
+
+      const move = { batchId: evening.id, date: daysFromNow(-1), reason: 'Another time' };
+      const path = `enrollments/${joined.body.id}/transfer`;
+      const moved = await post(path, move, at.cookie);
+      expect(moved).toMatchObject({
+        status: 201,
+        body: { batchId: evening.id, status: 'active', startedOn: daysFromNow(-1) },
+      });
+      expect((await post(path, move, at.cookie)).body).toMatchObject({ code: 'ENROLLMENT_ENDED' });
+
+      expect((await profile(at.cookie, child.id)).enrollments).toMatchObject([
+        {
+          id: joined.body.id,
+          batchName: 'Morning',
+          status: 'transferred',
+          startedOn: daysFromNow(-30),
+          endedOn: daysFromNow(-1),
+          reason: 'Another time',
+        },
+        { batchName: 'Evening', status: 'active', endedOn: null },
+      ]);
+      expect(await inBatch(at.cookie, morning.id)).toEqual([]);
+      expect(await inBatch(at.cookie, morning.id, '?status=all')).toHaveLength(1);
+      expect(await inBatch(at.cookie, evening.id)).toHaveLength(1);
+      expect((await readBatch(at.cookie, morning.id)).places.used).toBe(0);
+      expect((await world.auditRows(at.id)).at(-1)).toMatchObject({
+        action: 'enrollment.transfer',
+        oldValue: { batchId: morning.id },
+        newValue: { batchId: evening.id, reason: 'Another time' },
+      });
+    });
+
+    it('never fill a batch above its capacity, also at the same moment', async () => {
+      const at = await school();
+      const small = (await addBatch(at, { capacity: 2 })).body;
+      const wide = (await addBatch(at, { name: 'Wide' })).body;
+      const children: string[] = [];
+      for (const name of ['One Child', 'Two Child', 'Three Child', 'Four Child']) {
+        children.push((await add(at.cookie, at.branchId, name)).body.id);
+      }
+      const waiting = await enroll(at.cookie, wide.id, children[3]!);
+      const answers = await Promise.all([
+        ...children.slice(0, 3).map((id) => enroll(at.cookie, small.id, id)),
+        post(
+          `enrollments/${waiting.body.id}/transfer`,
+          { batchId: small.id, reason: 'Moves' },
+          at.cookie,
+        ),
+      ]);
+      expect(answers.map(({ status }) => status).sort()).toEqual([201, 201, 422, 422]);
+      expect(answers.find(({ status }) => status === 422)!.body).toMatchObject({
+        code: 'BATCH_FULL',
+      });
+      expect((await readBatch(at.cookie, small.id)).places).toEqual({ used: 2, free: 0 });
+      // Whoever did not get a place is still where they were.
+      const all = await inBatch(at.cookie, wide.id, '?status=all');
+      const moved = answers[3]!.status === 201;
+      expect(all.map(({ status }) => status)).toEqual([moved ? 'transferred' : 'active']);
+    });
+
+    it('end when a student leaves the batch or the institute', async () => {
+      const at = await school();
+      const batch = (await addBatch(at)).body;
+      const child = (await add(at.cookie, at.branchId, 'One Child')).body;
+      const first = (await enroll(at.cookie, batch.id, child.id)).body;
+      const leave = (date?: string) =>
+        post(`enrollments/${first.id}/leave`, { date, reason: 'Moved away' }, at.cookie);
+      expect((await leave(daysFromNow(2))).body).toMatchObject({ code: 'WRONG_DAY' });
+      expect((await leave()).body).toMatchObject({ status: 'left', endedOn: daysFromNow(0) });
+
+      expect((await enroll(at.cookie, batch.id, child.id)).status).toBe(201);
+      await patch(`students/${child.id}`, { status: 'left' }, at.cookie);
+      const all = await inBatch(at.cookie, batch.id, '?status=all');
+      expect(all.map(({ status }) => status)).toEqual(['left', 'left']);
+      expect((await enroll(at.cookie, batch.id, child.id)).body.code).toBe('STUDENT_LEFT');
+    });
+
+    it('keep the student and the batch in one branch', async () => {
+      const at = await school();
+      const south = (await post('branches', { name: 'South' }, at.cookie)).body['id'] as string;
+      const [north, there] = [
+        (await addBatch(at)).body,
+        (await addBatch(at, { name: 'There', branchId: south })).body,
+      ];
+      const child = (await add(at.cookie, at.branchId, 'One Child')).body;
+      expect((await enroll(at.cookie, there.id, child.id)).body.code).toBe('OTHER_BRANCH');
+      const { id } = (await enroll(at.cookie, north.id, child.id)).body;
+      const change = await patch(`students/${child.id}`, { branchId: south }, at.cookie);
+      expect(change.body).toMatchObject({ code: 'STILL_ENROLLED' });
+      const move = { batchId: there.id, reason: 'New home' };
+      expect((await post(`enrollments/${id}/transfer`, move, at.cookie)).status).toBe(201);
+      expect(await profile(at.cookie, child.id)).toMatchObject({ branchId: south });
+    });
+
+    it('are refused for closed batches, wrong days and other people', async () => {
+      const at = await school();
+      const batch = (await addBatch(at)).body;
+      const child = (await add(at.cookie, at.branchId, 'One Child')).body;
+      for (const startedOn of [daysFromNow(-61), daysFromNow(201)]) {
+        const answer = await enroll(at.cookie, batch.id, child.id, { startedOn });
+        expect(answer.body.code).toBe('WRONG_DAY');
+      }
+      const teacher = await person(at.id, 'teacher');
+      await patch(`batches/${batch.id}`, { teacherId: teacher.id }, at.cookie);
+      expect((await enroll(teacher.cookie, batch.id, child.id)).status).toBe(403);
+      expect(await names(teacher.cookie)).toEqual([]);
+      const joined = (await enroll(at.cookie, batch.id, child.id)).body;
+      expect(await names(teacher.cookie)).toEqual(['One Child']);
+      expect(await inBatch(teacher.cookie, batch.id)).toMatchObject([{ id: joined.id }]);
+
+      const outside = [(await owner()).cookie, (await person(at.id, 'admin', [])).cookie];
+      for (const cookie of outside) {
+        expect((await enroll(cookie, batch.id, child.id)).status).toBe(404);
+        const body = { batchId: batch.id, reason: 'Moves' };
+        expect((await post(`enrollments/${joined.id}/transfer`, body, cookie)).status).toBe(404);
+        expect((await get(`batches/${batch.id}/enrollments`, cookie)).status).toBe(404);
+      }
+      await patch(`batches/${batch.id}`, { status: 'inactive' }, at.cookie);
+      const next = (await add(at.cookie, at.branchId, 'Two Child')).body;
+      expect((await enroll(at.cookie, batch.id, next.id)).body.code).toBe('BATCH_CLOSED');
     });
   });
 }

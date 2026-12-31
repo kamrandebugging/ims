@@ -6,12 +6,14 @@ import { BatchesController } from './batches.controller.js';
 import { BatchesService } from './batches.service.js';
 import { CoursesController } from './courses.controller.js';
 import { CoursesService } from './courses.service.js';
+import { EnrollmentsController } from './enrollments.controller.js';
+import { EnrollmentsService } from './enrollments.service.js';
 import { SubjectsController } from './subjects.controller.js';
 
 /** What is taught, to which group and when. */
 @Module({
   imports: [AuthModule],
-  controllers: [BatchesController, CoursesController, SubjectsController],
-  providers: [BatchesService, CoursesService, AuditTrail, LogContext],
+  controllers: [BatchesController, CoursesController, EnrollmentsController, SubjectsController],
+  providers: [BatchesService, CoursesService, EnrollmentsService, AuditTrail, LogContext],
 })
 export class AcademicsModule {}
