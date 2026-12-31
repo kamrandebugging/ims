@@ -11,11 +11,12 @@ import { LIMITS, RateLimiter } from './rate-limiter.js';
 import { addressOf, contactOf, secondStepOf, staffMemberships, type SecondStep } from './staff.js';
 import { readTicket, signTicket, type Ticket } from './ticket.js';
 import { authenticatorUri, matchTotp, newAuthenticatorSecret } from './totp.js';
+import { SessionService, type Tokens } from '../session/session.service.js';
 
 /** How long a device is not asked for the second step again. */
 export const TRUSTED_DAYS = 30;
 
-/** The two steps of a staff login. Session cookies are added by story 09. */
+/** The two steps of a staff login. A session starts only when both are passed. */
 @Injectable()
 export class LoginService {
   constructor(
@@ -23,6 +24,7 @@ export class LoginService {
     @Inject(Keys) private readonly keys: Keys,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(LoginCodes) private readonly codes: LoginCodes,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   /** Step one: the password. It never signs anyone in from a device that is not trusted. */
@@ -30,7 +32,7 @@ export class LoginService {
     { identifier, password }: Login,
     address: string,
     deviceToken: string | undefined,
-  ): Promise<LoginResult> {
+  ): Promise<LoginResult & { tokens?: Tokens }> {
     const who = readIdentifier(identifier);
     const account = 'email' in who ? who.email : who.phone;
     await this.limiter.attempt(LIMITS.loginAddress, address);
@@ -48,7 +50,7 @@ export class LoginService {
 
     if (await this.isTrusted(user.id, method, deviceToken)) {
       await this.limiter.clear(LIMITS.loginAccount, account);
-      return { status: 'signed_in' };
+      return { status: 'signed_in', tokens: await this.sessions.start(user.id, 'password') };
     }
 
     const ticket = signTicket(this.keys.ticket, {
@@ -94,7 +96,7 @@ export class LoginService {
   async secondFactor(
     { ticket: ticketText, code, trustDevice }: SecondFactor,
     address: string,
-  ): Promise<{ deviceToken?: string }> {
+  ): Promise<{ tokens: Tokens; deviceToken?: string }> {
     await this.limiter.attempt(LIMITS.secondFactorAddress, address);
     const { ticket, user } = await this.readStep(ticketText);
     await this.limiter.attempt(LIMITS.secondFactorAccount, user.id);
@@ -110,7 +112,8 @@ export class LoginService {
     for (const account of [user.email, user.phone]) {
       if (account) await this.limiter.clear(LIMITS.loginAccount, account);
     }
-    if (!trustDevice) return {};
+    const tokens = await this.sessions.start(user.id, 'password');
+    if (!trustDevice) return { tokens };
 
     const deviceToken = randomToken();
     await this.db.trustedDevice.create({
@@ -121,7 +124,7 @@ export class LoginService {
         expiresAt: new Date(Date.now() + TRUSTED_DAYS * 86_400_000),
       },
     });
-    return { deviceToken };
+    return { tokens, deviceToken };
   }
 
   /** The ticket, when it is genuine and the password has not changed since. */

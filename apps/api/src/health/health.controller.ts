@@ -2,7 +2,9 @@ import { Controller, Get, Inject, Logger, ServiceUnavailableException } from '@n
 import { ApiOkResponse } from '@nestjs/swagger';
 import { healthSchema, type Health } from '@ims/contracts';
 import { PrismaClient } from '@ims/db';
+import { Public } from '../session/decorators.js';
 
+@Public()
 @Controller('health')
 export class HealthController {
   private readonly logger = new Logger(HealthController.name);

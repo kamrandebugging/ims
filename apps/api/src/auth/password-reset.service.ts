@@ -6,6 +6,7 @@ import { ENV, type Env } from '../env.js';
 import { readIdentifier } from './identifier.js';
 import { Keys } from './keys.js';
 import { queueMessage } from './login-codes.js';
+import { SessionService } from '../session/session.service.js';
 import { hashPassword, passwordProblem } from './password.js';
 import { LIMITS, RateLimiter } from './rate-limiter.js';
 import { contactOf, staffMemberships } from './staff.js';
@@ -27,6 +28,7 @@ export class PasswordResetService {
     @Inject(Keys) private readonly keys: Keys,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(ENV) private readonly env: Env,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   /** Sends a link to a staff account. The caller learns nothing about who has one. */
@@ -92,5 +94,6 @@ export class PasswordResetService {
       });
       await tx.trustedDevice.deleteMany({ where: { userId: found.userId } });
     });
+    await this.sessions.endAll(found.userId);
   }
 }

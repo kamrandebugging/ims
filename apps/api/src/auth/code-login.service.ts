@@ -6,11 +6,11 @@ import { readIdentifier } from './identifier.js';
 import { LoginCodes } from './login-codes.js';
 import { LIMITS, RateLimiter } from './rate-limiter.js';
 import { contactOf, familyMemberships } from './staff.js';
+import { SessionService, type Tokens } from '../session/session.service.js';
 
 /**
  * The login of parents and students: a code to the phone number. It never gives access to
- * a staff role, which needs the password and the second step. Session cookies are added by
- * story 09, limited to the parent and student memberships.
+ * a staff role, which needs the password and the second step.
  */
 @Injectable()
 export class CodeLoginService {
@@ -18,6 +18,7 @@ export class CodeLoginService {
     @Inject(PrismaClient) private readonly db: PrismaClient,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(LoginCodes) private readonly codes: LoginCodes,
+    @Inject(SessionService) private readonly sessions: SessionService,
   ) {}
 
   /** Sends a code when the number belongs to a parent or student. The caller cannot tell. */
@@ -36,7 +37,7 @@ export class CodeLoginService {
   }
 
   /** Signs the person in with the newest code, once. */
-  async verify({ phone, code }: CodeVerify, address: string): Promise<{ userId: string }> {
+  async verify({ phone, code }: CodeVerify, address: string): Promise<Tokens> {
     const number = phoneOf(phone);
     await this.limiter.attempt(LIMITS.codeVerifyAddress, address);
     await this.limiter.attempt(LIMITS.codeVerifyPhone, number);
@@ -47,7 +48,7 @@ export class CodeLoginService {
     if (!user || (await familyMemberships(this.db, user.id)).length === 0) throw invalidCode();
 
     await this.limiter.clear(LIMITS.codeVerifyPhone, number);
-    return { userId: user.id };
+    return this.sessions.start(user.id, 'code');
   }
 }
 

@@ -19,6 +19,8 @@ import {
   type ResetPassword,
   type SecondFactor,
 } from '@ims/contracts';
+import { Public } from '../session/decorators.js';
+import { sessionCookies } from '../session/session-cookies.js';
 import { CodeLoginService } from './code-login.service.js';
 import { cookie, DEVICE_COOKIE, readCookie } from './cookies.js';
 import { LoginService, TRUSTED_DAYS } from './login.service.js';
@@ -30,11 +32,13 @@ interface HttpRequest {
   headers: { cookie?: string };
 }
 interface HttpResponse {
-  setHeader(name: string, value: string): void;
+  setHeader(name: string, value: string | string[]): void;
 }
 
 const addressOf = (request: HttpRequest) => request.ip ?? 'unknown';
 
+/** The login steps. All public: they are how a session starts. */
+@Public()
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -47,9 +51,15 @@ export class AuthController {
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: loginResultSchema })
-  login(@Body({ schema: loginSchema }) body: Login, @Req() request: HttpRequest) {
+  async login(
+    @Body({ schema: loginSchema }) body: Login,
+    @Req() request: HttpRequest,
+    @Res({ passthrough: true }) response: HttpResponse,
+  ) {
     const device = readCookie(request.headers.cookie, DEVICE_COOKIE);
-    return this.logins.login(body, addressOf(request), device);
+    const { tokens, ...result } = await this.logins.login(body, addressOf(request), device);
+    if (tokens) response.setHeader('Set-Cookie', sessionCookies(tokens));
+    return result;
   }
 
   @Post('totp/setup')
@@ -69,11 +79,12 @@ export class AuthController {
     @Req() request: HttpRequest,
     @Res({ passthrough: true }) response: HttpResponse,
   ) {
-    const { deviceToken } = await this.logins.secondFactor(body, addressOf(request));
+    const { deviceToken, tokens } = await this.logins.secondFactor(body, addressOf(request));
+    const cookies = sessionCookies(tokens);
     if (deviceToken) {
-      const seconds = TRUSTED_DAYS * 86_400;
-      response.setHeader('Set-Cookie', cookie(DEVICE_COOKIE, deviceToken, seconds));
+      cookies.push(cookie(DEVICE_COOKIE, deviceToken, TRUSTED_DAYS * 86_400));
     }
+    response.setHeader('Set-Cookie', cookies);
     return { status: 'signed_in' as const };
   }
 
@@ -95,8 +106,10 @@ export class AuthController {
   async verifyCode(
     @Body({ schema: codeVerifySchema }) body: CodeVerify,
     @Req() request: HttpRequest,
+    @Res({ passthrough: true }) response: HttpResponse,
   ) {
-    await this.codeLogins.verify(body, addressOf(request));
+    const tokens = await this.codeLogins.verify(body, addressOf(request));
+    response.setHeader('Set-Cookie', sessionCookies(tokens));
     return { status: 'signed_in' as const };
   }
 
