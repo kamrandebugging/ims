@@ -18,6 +18,11 @@ services:
       CACHE_REDIS_URL: redis://redis-cache:6379
       # Random for each run of the image check (infra/scripts/check-images.mjs).
       AUTH_SECRET: ${CHECK_SECRET:-}
+      # Files are not used by the check. This address can never exist.
+      R2_ENDPOINT: https://storage.invalid
+      R2_BUCKET: ims-files
+      R2_ACCESS_KEY_ID: check
+      R2_SECRET_ACCESS_KEY: ${CHECK_SECRET:-}
       MESSAGE_SECRET: ${CHECK_SECRET:-}
     healthcheck:
       <<: *ready

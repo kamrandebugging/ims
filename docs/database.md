@@ -44,6 +44,12 @@ The code is sent before the institute exists. Its event in `outbox_events` there
 
 A branch is never deleted. It becomes `inactive`, so its records stay readable, and the application has no right to remove one. At least one branch stays active. Names differ within an institute, also in capitals. A rule over several rows, like these, first calls `lockInstitute`, so two changes at the same moment wait for each other.
 
+## Files
+
+The API never receives a file. `POST /files/upload-url` adds a `pending` row and returns a link to private storage (Cloudflare R2) for one PUT of the stated type and size. `POST /files/:id/complete` then reads the first copy, checks what the bytes really are, writes the checked bytes to a second place that no link can change, and makes the row `ready` or `refused`. Use a file only after `assertReady`, and show it with a link from `FilesService`, which works for 10 minutes. A new purpose needs `FILE_RULES` in `packages/contracts` and a migration for the checks on `files`.
+
+The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` made before this needs the four `R2_` lines of `apps/api/.env.example`.
+
 ## Institute settings
 
 `tenant_settings` has one row for each institute. A trigger on `tenants` adds it with the defaults of the institute's type and the approved fee defaults, and the same values are in `DEFAULT_SETTINGS` in `packages/contracts`. Change both together; a test compares them.

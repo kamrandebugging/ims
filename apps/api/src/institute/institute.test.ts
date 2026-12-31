@@ -1,4 +1,6 @@
 import { createFakeWorld } from '../testing/fake-world.js';
-import { branchScenarios } from '../testing/institute-scenarios.js';
+import { branchScenarios, logoScenarios } from '../testing/institute-scenarios.js';
 
-branchScenarios(createFakeWorld());
+const world = createFakeWorld();
+branchScenarios(world);
+logoScenarios(world);

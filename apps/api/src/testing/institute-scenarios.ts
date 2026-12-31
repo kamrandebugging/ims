@@ -1,8 +1,9 @@
-import type { Branch, BranchList, SignedUp } from '@ims/contracts';
+import type { Branch, BranchList, Institute, Me, SignedUp, UploadLink } from '@ims/contracts';
 import { randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { SessionService } from '../session/session.service.js';
+import { jpeg, png } from './images.js';
 import type { Person, StaffRole } from './login-scenarios.js';
 import { signupClient, type SignupWorld } from './signup-scenarios.js';
 
@@ -16,6 +17,13 @@ export interface AuditRow {
 export interface InstituteWorld extends SignupWorld {
   /** A new person in an institute that exists, with every branch or only some. */
   addMember(tenantId: string, role: StaffRole, branches: 'all' | string[]): Promise<Person>;
+  /** What a browser does with a storage link. */
+  atStorage(
+    method: 'GET' | 'PUT',
+    link: string,
+    content?: Buffer,
+    contentType?: string,
+  ): Promise<{ status: number; content?: Buffer; contentType?: string }>;
   /** The audit log of one institute, oldest first. */
   auditRows(tenantId: string): Promise<AuditRow[]>;
 }
@@ -195,5 +203,157 @@ export function branchScenarios(world: InstituteWorld): void {
       expect((await patch('branches/1', { name: 'Fine' }, cookie)).status).toBe(400);
       expect((await get('branches', '')).status).toBe(401);
     });
+  });
+}
+
+export function logoScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { post, get, patch, owner, member } = instituteClient(world);
+
+  const ask = async (cookie: string, sizeBytes: number, contentType = 'image/png') => {
+    const body = { purpose: 'logo', contentType, sizeBytes };
+    const answer = await post('files/upload-url', body, cookie);
+    expect(answer.status).toBe(201);
+    return answer.body as unknown as UploadLink;
+  };
+  /** The whole way of a picture: link, upload, check. */
+  const send = async (cookie: string, content: Buffer, contentType = 'image/png') => {
+    const { fileId, upload } = await ask(cookie, content.length, contentType);
+    const sent = await world.atStorage('PUT', upload.url, content, upload.headers['content-type']);
+    expect(sent.status).toBe(200);
+    return { fileId, upload, answer: await post(`files/${fileId}/complete`, {}, cookie) };
+  };
+  const institute = async (cookie: string) => (await get('institute', cookie)).body as Institute;
+
+  describe('the logo', () => {
+    it.each([
+      ['PNG', 'image/png', png(120, 60)],
+      ['JPEG', 'image/jpeg', jpeg(300, 200)],
+    ])('of an institute can be a %s, and everyone in it gets a link', async (_, type, picture) => {
+      const { id, cookie } = await owner();
+      expect(await institute(cookie)).toMatchObject({ id, logoUrl: null });
+
+      const { fileId, answer } = await send(cookie, picture, type);
+      expect(answer).toEqual({
+        status: 200,
+        body: {
+          id: fileId,
+          purpose: 'logo',
+          contentType: type,
+          sizeBytes: picture.length,
+          status: 'ready',
+        },
+      });
+      const changed = await patch('institute', { logoFileId: fileId }, cookie);
+      expect(changed.status).toBe(200);
+
+      const teacher = await member(id, 'teacher', []);
+      const { logoUrl } = (await get('me', teacher)).body as Me;
+      const shown = await world.atStorage('GET', logoUrl!);
+      expect(shown).toMatchObject({ status: 200, contentType: type });
+      expect(shown.content!.equals(picture)).toBe(true);
+
+      const log = (await world.auditRows(id)).map(({ action }) => action);
+      expect(log).toEqual(['institute.create', 'file.upload', 'institute.update']);
+
+      expect((await patch('institute', { logoFileId: null }, cookie)).body).toMatchObject({
+        logoUrl: null,
+      });
+    });
+
+    it('cannot be larger than allowed, or than its link says', async () => {
+      const { cookie } = await owner();
+      const body = { purpose: 'logo', contentType: 'image/png', sizeBytes: 1024 * 1024 + 1 };
+      expect((await post('files/upload-url', body, cookie)).status).toBe(400);
+
+      const picture = png(50, 50);
+      const { fileId, upload } = await ask(cookie, picture.length);
+      const larger = Buffer.concat([picture, Buffer.alloc(5000)]);
+      const refused = await world.atStorage('PUT', upload.url, larger, 'image/png');
+      expect(refused.status).toBe(403);
+      expect((await world.atStorage('PUT', upload.url, picture, 'text/html')).status).toBe(403);
+      expect(await post(`files/${fileId}/complete`, {}, cookie)).toMatchObject({
+        status: 409,
+        body: { code: 'FILE_NOT_UPLOADED' },
+      });
+    });
+
+    it.each([
+      ['a page that is called a picture', Buffer.from('<script>alert(1)</script>'.padEnd(99))],
+      ['a JPEG that is called a PNG', jpeg(20, 20)],
+      ['a picture that would need too much memory', png(4001, 10)],
+    ])('is refused when it is %s', async (_, content) => {
+      const { id, cookie } = await owner();
+      const { fileId, answer } = await send(cookie, content);
+      expect(answer).toMatchObject({ status: 422, body: { code: 'FILE_REFUSED' } });
+      expect((await post(`files/${fileId}/complete`, {}, cookie)).status).toBe(422);
+      expect((await patch('institute', { logoFileId: fileId }, cookie)).status).toBe(404);
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'file.upload',
+        newValue: { status: 'refused' },
+      });
+    });
+
+    it('stays as it was checked when the link is used again', async () => {
+      const { cookie } = await owner();
+      const picture = png(40, 40);
+      const { fileId, upload } = await send(cookie, picture);
+      const page = Buffer.from('<script>alert(1)</script>'.padEnd(picture.length));
+      expect(page.length).toBe(picture.length);
+      await world.atStorage('PUT', upload.url, page, 'image/png');
+
+      expect((await post(`files/${fileId}/complete`, {}, cookie)).status).toBe(200);
+      const changed = await patch('institute', { logoFileId: fileId }, cookie);
+      const shown = await world.atStorage('GET', (changed.body as Institute).logoUrl!);
+      expect(shown.content!.equals(picture)).toBe(true);
+    });
+
+    it('of another institute, or not checked yet, cannot be used', async () => {
+      const [one, two] = [await owner(), await owner()];
+      const { fileId } = await send(one.cookie, png(30, 30));
+      expect((await patch('institute', { logoFileId: fileId }, two.cookie)).status).toBe(404);
+      expect((await post(`files/${fileId}/complete`, {}, two.cookie)).status).toBe(404);
+
+      const pending = await ask(one.cookie, 10);
+      const early = await patch('institute', { logoFileId: pending.fileId }, one.cookie);
+      expect(early.status).toBe(404);
+      expect((await institute(one.cookie)).logoUrl).toBeNull();
+    });
+
+    it('is changed only by someone who manages the whole institute', async () => {
+      const { id, branchId } = await owner();
+      const body = { purpose: 'logo', contentType: 'image/png', sizeBytes: 10 };
+      const some = await member(id, 'admin', [branchId]);
+      for (const cookie of [some, await member(id, 'accountant', 'all')]) {
+        expect((await post('files/upload-url', body, cookie)).status).toBe(403);
+        expect((await post(`files/${randomUUID()}/complete`, {}, cookie)).status).toBe(403);
+        expect((await patch('institute', { name: 'Mine' }, cookie)).status).toBe(403);
+      }
+      // An admin of some branches can still read it.
+      expect((await get('institute', some)).status).toBe(200);
+    });
+  });
+
+  describe('the institute', () => {
+    it('has a new name after a change, with both names in the audit log', async () => {
+      const { id, name, cookie } = await owner('school');
+      const changed = await patch('institute', { name: 'City School' }, cookie);
+      expect(changed.body).toMatchObject({ id, name: 'City School', type: 'school' });
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'institute.update',
+        oldValue: { name },
+        newValue: { name: 'City School' },
+      });
+      expect((await get('me', cookie)).body).toMatchObject({ institute: { id } });
+    });
+
+    it.each([[{}], [{ type: 'college' }], [{ slug: 'other' }], [{ name: '' }]])(
+      'does not accept %j',
+      async (body) => {
+        expect((await patch('institute', body, (await owner()).cookie)).status).toBe(400);
+      },
+    );
   });
 }

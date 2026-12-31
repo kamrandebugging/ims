@@ -18,6 +18,10 @@ const env = readEnv({
   CACHE_REDIS_URL: 'redis://127.0.0.1:1',
   AUTH_SECRET: 'openapi-document-only-no-real-value-00000',
   MESSAGE_SECRET: 'openapi-document-only-no-real-value-00000',
+  R2_ENDPOINT: 'https://storage.invalid',
+  R2_BUCKET: 'unused',
+  R2_ACCESS_KEY_ID: 'unused',
+  R2_SECRET_ACCESS_KEY: 'openapi-document-only-no-real-value-00000',
 });
 const app = configureApp(await NestFactory.create(AppModule.register(env), { logger: false }));
 await app.init();

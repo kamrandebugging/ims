@@ -15,3 +15,30 @@ services:
   redis-cache:
     ports:
       - 127.0.0.1:${IMS_REDIS_CACHE_PORT:-6382}:6379
+
+  # Stands in for Cloudflare R2: the same S3 API, with real signature checks.
+  storage:
+    image: versity/versitygw:v1.12.0
+    restart: unless-stopped
+    environment:
+      ROOT_ACCESS_KEY: ims_local
+      ROOT_SECRET_KEY: local_only_storage_secret_0123456789abc
+      # The region that R2 uses.
+      VGW_REGION: auto
+      VGW_HEALTH: /health
+      VGW_CORS_ALLOW_ORIGIN: http://localhost:3000
+    # A folder is a bucket.
+    entrypoint: ['sh', '-c', 'mkdir -p /data/ims-files && exec versitygw posix /data']
+    ports:
+      - 127.0.0.1:${IMS_STORAGE_PORT:-7070}:7070
+    volumes:
+      - files:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:7070/health']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+
+volumes:
+  files:

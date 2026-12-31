@@ -5,6 +5,7 @@
 import {
   DEFAULT_FEATURES,
   DEFAULT_ROLES,
+  DEFAULT_SETTINGS,
   FEATURES,
   type InstituteType,
   ROLE_BASES,
@@ -180,6 +181,8 @@ export class FakeDb {
   readonly auditLog = new Table();
   readonly role = new RoleTable({ isSystem: false });
   readonly branch = new BranchTable();
+  readonly file = new Table({ status: 'pending' });
+  readonly tenantSettings = new Table({ logoFileId: null });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
   readonly membership = {
@@ -203,6 +206,7 @@ export class FakeDb {
   }
 
   private async addDefaults(tenantId: string, type: InstituteType) {
+    await this.tenantSettings.create({ data: { tenantId, ...DEFAULT_SETTINGS[type] } });
     for (const feature of FEATURES) {
       const enabled = DEFAULT_FEATURES[type].includes(feature);
       await this.tenantFeature.create({ data: { tenantId, feature, enabled } });

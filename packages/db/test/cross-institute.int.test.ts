@@ -38,10 +38,18 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
      VALUES ('${school}', 'class_section', 'monthly', 'daily', 'terms')`,
   tenant_features: () =>
     `INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ('${school}', 'fees', true)`,
+  files: () =>
+    `INSERT INTO files (tenant_id, purpose, content_type, size_bytes, created_by)
+     VALUES ('${school}', 'logo', 'image/png', 1, '${SEED_USERS[0]!.id}')`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
 };
+
+/** Tables that the demo data leaves empty. Each institute gets a row of its own. */
+const ONE_EACH = ['files'];
+const insertFor = (table: string, institute: string) =>
+  INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);
 
 /** Runs one statement and keeps the transaction usable when the database refuses it. */
 async function attempt(tx: Prisma.TransactionClient, statement: string) {
@@ -74,8 +82,10 @@ async function asTheAcademy(
         });
       await actAs(tx, academy);
       await audit(academy);
+      for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, academy));
       await actAs(tx, school);
       await audit(school);
+      for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, school));
       await tx.outboxEvent.create({
         data: { tenantId: school, queue: 'messages', type: 'test.cross', payload: {} },
       });

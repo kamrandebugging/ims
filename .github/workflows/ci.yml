@@ -73,8 +73,8 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup
       # The same compose files as on a developer's computer. The runner is new every
-      # time, so PostgreSQL and both Redis servers start empty.
-      - name: Start PostgreSQL, PgBouncer and Redis
+      # time, so every service starts empty.
+      - name: Start PostgreSQL, PgBouncer, Redis and file storage
         run: pnpm services:up
       - name: Apply the database migrations to the empty database
         run: pnpm --filter @ims/db db:deploy

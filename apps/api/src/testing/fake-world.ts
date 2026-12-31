@@ -9,17 +9,24 @@ import type { Server } from 'node:http';
 import { afterAll, beforeAll } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { hashPassword } from '../auth/password.js';
+import { Storage } from '../files/storage.js';
 import { configureApp } from '../configure-app.js';
 import { readEnv } from '../env.js';
 import { testEnv } from '../test-env.js';
 import { FakeDb } from './fake-db.js';
 import { FakeRedis } from './fake-redis.js';
+import { FakeStorage } from './fake-storage.js';
 import type { AuditRow, InstituteWorld } from './institute-scenarios.js';
 
 type World = InstituteWorld;
 
 /** The app with a database and Redis in memory. */
-export async function createFakeApp(db: FakeDb, cache: object, controllers: Type[] = []) {
+export async function createFakeApp(
+  db: FakeDb,
+  cache: object,
+  controllers: Type[] = [],
+  storage = new FakeStorage(),
+) {
   const module = await Test.createTestingModule({
     imports: [AppModule.register(readEnv(testEnv))],
     controllers,
@@ -28,6 +35,8 @@ export async function createFakeApp(db: FakeDb, cache: object, controllers: Type
     .useValue(db)
     .overrideProvider(Redis)
     .useValue(cache)
+    .overrideProvider(Storage)
+    .useValue(storage)
     .compile();
   const created = configureApp(module.createNestApplication<INestApplication<Server>>());
   await created.init();
@@ -38,12 +47,13 @@ export async function createFakeApp(db: FakeDb, cache: object, controllers: Type
 export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb } {
   const db = new FakeDb();
   const redis = new FakeRedis();
+  const storage = new FakeStorage();
   const messageKey = deriveKey(testEnv.MESSAGE_SECRET, 'message');
   let app: INestApplication<Server>;
   let people = 0;
 
   beforeAll(async () => {
-    app = await createFakeApp(db, redis, controllers);
+    app = await createFakeApp(db, redis, controllers, storage);
   });
   afterAll(() => app.close());
 
@@ -73,6 +83,8 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
       });
       return person;
     },
+    atStorage: (method, link, content, contentType) =>
+      Promise.resolve(storage.request(method, link, content, contentType)),
     auditRows: (tenantId) =>
       Promise.resolve(
         db.auditLog.rows.filter((row) => row['tenantId'] === tenantId) as unknown as AuditRow[],
