@@ -15,6 +15,9 @@ const env = readEnv({
   NODE_ENV: 'production',
   LOG_LEVEL: 'silent',
   DATABASE_URL: 'postgresql://openapi:unused@127.0.0.1:1/openapi',
+  CACHE_REDIS_URL: 'redis://127.0.0.1:1',
+  AUTH_SECRET: 'openapi-document-only-no-real-value-00000',
+  MESSAGE_SECRET: 'openapi-document-only-no-real-value-00000',
 });
 const app = configureApp(await NestFactory.create(AppModule.register(env), { logger: false }));
 await app.init();

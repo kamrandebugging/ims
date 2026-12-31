@@ -1,12 +1,35 @@
 import { existsSync } from 'node:fs';
+import { isUsableSecret } from '@ims/server';
 import { z } from 'zod';
 
-const schema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-});
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    /** redis-cache: attempt counters. */
+    CACHE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    /** Signs login tickets and protects authenticator keys and codes. Only the API has it. */
+    AUTH_SECRET: z.string(),
+    /** Encrypts the content of messages on their way to the worker. */
+    MESSAGE_SECRET: z.string(),
+    /** The address of the web app, for links in messages. */
+    WEB_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
+  })
+  .superRefine((env, context) => {
+    for (const name of ['AUTH_SECRET', 'MESSAGE_SECRET'] as const) {
+      if (!isUsableSecret(env[name], env.NODE_ENV)) {
+        context.addIssue({
+          code: 'custom',
+          path: [name],
+          message: 'Use a random value of at least 32 characters, not the example one.',
+        });
+      }
+    }
+  });
 
 export type Env = z.infer<typeof schema>;
 

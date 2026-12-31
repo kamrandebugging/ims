@@ -12,8 +12,13 @@ services:
     build: { context: .., dockerfile: apps/api/Dockerfile }
     depends_on:
       pgbouncer: { condition: service_healthy }
+      redis-cache: { condition: service_healthy }
     environment:
       DATABASE_URL: postgresql://ims_app:${IMS_APP_PASSWORD:?Set it in .env}@pgbouncer:6432/ims
+      CACHE_REDIS_URL: redis://redis-cache:6379
+      # Random for each run of the image check (infra/scripts/check-images.mjs).
+      AUTH_SECRET: ${CHECK_SECRET:-}
+      MESSAGE_SECRET: ${CHECK_SECRET:-}
     healthcheck:
       <<: *ready
       test:
@@ -32,6 +37,7 @@ services:
     environment:
       DATABASE_URL: postgresql://ims_app:${IMS_APP_PASSWORD:?Set it in .env}@pgbouncer:6432/ims
       QUEUE_REDIS_URL: redis://redis-queue:6379
+      MESSAGE_SECRET: ${CHECK_SECRET:-}
     healthcheck:
       <<: *ready
       test:

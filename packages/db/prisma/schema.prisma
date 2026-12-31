@@ -58,6 +58,7 @@ model Tenant {
   outboxEvents OutboxEvent[]
   auditLogs    AuditLog[]
   memberships  Membership[]
+  roles        Role[]
 
   @@map("tenants")
 }
@@ -85,16 +86,23 @@ model User {
   phone        String?  @unique
   email        String?  @unique
   passwordHash String?  @map("password_hash")
+  // Logins and sessions older than this stop working.
+  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships Membership[]
   auditLogs   AuditLog[]
 
+  authenticator  Authenticator?
+  trustedDevices TrustedDevice[]
+  passwordResets PasswordReset[]
+  sessions       AuthSession[]
+
   @@map("users")
 }
 
-// Fixed roles for now. Story 10 adds the roles and permissions tables.
+// The kind of a membership. It decides how the person logs in and how long a login lasts.
 enum MembershipRole {
   owner
   admin
@@ -123,6 +131,9 @@ model Membership {
   userId      String           @map("user_id") @db.Uuid
   user        User             @relation(fields: [userId], references: [id])
   role        MembershipRole
+  // A role the institute made. Without one, the built-in role of the kind applies.
+  roleId      String?          @map("role_id") @db.Uuid
+  customRole  Role?            @relation(fields: [tenantId, roleId, role], references: [tenantId, id, base])
   status      MembershipStatus @default(invited)
   // True: every branch, also ones added later. False: only the listed branches.
   allBranches Boolean          @default(false) @map("all_branches")
@@ -148,6 +159,154 @@ model MembershipBranch {
   @@id([tenantId, membershipId, branchId])
   @@index([tenantId, branchId])
   @@map("membership_branches")
+}
+
+// A right the system knows, named resource.action. The list is filled by the migration.
+model Permission {
+  key String @id
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+// A set of rights. Every institute gets the six built-in ones from a trigger.
+model Role {
+  id        String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  name      String
+  base      MembershipRole
+  isSystem  Boolean        @default(false) @map("is_system")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  permissions RolePermission[]
+  memberships Membership[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, id])
+  // A membership points here with its kind too, so the two cannot disagree.
+  @@unique([tenantId, id, base])
+  @@map("roles")
+}
+
+model RolePermission {
+  tenantId   String     @map("tenant_id") @db.Uuid
+  roleId     String     @map("role_id") @db.Uuid
+  permission String
+  // "all" records in the person's branches, or only their "own".
+  scope      String
+  role       Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+  right      Permission @relation(fields: [permission], references: [key])
+
+  @@id([tenantId, roleId, permission])
+  @@map("role_permissions")
+}
+
+// Login data belongs to the person, not to an institute, so these tables have no tenant_id.
+
+// The authenticator app of a person. The key is stored encrypted.
+model Authenticator {
+  userId       String    @id @map("user_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id])
+  sealedSecret String    @map("sealed_secret")
+  // Set by the first correct code. Until then the key can be replaced.
+  confirmedAt  DateTime? @map("confirmed_at") @db.Timestamptz(3)
+  // The time step of the last accepted code, so no code works twice.
+  lastUsedStep Int?      @map("last_used_step")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("authenticators")
+}
+
+// A device that passed the second step and is not asked again until it expires.
+model TrustedDevice {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id])
+  tokenHash String   @unique @map("token_hash")
+  // The second step that was passed: "authenticator" or "message_code". A device trusted
+  // with a message code is asked again if the person later needs an authenticator.
+  method    String
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("trusted_devices")
+}
+
+// A password reset link. Only the hash of its token is stored.
+model PasswordReset {
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id])
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+enum LoginCodePurpose {
+  second_factor
+  sign_in
+
+  @@map("login_code_purpose")
+}
+
+// A one-time code sent in a message. Only a keyed hash of the code is stored.
+model LoginCode {
+  id        String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  // The phone number or email address the code was sent to.
+  recipient String
+  purpose   LoginCodePurpose
+  codeHash  String           @map("code_hash")
+  attempts  Int              @default(0)
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(3)
+  // Set when the code is used, or when a newer one replaces it.
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([recipient, purpose, createdAt])
+  @@index([expiresAt])
+  @@map("login_codes")
+}
+
+// A signed-in browser. No institute owns it: it is read before the institute is known,
+// and a person with several institutes switches inside one session.
+model AuthSession {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id])
+  // "password" for staff, "code" for parents and students.
+  method            String
+  currentTenantId   String    @map("current_tenant_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt        DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  reauthenticatedAt DateTime? @map("reauthenticated_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@index([createdAt])
+  @@map("auth_sessions")
+}
+
+// Every refresh token a session ever had, so that an old one can be recognised.
+model RefreshToken {
+  id        String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  sessionId String      @map("session_id") @db.Uuid
+  session   AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  tokenHash String      @unique @map("token_hash")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  usedAt    DateTime?   @map("used_at") @db.Timestamptz(3)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
 }
 
 // Who did it: a member, our support team, or the worker on its own.

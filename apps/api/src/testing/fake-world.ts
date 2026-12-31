@@ -1,0 +1,124 @@
+import { randomUUID } from 'node:crypto';
+import type { INestApplication, Type } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { messageSchema } from '@ims/contracts';
+import { PrismaClient } from '@ims/db';
+import { deriveKey, open } from '@ims/server';
+import { Redis } from 'ioredis';
+import type { Server } from 'node:http';
+import { afterAll, beforeAll } from 'vitest';
+import { AppModule } from '../app.module.js';
+import { hashPassword } from '../auth/password.js';
+import { configureApp } from '../configure-app.js';
+import { readEnv } from '../env.js';
+import { testEnv } from '../test-env.js';
+import { FakeDb } from './fake-db.js';
+import { FakeRedis } from './fake-redis.js';
+import type { World } from './login-scenarios.js';
+
+/** The app with a database and Redis in memory. */
+export async function createFakeApp(db: FakeDb, cache: object, controllers: Type[] = []) {
+  const module = await Test.createTestingModule({
+    imports: [AppModule.register(readEnv(testEnv))],
+    controllers,
+  })
+    .overrideProvider(PrismaClient)
+    .useValue(db)
+    .overrideProvider(Redis)
+    .useValue(cache)
+    .compile();
+  const created = configureApp(module.createNestApplication<INestApplication<Server>>());
+  await created.init();
+  return created;
+}
+
+/** What the scenarios need, for unit tests. One app for the whole test file. */
+export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb } {
+  const db = new FakeDb();
+  const redis = new FakeRedis();
+  const messageKey = deriveKey(testEnv.MESSAGE_SECRET, 'message');
+  let app: INestApplication<Server>;
+  let people = 0;
+
+  beforeAll(async () => {
+    app = await createFakeApp(db, redis, controllers);
+  });
+  afterAll(() => app.close());
+
+  const addToInstitute: World['addToInstitute'] = async (person, role) => {
+    const tenantId = randomUUID();
+    await db.addMembership(person.id, tenantId, role);
+    return tenantId;
+  };
+
+  return {
+    db,
+    app: () => app,
+    async addPerson(role, password) {
+      people += 1;
+      const person = {
+        id: randomUUID(),
+        email: `person-${people}@example.test`,
+        // Never a real number: nothing in Pakistan starts with +920.
+        phone: `+9200${String(people).padStart(7, '0')}`,
+      };
+      const passwordHash = password && (await hashPassword(password));
+      await db.user.create({ data: { ...person, name: 'Test person', passwordHash } });
+      if (role) await addToInstitute(person, role);
+      return person;
+    },
+    addToInstitute,
+    assignRole(person, roleId) {
+      for (const membership of db.memberships) {
+        if (membership.userId === person.id) membership.roleId = roleId;
+      }
+      return Promise.resolve();
+    },
+    auditActions(person) {
+      const mine = db.memberships.filter((m) => m.userId === person.id).map((m) => m.tenantId);
+      const entries = db.auditLog.rows.filter((row) => mine.includes(row['tenantId'] as string));
+      return Promise.resolve(entries.map((row) => row['action'] as string));
+    },
+    changeRole(person, role) {
+      for (const membership of db.memberships) {
+        if (membership.userId === person.id) membership.role = role;
+      }
+      return Promise.resolve();
+    },
+    removeFromInstitute(person, tenantId) {
+      for (const membership of db.memberships) {
+        if (membership.userId !== person.id) continue;
+        if (!tenantId || membership.tenantId === tenantId) membership.status = 'disabled';
+      }
+      return Promise.resolve();
+    },
+    setSessions: (person, times) =>
+      db.authSession.updateMany({ where: { userId: person.id }, data: times }),
+    setUsedTokens(person, usedAt) {
+      const sessions = db.authSession.rows.filter((row) => row['userId'] === person.id);
+      const ids = new Set(sessions.map((row) => row['id']));
+      for (const row of db.refreshToken.rows) {
+        if (ids.has(row['sessionId']) && row['usedAt']) row['usedAt'] = usedAt;
+      }
+      return Promise.resolve();
+    },
+    expireCodes: (phone) =>
+      db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
+    messagesTo(recipient) {
+      const all = db.outboxEvent.rows.map((row) => {
+        const { sealed } = row['payload'] as { sealed: string };
+        return messageSchema.parse(JSON.parse(open(messageKey, sealed)));
+      });
+      return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === recipient));
+    },
+    resetLimits: () => redis.flushdb(),
+    stored: () =>
+      Promise.resolve(
+        JSON.stringify(
+          [db.user.rows, db.loginCode.rows, db.outboxEvent.rows, db.refreshToken.rows],
+          null,
+          1,
+        ),
+      ),
+  };
+}

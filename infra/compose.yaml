@@ -13,8 +13,10 @@ services:
       IMS_APP_PASSWORD: ${IMS_APP_PASSWORD:?Set it in .env}
     volumes:
       - pgdata:/var/lib/postgresql
-      - ./postgres/create-roles.sh:/docker-entrypoint-initdb.d/create-roles.sh:ro
-      - ./postgres/relay-role.sql:/docker-entrypoint-initdb.d/relay-role.sql:ro
+      # PostgreSQL runs these in the order of their names, and the later ones need ims_app.
+      - ./postgres/create-roles.sh:/docker-entrypoint-initdb.d/10-create-roles.sh:ro
+      - ./postgres/relay-role.sql:/docker-entrypoint-initdb.d/20-relay-role.sql:ro
+      - ./postgres/auth-role.sql:/docker-entrypoint-initdb.d/20-auth-role.sql:ro
     healthcheck:
       # A real login, so a half-finished first start does not count as healthy.
       # Over TCP, because the first start runs a temporary server on the socket only.

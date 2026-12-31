@@ -21,6 +21,21 @@ describe('readEnv', () => {
   });
 });
 
+describe('secrets', () => {
+  const example = 'local_only_auth_secret_0123456789abcdef';
+
+  it.each(['AUTH_SECRET', 'MESSAGE_SECRET'])('%s must be long enough', (name) => {
+    expect(() => readEnv({ ...testEnv, [name]: 'short' })).toThrow(new RegExp(name));
+  });
+
+  it('cannot be the example value in production', () => {
+    expect(readEnv({ ...testEnv, AUTH_SECRET: example }).AUTH_SECRET).toBe(example);
+    expect(() => readEnv({ ...testEnv, NODE_ENV: 'production', AUTH_SECRET: example })).toThrow(
+      /AUTH_SECRET/,
+    );
+  });
+});
+
 describe('loadEnvFile', () => {
   it('reads the file without replacing real variables, and ignores a missing file', () => {
     const folder = mkdtempSync(path.join(tmpdir(), 'ims-env-'));

@@ -21,6 +21,23 @@ describe('readEnv', () => {
   });
 });
 
+describe('message settings', () => {
+  it('has no provider unless one is named', () => {
+    expect(readEnv(testEnv).MESSAGE_PROVIDER).toBeUndefined();
+    expect(readEnv({ ...testEnv, MESSAGE_PROVIDER: 'mock' }).MESSAGE_PROVIDER).toBe('mock');
+  });
+
+  it('never allows the mock provider in production', () => {
+    expect(() => readEnv({ ...testEnv, NODE_ENV: 'production', MESSAGE_PROVIDER: 'mock' })).toThrow(
+      /MESSAGE_PROVIDER/,
+    );
+  });
+
+  it('refuses a short secret', () => {
+    expect(() => readEnv({ ...testEnv, MESSAGE_SECRET: 'short' })).toThrow(/MESSAGE_SECRET/);
+  });
+});
+
 describe('loadEnvFile', () => {
   it('reads the file without replacing real variables, and ignores a missing file', () => {
     const folder = mkdtempSync(path.join(tmpdir(), 'ims-env-'));

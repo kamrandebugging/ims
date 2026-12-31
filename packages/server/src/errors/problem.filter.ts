@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, Inject, Logger } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { requestIdOf } from '../http/request-id.js';
+import { AppError } from './app-error.js';
 import { toProblem } from './to-problem.js';
 
 /** Turns every error of every module into the one error format. */
@@ -24,6 +25,9 @@ export class ProblemFilter implements ExceptionFilter {
       return;
     }
     httpAdapter.setHeader(response, 'Content-Type', 'application/problem+json; charset=utf-8');
+    if (exception instanceof AppError && exception.retryAfterSeconds !== undefined) {
+      httpAdapter.setHeader(response, 'Retry-After', `${exception.retryAfterSeconds}`);
+    }
     httpAdapter.reply(response, problem, problem.status);
   }
 }

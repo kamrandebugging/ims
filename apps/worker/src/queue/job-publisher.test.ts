@@ -32,11 +32,21 @@ describe('job publisher', () => {
     add.mockClear();
   });
 
+  it('puts a message somebody waits for before all others', async () => {
+    await publisher.publish('messages', { ...job, type: 'login.code' });
+
+    // No priority number: BullMQ takes these first.
+    expect(add).toHaveBeenLastCalledWith('login.code', expect.anything(), { jobId: job.eventId });
+  });
+
   it('uses the event as the job number, so one event makes one job', async () => {
     await publisher.publish('messages', job);
     await publisher.publish('messages', job);
 
-    expect(add).toHaveBeenLastCalledWith('student.absent', job, { jobId: job.eventId });
+    expect(add).toHaveBeenLastCalledWith('student.absent', job, {
+      jobId: job.eventId,
+      priority: 10,
+    });
     expect(created).toEqual(['messages']);
   });
 

@@ -28,9 +28,21 @@ Row-Level Security is forced, so it also holds the migration user, which has no 
 
 `pnpm --filter @ims/db db:seed` adds two made-up institutes (an academy and a school) with two branches each. One person belongs to both. It is safe to run again, and it runs only against a local database.
 
+## Login data
+
+`users`, `authenticators`, `trusted_devices`, `password_resets`, `login_codes`, `auth_sessions` and `refresh_tokens` belong to a person, not to an institute, so they have no `tenant_id`. A session remembers the institute that is chosen now in `current_tenant_id`; requests check the membership there every time. Passwords are stored as Argon2id hashes, codes and link tokens only as hashes, and authenticator keys encrypted.
+
+Before an institute is chosen, the login lists a person's institutes with `findOwnMemberships`. It reads as `ims_auth`, which sees only the rows of that one person. Do not use it for anything else.
+
 ## Audit log
 
 Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.
+
+## Roles and permissions
+
+`permissions` lists the rights the system knows, and the application only reads it. `roles` and `role_permissions` belong to an institute. A trigger on `tenants` gives every new institute the six built-in roles. A right has the scope `all` or `own`.
+
+`memberships.role` is the kind of the member and decides how they log in. `memberships.role_id` is empty for the built-in role of that kind, or names a role the institute made; the database refuses one of another kind or institute. `findAccess` from `@ims/db` reads both on every request.
 
 ## Every new table
 

@@ -78,10 +78,13 @@ pnpm test:integration
 - **Output:** name the success shape with `@ApiOkResponse({ standardSchema })`, then run `pnpm openapi` and commit `apps/api/openapi.json`.
 - **Errors:** throw `AppError` from `@ims/server`. Its words are sent to the user. The message of any other error is never sent.
 - **Logs:** use the NestJS `Logger`. Lines are JSON with the request number; phone numbers and secrets are removed.
-
 - **Institute data:** read and write it only inside `withInstitute(db, tenantId, ...)` from `@ims/db`. In the worker, build job handlers with `instituteProcessor`. A query without an institute fails.
 - **Audit:** for a change an institute must be able to trace (fees, attendance corrections, permissions, support access), call `recordAudit(tx, ...)` from `@ims/db` in the same transaction.
 - **Events:** work that happens after a change (a message, a receipt) is saved with `addOutboxEvent` from `@ims/db`, inside the same transaction as the change. Never add a job to a queue directly. The worker sends the event, also after Redis was down. Put ids in the payload, never names or phone numbers, and write every job handler so that running it twice does nothing new.
+- **Access:** every endpoint says who may use it, with one of `@Public()`, `@Authenticated()` (any member, for their own account) or `@RequirePermission('staff.manage')`. One that says nothing lets nobody in. Another company's server uses `@SignedWebhook(YourSignatureGuard)`.
+- **Scope and branches:** with `@RequirePermission`, take `@CurrentAccess()`. When its `scope` is `own`, return only the person's own batches, children or self. Put `await branchScope(tx, access, query.branch_id)` on the branch column of every list, total, report and export, and check a single record with `assertInBranch`.
+- **A new right** goes into `PERMISSIONS` and the default roles in `packages/contracts`, a new migration, and the permission table in the tests.
+- **Changing requests:** every `POST`, `PUT`, `PATCH` and `DELETE` needs the header `x-ims-client`, or it is refused as a forged request. Before a refund, a key change or a role change, add `@RequiresRecentPassword()`.
 
 Outside production, the API documentation is at <http://localhost:3001/api/v1/docs>.
 
@@ -113,13 +116,22 @@ All ports are open to your own computer only.
 | redis-queue | 6381 | Jobs. It never drops data and saves it to disk                |
 | redis-cache | 6382 | Cache. It drops old entries when it is full                   |
 
-There are two database users. `ims_migrator` owns the tables and runs migrations. `ims_app` is used by the apps and cannot create tables or bypass Row-Level Security. The worker switches to the `ims_relay` role for one job only: reading the outbox of every institute.
+There are two database users. `ims_migrator` owns the tables and runs migrations. `ims_app` is used by the apps and cannot create tables or bypass Row-Level Security. The worker switches to the `ims_relay` role for one job only: reading the outbox of every institute. The login switches to the `ims_auth` role to list the institutes of one person, before an institute is chosen.
 
-A database created before the `ims_relay` role existed needs it once, before `db:deploy`:
+A database created before these roles existed needs each missing one once, before `db:deploy`:
 
 ```sh
 pnpm services:up
-docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/relay-role.sql
+docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/20-relay-role.sql
+docker compose --env-file .env -f infra/compose.yaml exec postgres psql -U postgres -d ims -f /docker-entrypoint-initdb.d/20-auth-role.sql
+```
+
+## Messages and login codes on your computer
+
+With `MESSAGE_PROVIDER=mock` in `apps/worker/.env`, the worker sends nothing and keeps each message for 10 minutes. Read the newest one, for example a teacher's login code or a password reset link:
+
+```sh
+docker compose --env-file .env -f infra/compose.yaml exec redis-queue redis-cli lindex mock:messages 0
 ```
 
 ## WhatsApp and payments

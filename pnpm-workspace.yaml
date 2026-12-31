@@ -17,6 +17,8 @@ allowBuilds:
   # Only sends usage statistics. It comes with the documentation page.
   '@scarf/scarf': false
   esbuild: false
+  # Ships ready-made binaries, so nothing has to be compiled.
+  argon2: false
   msgpackr-extract: false
   prisma: true
 
