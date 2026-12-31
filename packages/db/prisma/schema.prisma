@@ -121,7 +121,7 @@ model File {
   id          String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
   tenantId    String     @map("tenant_id") @db.Uuid
   tenant      Tenant     @relation(fields: [tenantId], references: [id])
-  // One of FILE_PURPOSES in packages/contracts.
+  // One of FILE_PURPOSES in packages/contracts, or student_import.
   purpose     String
   contentType String     @map("content_type")
   sizeBytes   Int        @map("size_bytes")

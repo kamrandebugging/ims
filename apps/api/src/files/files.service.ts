@@ -1,6 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  EXCEL_TYPE,
   FILE_RULES,
+  IMPORT_LIMITS,
+  type ImportUpload,
   type FileInfo,
   type FilePurpose,
   fileSchema,
@@ -44,14 +47,34 @@ export class FilesService {
     return this.start(tenantId, { ...input, purpose: 'application_document', createdBy: null });
   }
 
+  /** An Excel file with students. It is read once and never kept. */
+  requestImport({ tenantId, userId }: Principal, { sizeBytes }: ImportUpload) {
+    const data = { contentType: EXCEL_TYPE, sizeBytes, createdBy: userId };
+    return this.start(tenantId, { ...data, purpose: 'student_import' });
+  }
+
+  /** The content of an uploaded Excel file, or null when it did not arrive. */
+  async readImport(tenantId: string, id: string): Promise<Buffer | null> {
+    const file = await withInstitute(this.db, tenantId, (tx) =>
+      tx.file.findFirst({ where: { tenantId, id, purpose: 'student_import', status: 'pending' } }),
+    );
+    if (!file) throw notFound();
+    return this.storage.read(uploadKey(tenantId, id), IMPORT_LIMITS.maxBytes);
+  }
+
   private async start(
     tenantId: string,
-    data: DocumentUpload & { purpose: FilePurpose; createdBy: string | null },
+    data: {
+      contentType: string;
+      sizeBytes: number;
+      purpose: FilePurpose | 'student_import';
+      createdBy: string | null;
+    },
   ): Promise<UploadLink> {
     const { contentType, sizeBytes } = data;
     const { id } = await withInstitute(this.db, tenantId, async (tx) => {
       const file = await tx.file.create({ data: { ...data, tenantId }, select: { id: true } });
-      if (data.purpose === 'application_document') {
+      if (data.purpose !== 'logo') {
         await addOutboxEvent(tx, {
           queue: 'documents',
           type: 'file.remove_if_unused',

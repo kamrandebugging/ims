@@ -52,6 +52,8 @@ export {
   type UpdateAcademicSession,
 } from './academic-session.js';
 export {
+  changeableFields,
+  guardianFields,
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
   applicationListQuerySchema,
@@ -233,3 +235,18 @@ export {
   type StudentListQuery,
   type UpdateStudent,
 } from './student.js';
+export {
+  EXCEL_TYPE,
+  IMPORT_COLUMNS,
+  IMPORT_LIMITS,
+  IMPORT_PROBLEMS,
+  importCheckSchema,
+  importProblemSchema,
+  importRequestSchema,
+  importUploadSchema,
+  type ImportCheck,
+  type ImportColumn,
+  type ImportProblem,
+  type ImportRequest,
+  type ImportUpload,
+} from './student-import.js';

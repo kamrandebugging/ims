@@ -1,6 +1,9 @@
-import type { PublicForm, Student, StudentList, UploadLink } from '@ims/contracts';
+import { EXCEL_TYPE } from '@ims/contracts';
+import type { ImportCheck, PublicForm, Student, StudentList, UploadLink } from '@ims/contracts';
 import type { Prisma } from '@ims/db';
 import { beforeEach, describe, expect, it } from 'vitest';
+import writeExcel from 'write-excel-file/node';
+import { readRows, template } from '../students/import/workbook.js';
 import { admissionClient, form, IDENTITY } from './admission-scenarios.js';
 import { png } from './images.js';
 import type { InstituteWorld } from './institute-scenarios.js';
@@ -420,6 +423,224 @@ export function identityScenarios(world: InstituteWorld): void {
       const audit = JSON.stringify(await world.auditRows(id));
       expect(audit).toContain('1119');
       expect(audit).not.toMatch(/7654321|1111111/);
+    });
+  });
+}
+
+const HEADINGS = [
+  'Student name *',
+  'Date of birth *',
+  'Gender',
+  'B-Form or CNIC',
+  'Guardian name *',
+  'Relation *',
+  'Guardian phone *',
+  'Guardian email',
+  'Address',
+  'Course',
+  'Batch',
+];
+type ExcelRow = (string | number | Date | null)[];
+
+/** Uploads Excel files as the office does. */
+export function importClient(world: InstituteWorld) {
+  const client = studentClient(world);
+  const upload = async (cookie: string, file: Buffer) => {
+    const { body } = await client.post(
+      'students/import/upload-url',
+      { sizeBytes: file.length },
+      cookie,
+    );
+    const link = body as unknown as UploadLink;
+    await world.atStorage('PUT', link.upload.url, file, EXCEL_TYPE);
+    return link.fileId;
+  };
+  const excel = (rows: ExcelRow[], headings: string[] = HEADINGS) =>
+    writeExcel([{ data: [headings, ...rows], dateFormat: 'dd/mm/yyyy' }]).toBuffer();
+  const check = async (cookie: string, branchId: string, file: Buffer) => {
+    const fileId = await upload(cookie, file);
+    const { status, body } = await client.post(
+      'students/import/check',
+      { fileId, branchId },
+      cookie,
+    );
+    return { status, body: body as unknown as ImportCheck & { code?: string } };
+  };
+  return { ...client, upload, excel, check };
+}
+
+export function importCheckScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const {
+    add,
+    list,
+    names,
+    batch,
+    enrol,
+    person,
+    owner,
+    collector,
+    get,
+    post,
+    inDatabase,
+    ...more
+  } = importClient(world);
+  const { excel, check, upload } = more;
+  const born = new Date('2015-04-25');
+
+  describe('the check of an Excel file', () => {
+    it('gives a template that can be filled in and sent back', async () => {
+      const { branchId, cookie } = await owner();
+      expect((await get('students/import/template', cookie)).status).toBe(200);
+      const { headings, rows } = await readRows(await template());
+      expect({ headings, rows }).toEqual({ headings: HEADINGS, rows: [] });
+      const empty = await check(cookie, branchId, await template());
+      expect(empty).toMatchObject({ status: 200, body: { rows: 0, problems: [] } });
+    });
+
+    it('lists every problem with its row, and saves nothing', async () => {
+      const boss = await collector();
+      const known = { name: 'Bilal Ahmed', dateOfBirth: '2015-04-25', identityNumber: IDENTITY };
+      const old = (await add(boss.cookie, boss.branchId, '', { student: known })).body;
+      const full = await batch(boss.id, boss.branchId);
+      await inDatabase(boss.id, async (tx) => {
+        await tx.batch.updateMany({ where: { id: full.id }, data: { capacity: 2 } });
+        await tx.course.updateMany({ where: { id: full.courseId }, data: { name: 'Physics' } });
+      });
+      await enrol(boss.id, old.id, full.id);
+      const file = await excel([
+        // 2 and 3: right, once as Excel keeps it and once as people write it.
+        [
+          'Sana Test',
+          born,
+          'Female',
+          null,
+          'Parent One',
+          'Mother',
+          3000000001,
+          null,
+          null,
+          'physics',
+          'MORNING',
+        ],
+        [
+          'Umar Test',
+          '5/4/2015',
+          null,
+          '00000-1111111-9',
+          'Parent One',
+          'father',
+          '0300 0000002',
+          'P@example.com',
+          'Lahore',
+          null,
+          null,
+        ],
+        [null, '31/02/2015', 'x', '12', null, 'boss', '123', 'no', 'a', null, null],
+        [
+          'Bilal Ahmad',
+          born,
+          null,
+          null,
+          'Parent',
+          'father',
+          '03000000003',
+          null,
+          null,
+          null,
+          null,
+        ],
+        ['Sanaa Test', born, null, null, 'Parent', 'father', '03000000003', null, null, null, null],
+        [
+          'Other Name',
+          '01/01/2014',
+          null,
+          '0000076543218',
+          'Parent',
+          'father',
+          '03000000003',
+          null,
+          null,
+          null,
+          null,
+        ],
+        [
+          'Ali Test',
+          born,
+          null,
+          null,
+          'Parent',
+          'father',
+          '03000000003',
+          null,
+          null,
+          'Physics',
+          'Evening',
+        ],
+        [
+          'Nida Test',
+          born,
+          null,
+          null,
+          'Parent',
+          'father',
+          '03000000003',
+          null,
+          null,
+          'Physics',
+          'Morning',
+        ],
+      ]);
+      const { status, body } = await check(boss.cookie, boss.branchId, file);
+      expect(status).toBe(200);
+      expect(body).toMatchObject({ rows: 8, ready: 2, invalid: 3, duplicates: 3 });
+      expect(body.problems.map(({ row, column, code }) => [row, column, code])).toEqual([
+        [4, 'student_name', 'required'],
+        [4, 'date_of_birth', 'date_not_valid'],
+        [4, 'gender', 'not_valid'],
+        [4, 'identity_number', 'not_valid'],
+        [4, 'guardian_name', 'required'],
+        [4, 'relation', 'not_valid'],
+        [4, 'guardian_phone', 'phone_not_valid'],
+        [4, 'guardian_email', 'not_valid'],
+        [4, 'address', 'not_valid'],
+        [5, null, 'already_here'],
+        [6, null, 'twice_in_file'],
+        [7, null, 'already_here'],
+        [8, 'batch', 'batch_unknown'],
+        [9, 'batch', 'batch_full'],
+      ]);
+      expect(body.problems[9]!.message).toContain(old.studentNo);
+      expect(JSON.stringify(body)).not.toMatch(/7654321|1111111/);
+      expect(await names(boss.cookie)).toEqual(['Bilal Ahmed']);
+    });
+
+    it('refuses identity numbers that the institute does not collect', async () => {
+      const { branchId, cookie } = await owner();
+      const row = ['Umar Test', born, null, IDENTITY, 'Parent', 'father', '03000000003'];
+      const { body } = await check(cookie, branchId, await excel([row]));
+      expect(body.problems).toMatchObject([{ row: 2, code: 'identity_not_collected' }]);
+    });
+
+    it('refuses a wrong file, other headings and other people', async () => {
+      const boss = await owner();
+      const wrong = await check(boss.cookie, boss.branchId, Buffer.from('a,b,c'));
+      expect(wrong).toMatchObject({ status: 422, body: { code: 'FILE_NOT_READABLE' } });
+      const columns = await check(boss.cookie, boss.branchId, await excel([], ['Name']));
+      expect(columns).toMatchObject({ status: 422, body: { code: 'WRONG_COLUMNS' } });
+
+      const fileId = await upload(boss.cookie, await template());
+      const other = await owner();
+      const theirs = { fileId, branchId: other.branchId };
+      expect((await post('students/import/check', theirs, other.cookie)).status).toBe(404);
+      const teacher = await person(boss.id, 'teacher');
+      const own = { fileId, branchId: boss.branchId };
+      expect((await post('students/import/check', own, teacher.cookie)).status).toBe(403);
+      const admin = await person(boss.id, 'admin', []);
+      expect((await post('students/import/check', own, admin.cookie)).status).toBe(404);
+      expect((await list(boss.cookie)).data).toEqual([]);
     });
   });
 }

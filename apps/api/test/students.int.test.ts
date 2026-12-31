@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import {
   familyScenarios,
   identityScenarios,
+  importCheckScenarios,
   studentClient,
   studentScenarios,
 } from '../src/testing/student-scenarios.js';
@@ -59,3 +60,4 @@ it('leaves no identity number anywhere in the database', async () => {
   expect(everything).toContain('Private Child');
   expect(everything).not.toMatch(/0000076543218|00000-7654321-8|7654321/);
 });
+importCheckScenarios(world);

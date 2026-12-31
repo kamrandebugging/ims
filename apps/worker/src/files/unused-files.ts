@@ -18,7 +18,7 @@ import { instituteProcessor } from '../queue/institute-processor.js';
 const payloadSchema = z.object({ fileId: z.uuid() });
 
 /**
- * Removes a document whose form was never sent. The row says "removed" first, so a form
+ * Removes a document whose form was never sent, or an Excel file that was only checked. The row says "removed" first, so a form
  * cannot take the file any more. Running it twice does the same as once.
  */
 export const unusedFileProcessor = (db: PrismaClient, storage: Pick<Storage, 'remove'>) =>
