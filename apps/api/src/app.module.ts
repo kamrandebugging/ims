@@ -4,6 +4,7 @@ import { AccessModule } from './access/access.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
+import { InstituteModule } from './institute/institute.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Global()
@@ -17,6 +18,7 @@ export class AppModule {
         DatabaseModule,
         AuthModule,
         AccessModule,
+        InstituteModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

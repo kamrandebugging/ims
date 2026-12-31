@@ -35,5 +35,6 @@ import { SessionService } from '../session/session.service.js';
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
+  exports: [LoginCodes, RateLimiter],
 })
 export class AuthModule {}

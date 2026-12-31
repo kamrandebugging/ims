@@ -83,6 +83,8 @@ describe('OpenAPI document', () => {
       '/api/v1/health/ready',
       '/api/v1/me',
       '/api/v1/roles',
+      '/api/v1/signup',
+      '/api/v1/signup/code',
       '/api/v1/students',
       '/api/v1/students/{id}',
     ]);

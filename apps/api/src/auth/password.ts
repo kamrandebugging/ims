@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { dictionary } from '@zxcvbn-ts/language-common';
+import { AppError } from '@ims/server';
 import { hash, verify } from 'argon2';
 
 /** Argon2id with the values of the login design: 19 MiB, 2 rounds, 1 thread. */
@@ -29,6 +30,18 @@ export function passwordProblem(password: string): string | null {
   if ([...text].length < MIN_LENGTH) return `Use at least ${MIN_LENGTH} characters.`;
   if (COMMON.has(text.toLowerCase())) return 'This password is too common. Choose another one.';
   return null;
+}
+
+/** Refuses a new password that is too short or too common. */
+export function requireGoodPassword(password: string): void {
+  const problem = passwordProblem(password);
+  if (!problem) return;
+  throw new AppError({
+    status: 422,
+    code: 'WEAK_PASSWORD',
+    title: 'Password not accepted',
+    detail: problem,
+  });
 }
 
 export const hashPassword = (password: string): Promise<string> => hash(normalise(password), ARGON);

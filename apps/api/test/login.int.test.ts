@@ -11,10 +11,13 @@ import { AppModule } from '../src/app.module.js';
 import { hashPassword } from '../src/auth/password.js';
 import { configureApp } from '../src/configure-app.js';
 import { readEnv } from '../src/env.js';
-import { loginScenarios, type World } from '../src/testing/login-scenarios.js';
+import { loginScenarios } from '../src/testing/login-scenarios.js';
 import { permissionProbe } from '../src/testing/permission-probe.js';
 import { permissionScenarios } from '../src/testing/permission-scenarios.js';
 import { sessionScenarios } from '../src/testing/session-scenarios.js';
+import { signupScenarios, type SignupWorld } from '../src/testing/signup-scenarios.js';
+
+type World = SignupWorld;
 
 /** The same scenarios as the unit tests, against PostgreSQL through PgBouncer and Redis. */
 const base = readEnv();
@@ -140,6 +143,32 @@ const world: World = {
     }
     return found;
   },
+  signupMessages(phone) {
+    return db.$transaction(async (tx) => {
+      // These events belong to no institute, so they are read as the worker's relay does.
+      await tx.$executeRaw`SET LOCAL ROLE ims_relay`;
+      const events = await tx.$queryRaw<{ payload: { sealed: string } }[]>`
+        SELECT payload FROM outbox_events WHERE queue = 'messages'
+        ORDER BY id DESC LIMIT 200`;
+      return events
+        .flatMap(({ payload }) => {
+          try {
+            return [messageSchema.parse(JSON.parse(open(messageKey, payload.sealed)))];
+          } catch {
+            // Left by another test, with another key.
+            return [];
+          }
+        })
+        .filter(({ to }) => 'phone' in to && to.phone === phone)
+        .reverse();
+    });
+  },
+  account: (phone) =>
+    db.user.findUnique({ where: { phone }, select: { id: true, passwordHash: true } }),
+  auditOf: (tenantId) =>
+    withInstitute(db, tenantId, async (tx) =>
+      (await tx.auditLog.findMany()).map((entry) => entry.action),
+    ),
   resetLimits: () => redis.flushdb(),
   async stored(person) {
     const user = await db.user.findUnique({ where: { id: person.id } });
@@ -152,3 +181,4 @@ const world: World = {
 loginScenarios(world);
 sessionScenarios(world);
 permissionScenarios(world);
+signupScenarios(world);

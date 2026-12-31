@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { CodeRequest, CodeVerify } from '@ims/contracts';
 import { PrismaClient } from '@ims/db';
 import { invalidCode } from './errors.js';
-import { readIdentifier } from './identifier.js';
+import { phoneOf } from './identifier.js';
 import { LoginCodes } from './login-codes.js';
 import { LIMITS, RateLimiter } from './rate-limiter.js';
 import { contactOf, familyMemberships } from './staff.js';
@@ -50,9 +50,4 @@ export class CodeLoginService {
     await this.limiter.clear(LIMITS.codeVerifyPhone, number);
     return this.sessions.start(user.id, 'code');
   }
-}
-
-/** The stored form of the number. The request shape allows no email address here. */
-function phoneOf(text: string): string {
-  return (readIdentifier(text) as { phone: string }).phone;
 }

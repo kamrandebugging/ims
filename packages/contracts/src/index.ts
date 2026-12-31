@@ -29,6 +29,16 @@ export {
   type ResetPassword,
   type SecondFactor,
 } from './auth.js';
+export {
+  INSTITUTE_TYPES,
+  signedUpSchema,
+  signupCodeSchema,
+  signupSchema,
+  type InstituteType,
+  type SignedUp,
+  type Signup,
+  type SignupCode,
+} from './signup.js';
 export { messageSchema, type Message } from './message.js';
 export {
   loggedOutSchema,

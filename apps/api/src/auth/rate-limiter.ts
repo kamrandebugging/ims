@@ -23,6 +23,13 @@ export const LIMITS = {
   codeRequestAddress: { name: 'code-request:address', max: 30, minutes: 15 },
   codeVerifyPhone: { name: 'code-verify:phone', max: 5, minutes: 15 },
   codeVerifyAddress: { name: 'code-verify:address', max: 30, minutes: 15 },
+  signupCodePhone: { name: 'signup-code:phone', max: 3, minutes: 15 },
+  // We pay for these messages, and anybody can ask for one.
+  signupCodeAddress: { name: 'signup-code:address', max: 10, minutes: 60 },
+  signupPhone: { name: 'signup:phone', max: 5, minutes: 15 },
+  signupAddress: { name: 'signup:address', max: 20, minutes: 60 },
+  // Counted only after a correct code.
+  signupDay: { name: 'signup:day', max: 10, minutes: 24 * 60 },
   reauthenticate: { name: 'reauthenticate', max: 5, minutes: 15 },
 } satisfies Record<string, Limit>;
 

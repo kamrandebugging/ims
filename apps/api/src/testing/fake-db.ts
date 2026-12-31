@@ -74,6 +74,12 @@ class Table {
     return found ? this.update({ where, data: update }) : this.create({ data: create });
   }
 
+  /** For a transaction that fails: puts every row back as it was. */
+  snapshot(): () => void {
+    const before = this.rows.map((row) => ({ ...row }));
+    return () => void this.rows.splice(0, this.rows.length, ...before);
+  }
+
   deleteMany({ where }: { where: Where }) {
     const keep = this.rows.filter((row) => !matches(row, where));
     const count = this.rows.length - keep.length;
@@ -99,6 +105,22 @@ class RoleTable extends Table {
   }
 }
 
+/** Refuses a web name that is in use, and adds the roles as the database would. */
+class TenantTable extends Table {
+  constructor(private readonly added: (id: string) => Promise<void>) {
+    super({ status: 'active' });
+  }
+
+  override async create({ data }: { data: Row }) {
+    if (this.rows.some((row) => row['slug'] === data['slug'])) {
+      throw Object.assign(new Error('unique'), { code: 'P2002' });
+    }
+    const row = await super.create({ data });
+    await this.added(row.id);
+    return row;
+  }
+}
+
 export class FakeDb {
   readonly user = new Table({ phone: null, email: null, passwordChangedAt: null });
   readonly authenticator = new Table({ confirmedAt: null, lastUsedStep: null });
@@ -111,7 +133,13 @@ export class FakeDb {
   readonly memberships: FakeMembership[] = [];
   readonly auditLog = new Table();
   readonly role = new RoleTable({ isSystem: false });
+  readonly branch = new Table();
+  readonly tenant = new TenantTable((id) => this.addRoles(id));
   readonly membership = {
+    create: ({ data }: { data: FakeMembership }) => {
+      this.memberships.push({ ...data });
+      return Promise.resolve(data);
+    },
     findFirst: ({ where }: { where: Where }) => {
       const found = this.memberships.find((m) => matches(m as unknown as Row, where));
       return Promise.resolve(
@@ -124,6 +152,10 @@ export class FakeDb {
   /** A person joins a new institute, which gets its six roles as the database would. */
   async addMembership(userId: string, tenantId: string, role: string) {
     this.memberships.push({ userId, tenantId, role, status: 'active' });
+    await this.addRoles(tenantId);
+  }
+
+  private async addRoles(tenantId: string) {
     for (const base of ROLE_BASES) {
       const { name, grants } = DEFAULT_ROLES[base];
       const permissions = { create: grants.map((grant) => ({ ...grant })) };
@@ -131,8 +163,18 @@ export class FakeDb {
     }
   }
 
-  $transaction<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
-    return work(this);
+  async $transaction<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
+    const undo = Object.values(this)
+      .filter((value) => value instanceof Table)
+      .map((table) => table.snapshot());
+    const members = this.memberships.length;
+    try {
+      return await work(this);
+    } catch (error) {
+      for (const restore of undo) restore();
+      this.memberships.splice(members);
+      throw error;
+    }
   }
 
   /** Only set_config and SET LOCAL ROLE come here. */

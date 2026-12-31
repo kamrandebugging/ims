@@ -15,8 +15,8 @@ datasource db {
 // and the partial index are written as SQL in the migration.
 model OutboxEvent {
   id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  // No reference to tenants: a sign-up code is sent before its institute exists.
   tenantId    String    @map("tenant_id") @db.Uuid
-  tenant      Tenant    @relation(fields: [tenantId], references: [id])
   queue       String
   type        String
   payload     Json      @db.JsonB
@@ -55,7 +55,6 @@ model Tenant {
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   branches     Branch[]
-  outboxEvents OutboxEvent[]
   auditLogs    AuditLog[]
   memberships  Membership[]
   roles        Role[]
@@ -253,6 +252,7 @@ model PasswordReset {
 enum LoginCodePurpose {
   second_factor
   sign_in
+  sign_up
 
   @@map("login_code_purpose")
 }
