@@ -19,12 +19,13 @@ describe('the settings of an institute', () => {
 
       const { updatedAt, ...settings } = await tx.tenantSettings.findFirstOrThrow();
       expect(updatedAt).toBeInstanceOf(Date);
-      expect(settings).toEqual({ tenantId, ...DEFAULT_SETTINGS[type] });
+      expect(settings).toEqual({ tenantId, logoFileId: null, ...DEFAULT_SETTINGS[type] });
     });
   });
 
   it.each([
     ['a day that some months do not have', { dueDay: 31 }],
+    ['a due day before the invoice day', { invoiceDay: 12, dueDay: 11 }],
     ['a late fee of nothing', { lateFeePaisa: 0n }],
     ['more than the whole fee', { lateJoinPercent: 101 }],
     ['an unknown way of attendance', { attendanceMode: 'sometimes' }],

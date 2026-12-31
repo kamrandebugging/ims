@@ -56,12 +56,14 @@ model Tenant {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches     Branch[]
-  auditLogs    AuditLog[]
-  memberships  Membership[]
-  roles        Role[]
-  settings     TenantSettings?
-  features     TenantFeature[]
+  branches         Branch[]
+  auditLogs        AuditLog[]
+  memberships      Membership[]
+  roles            Role[]
+  settings         TenantSettings?
+  features         TenantFeature[]
+  files            File[]
+  academicSessions AcademicSession[]
 
   @@map("tenants")
 }
@@ -84,19 +86,80 @@ model TenantSettings {
   lateJoinPercent Int      @default(50) @map("late_join_percent")
   paymentOrder    String   @default("oldest_first") @map("payment_order")
   applyAdvance    Boolean  @default(true) @map("apply_advance")
+  logoFileId      String?  @map("logo_file_id") @db.Uuid
+  logo            File?    @relation(fields: [tenantId, logoFileId], references: [tenantId, id], onDelete: Restrict, map: "tenant_settings_logo_fkey")
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("tenant_settings")
 }
 
-model Branch {
+enum FileStatus {
+  pending
+  ready
+  refused
+
+  @@map("file_status")
+}
+
+// A file in R2. The place follows from the ids (see storage.ts in the API). Only a file
+// that was checked after the upload is "ready".
+model File {
+  id          String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  tenant      Tenant     @relation(fields: [tenantId], references: [id])
+  // One of FILE_PURPOSES in packages/contracts.
+  purpose     String
+  contentType String     @map("content_type")
+  sizeBytes   Int        @map("size_bytes")
+  status      FileStatus @default(pending)
+  createdBy   String     @map("created_by") @db.Uuid
+  creator     User       @relation(fields: [createdBy], references: [id])
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  logoOf TenantSettings[]
+
+  @@unique([tenantId, id])
+  @@map("files")
+}
+
+// A period such as "2027-28". Batches, fees and results will point to one, so it is never
+// removed. One is current, and dates never overlap (rules in the migration).
+model AcademicSession {
   id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   tenantId  String   @map("tenant_id") @db.Uuid
   tenant    Tenant   @relation(fields: [tenantId], references: [id])
   name      String
-  city      String?
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  isCurrent Boolean  @default(false) @map("is_current")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@map("academic_sessions")
+}
+
+enum BranchStatus {
+  active
+  inactive
+
+  @@map("branch_status")
+}
+
+// Names differ within an institute, also in capitals (an index in the migration).
+model Branch {
+  id        String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  tenant    Tenant       @relation(fields: [tenantId], references: [id])
+  name      String
+  city      String?
+  address   String?
+  phone     String?
+  // A branch that closes stays, with its history.
+  status    BranchStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships MembershipBranch[]
 
@@ -120,15 +183,15 @@ model TenantFeature {
 
 // A person's account. It is shared by all institutes, so it has no tenant_id.
 model User {
-  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  name         String
-  phone        String?  @unique
-  email        String?  @unique
-  passwordHash String?  @map("password_hash")
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name              String
+  phone             String?   @unique
+  email             String?   @unique
+  passwordHash      String?   @map("password_hash")
   // Logins and sessions older than this stop working.
   passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships Membership[]
   auditLogs   AuditLog[]
@@ -137,6 +200,7 @@ model User {
   trustedDevices TrustedDevice[]
   passwordResets PasswordReset[]
   sessions       AuthSession[]
+  files          File[]
 
   @@map("users")
 }

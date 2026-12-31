@@ -39,6 +39,51 @@ export {
   type Signup,
   type SignupCode,
 } from './signup.js';
+export {
+  academicSessionListQuerySchema,
+  academicSessionListSchema,
+  academicSessionSchema,
+  createAcademicSessionSchema,
+  updateAcademicSessionSchema,
+  type AcademicSession,
+  type AcademicSessionList,
+  type AcademicSessionListQuery,
+  type CreateAcademicSession,
+  type UpdateAcademicSession,
+} from './academic-session.js';
+export {
+  BRANCH_STATUSES,
+  branchListQuerySchema,
+  branchListSchema,
+  branchSchema,
+  createBranchSchema,
+  updateBranchSchema,
+  type Branch,
+  type BranchList,
+  type BranchListQuery,
+  type CreateBranch,
+  type UpdateBranch,
+} from './branch.js';
+export {
+  FILE_PURPOSES,
+  FILE_RULES,
+  fileSchema,
+  IMAGE_TYPES,
+  uploadLinkSchema,
+  uploadUrlSchema,
+  type FileInfo,
+  type FilePurpose,
+  type ImageType,
+  type UploadLink,
+  type UploadUrl,
+} from './file.js';
+export {
+  instituteSchema,
+  settingsSchema,
+  updateInstituteSchema,
+  type Institute,
+  type UpdateInstitute,
+} from './institute.js';
 export { DEFAULT_SETTINGS, type InstituteSettings } from './settings.js';
 export {
   activeFeatures,

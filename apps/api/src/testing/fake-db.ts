@@ -5,11 +5,16 @@
 import {
   DEFAULT_FEATURES,
   DEFAULT_ROLES,
+  DEFAULT_SETTINGS,
   FEATURES,
   type InstituteType,
   ROLE_BASES,
 } from '@ims/contracts';
 import { randomUUID } from 'node:crypto';
+
+let made = 0;
+/** Like version 7: later ids are greater, and lists follow the order of creation. */
+const nextId = () => `${String((made += 1)).padStart(8, '0')}${randomUUID().slice(8)}`;
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -20,6 +25,8 @@ export interface FakeMembership {
   role: string;
   status: string;
   roleId?: string;
+  allBranches?: boolean;
+  branches?: { branchId: string }[];
 }
 
 const isPlainObject = (value: unknown): value is Row =>
@@ -27,11 +34,16 @@ const isPlainObject = (value: unknown): value is Row =>
 
 function matches(row: Row, where: Where): boolean {
   return Object.entries(where).every(([field, wanted]) => {
+    // The name of a key of several columns, with their values inside.
+    if (field.includes('_')) return matches(row, wanted as Where);
     if (field === 'OR') return (wanted as Where[]).some((part) => matches(row, part));
     const value = row[field] ?? null;
     if (!isPlainObject(wanted)) return value === wanted;
-    if ('gt' in wanted) return (value as Date) > (wanted['gt'] as Date);
-    return value !== null && (value as number) < (wanted['lt'] as number);
+    return Object.entries(wanted).every(([test, limit]) => {
+      if (test === 'in') return (limit as unknown[]).includes(value);
+      if (test === 'gt') return (value as Date) > (limit as Date);
+      return value !== null && (value as number) < (limit as number);
+    });
   });
 }
 
@@ -49,7 +61,7 @@ class Table {
   constructor(private readonly defaults: Row = {}) {}
 
   create({ data }: { data: Row }) {
-    const row = { id: randomUUID(), createdAt: new Date(), ...this.defaults };
+    const row = { id: nextId(), createdAt: new Date(), ...this.defaults };
     change(row, data);
     this.rows.push(row);
     return Promise.resolve(row);
@@ -116,6 +128,30 @@ class RoleTable extends Table {
   }
 }
 
+class BranchTable extends Table {
+  constructor() {
+    super({ city: null, address: null, phone: null, status: 'active' });
+  }
+
+  override create({ data }: { data: Row }) {
+    return this.taken(data) ?? super.create({ data });
+  }
+
+  override async update({ where, data }: { where: Where; data: Row }) {
+    const row = await this.findUnique({ where });
+    return this.taken({ ...row, ...data }) ?? super.update({ where, data });
+  }
+
+  /** The name is in use by another branch of the institute. */
+  private taken(row: Row): Promise<never> | null {
+    const name = (value: Row) => String(value['name']).toLowerCase();
+    const other = this.rows.some(
+      (r) => r['id'] !== row['id'] && r['tenantId'] === row['tenantId'] && name(r) === name(row),
+    );
+    return other ? Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' })) : null;
+  }
+}
+
 /** Refuses a web name that is in use, and adds the defaults as the database would. */
 class TenantTable extends Table {
   constructor(private readonly added: (id: string, type: InstituteType) => Promise<void>) {
@@ -144,7 +180,10 @@ export class FakeDb {
   readonly memberships: FakeMembership[] = [];
   readonly auditLog = new Table();
   readonly role = new RoleTable({ isSystem: false });
-  readonly branch = new Table();
+  readonly branch = new BranchTable();
+  readonly file = new Table({ status: 'pending' });
+  readonly tenantSettings = new Table({ logoFileId: null });
+  readonly academicSession = new Table({ isCurrent: false });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
   readonly membership = {
@@ -168,6 +207,7 @@ export class FakeDb {
   }
 
   private async addDefaults(tenantId: string, type: InstituteType) {
+    await this.tenantSettings.create({ data: { tenantId, ...DEFAULT_SETTINGS[type] } });
     for (const feature of FEATURES) {
       const enabled = DEFAULT_FEATURES[type].includes(feature);
       await this.tenantFeature.create({ data: { tenantId, feature, enabled } });

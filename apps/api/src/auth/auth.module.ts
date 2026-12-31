@@ -9,6 +9,7 @@ import { LoginService } from './login.service.js';
 import { PasswordResetService } from './password-reset.service.js';
 import { RateLimiter } from './rate-limiter.js';
 import { RedisModule } from './redis.module.js';
+import { FilesModule } from '../files/files.module.js';
 import { AuthGuard } from '../session/auth.guard.js';
 import { CsrfGuard } from '../session/csrf.guard.js';
 import { MeController, SessionController } from '../session/session.controller.js';
@@ -16,7 +17,7 @@ import { SessionService } from '../session/session.service.js';
 
 /** Login: staff with a password and a second step, parents and students with a code. */
 @Module({
-  imports: [RedisModule],
+  imports: [RedisModule, FilesModule],
   controllers: [AuthController, SessionController, MeController],
   providers: [
     Keys,

@@ -46,7 +46,7 @@ describe('the audit entry of a change', () => {
         after: renamed,
         reason: 'Moved',
       });
-      await tx.branch.delete({ where: { id: branch.id } });
+      // Only the entry: a branch itself is never removed.
       await recordAudit(tx, {
         ...entry,
         action: 'branch.delete',

@@ -40,9 +40,25 @@ Before an institute is chosen, the login lists a person's institutes with `findO
 
 The code is sent before the institute exists. Its event in `outbox_events` therefore carries an id made only for that message, and the column has no foreign key to `tenants`. Row-Level Security on the table is the same as before.
 
+## Branches
+
+A branch is never deleted. It becomes `inactive`, so its records stay readable, and the application has no right to remove one. At least one branch stays active. Names differ within an institute, also in capitals. A rule over several rows, like these, first calls `lockInstitute`, so two changes at the same moment wait for each other.
+
+## Files
+
+The API never receives a file. `POST /files/upload-url` adds a `pending` row and returns a link to private storage (Cloudflare R2) for one PUT of the stated type and size. `POST /files/:id/complete` then reads the first copy, checks what the bytes really are, writes the checked bytes to a second place that no link can change, and makes the row `ready` or `refused`. Use a file only after `assertReady`, and show it with a link from `FilesService`, which works for 10 minutes. A new purpose needs `FILE_RULES` in `packages/contracts` and a migration for the checks on `files`.
+
+The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` made before this needs the four `R2_` lines of `apps/api/.env.example`.
+
+## Academic sessions
+
+`academic_sessions` holds the periods of an institute. One is current, their dates never overlap, and none is ever removed. A table that belongs to a period (batches, fees, results) points to (`tenant_id`, `id`) of its session, so its rows stay with that session when another one becomes current.
+
 ## Institute settings
 
 `tenant_settings` has one row for each institute. A trigger on `tenants` adds it with the defaults of the institute's type and the approved fee defaults, and the same values are in `DEFAULT_SETTINGS` in `packages/contracts`. Change both together; a test compares them.
+
+The fee settings are for invoices made from now on. An invoice copies the dates, amounts and percentages that it uses when it is made, and is never recalculated from the settings.
 
 `tenant_features` says which features are on, with one row for each feature. A trigger adds the defaults of the type (`DEFAULT_FEATURES`). `findFeatures` also leaves out what the institute's plan does not include (`PLAN_FEATURES`). Change a feature only with `setFeature`, which writes the audit log. A new feature needs the list in `packages/contracts` and a migration that changes the check and the function and adds the row to every existing institute.
 
