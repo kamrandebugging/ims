@@ -18,6 +18,10 @@ export const meSchema = z.object({
   institute,
   /** Every institute this login can switch to. */
   institutes: z.array(institute),
+  /** What the person may do there. The web app uses it to hide screens, nothing more. */
+  permissions: z.array(z.object({ permission: z.string(), scope: z.enum(['all', 'own']) })),
+  allBranches: z.boolean(),
+  branchIds: z.array(z.uuid()),
 });
 
 export type Me = z.infer<typeof meSchema>;
