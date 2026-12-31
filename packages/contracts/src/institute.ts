@@ -7,7 +7,7 @@ const LATE_FEE_MAX_PAISA = 10_000_000;
 /** 28 at most, so that every month has the day. */
 const dayOfMonth = z.number().int().min(1).max(28);
 
-const feeSettings = {
+const editableSettings = {
   /** Invoices are made on this day, for that month. */
   invoiceDay: dayOfMonth,
   /** In the same month, so not before the invoice day. */
@@ -22,6 +22,8 @@ const feeSettings = {
   paymentOrder: z.enum(['oldest_first', 'chosen_by_staff']),
   /** Use an advance balance for the next invoice without asking. */
   applyAdvance: z.boolean(),
+  /** The letters before a student number: A gives A-0012. For students added from now on. */
+  studentNoPrefix: z.string().regex(/^[A-Z]{1,6}$/, 'Use 1 to 6 capital letters.'),
 };
 
 export const settingsSchema = z.object({
@@ -29,7 +31,7 @@ export const settingsSchema = z.object({
   feeBasis: z.enum(['course', 'monthly', 'semester']),
   attendanceMode: z.enum(['batch', 'daily', 'lecture']),
   examStyle: z.enum(['tests', 'terms', 'midterm_final']),
-  ...feeSettings,
+  ...editableSettings,
 });
 
 /** Shapes of GET and PATCH /institute. */
@@ -50,9 +52,9 @@ export const updateInstituteSchema = z
     name: z.string().trim().min(2).max(100),
     /** A checked file with the purpose "logo". Null removes the logo. */
     logoFileId: z.uuid().nullable(),
-    /** Used for invoices made from now on. An invoice that exists never changes. */
+    /** Used from now on. An invoice or student number that exists never changes. */
     settings: z
-      .strictObject(feeSettings)
+      .strictObject(editableSettings)
       .partial()
       .refine((change) => Object.keys(change).length > 0, { message: 'Send at least one field.' }),
   })

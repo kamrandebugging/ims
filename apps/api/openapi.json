@@ -2554,6 +2554,10 @@
                         },
                         "applyAdvance": {
                           "type": "boolean"
+                        },
+                        "studentNoPrefix": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{1,6}$"
                         }
                       },
                       "required": [
@@ -2568,7 +2572,8 @@
                         "fullFeeUntilDay",
                         "lateJoinPercent",
                         "paymentOrder",
-                        "applyAdvance"
+                        "applyAdvance",
+                        "studentNoPrefix"
                       ]
                     }
                   },
@@ -2668,6 +2673,10 @@
                       },
                       "applyAdvance": {
                         "type": "boolean"
+                      },
+                      "studentNoPrefix": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{1,6}$"
                       }
                     },
                     "additionalProperties": false
@@ -2785,6 +2794,10 @@
                         },
                         "applyAdvance": {
                           "type": "boolean"
+                        },
+                        "studentNoPrefix": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{1,6}$"
                         }
                       },
                       "required": [
@@ -2799,7 +2812,8 @@
                         "fullFeeUntilDay",
                         "lateJoinPercent",
                         "paymentOrder",
-                        "applyAdvance"
+                        "applyAdvance",
+                        "studentNoPrefix"
                       ]
                     }
                   },

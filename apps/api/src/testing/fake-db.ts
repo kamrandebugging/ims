@@ -149,6 +149,16 @@ class RoleTable extends Table {
   }
 }
 
+class StudentTable extends Table {
+  override create({ data }: { data: Row }) {
+    const taken = this.rows.some(
+      (row) => row['tenantId'] === data['tenantId'] && row['studentNo'] === data['studentNo'],
+    );
+    if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
+    return super.create({ data });
+  }
+}
+
 class BranchTable extends Table {
   constructor() {
     super({ city: null, address: null, phone: null, status: 'active' });
@@ -202,7 +212,14 @@ export class FakeDb {
   readonly role = new RoleTable({ isSystem: false });
   readonly branch = new BranchTable();
   readonly file = new Table({ status: 'pending' });
-  readonly tenantSettings = new Table({ logoFileId: null });
+  readonly tenantSettings = new Table({
+    logoFileId: null,
+    studentNoPrefix: 'A',
+    lastStudentNo: 0,
+  });
+  readonly student = new StudentTable({ deletedAt: null, identityHash: null, identityLast4: null });
+  readonly guardian = new Table({ email: null, whatsappConsentedAt: null });
+  readonly studentGuardian = new Table();
   readonly academicSession = new Table({ isCurrent: false });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));

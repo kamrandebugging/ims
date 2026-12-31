@@ -62,6 +62,14 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   documents: () =>
     `INSERT INTO documents (tenant_id, file_id, application_id, kind)
      SELECT '${school}', f.id, a.id, 'other' FROM files f, applications a LIMIT 1`,
+  students: () =>
+    `INSERT INTO students (tenant_id, branch_id, student_no, name, date_of_birth)
+     SELECT '${school}', b.id, '${randomUUID()}', 'Other', '2015-01-01' FROM branches b LIMIT 1`,
+  guardians: () =>
+    `INSERT INTO guardians (tenant_id, name, phone) VALUES ('${school}', 'Other', '+920000000000')`,
+  student_guardians: () =>
+    `INSERT INTO student_guardians (tenant_id, student_id, guardian_id, relation)
+     SELECT '${school}', s.id, g.id, 'father' FROM students s, guardians g LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -75,6 +83,9 @@ const ONE_EACH = [
   'invitation_branches',
   'applications',
   'documents',
+  'students',
+  'guardians',
+  'student_guardians',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

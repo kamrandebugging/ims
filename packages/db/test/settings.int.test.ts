@@ -19,7 +19,13 @@ describe('the settings of an institute', () => {
 
       const { updatedAt, ...settings } = await tx.tenantSettings.findFirstOrThrow();
       expect(updatedAt).toBeInstanceOf(Date);
-      expect(settings).toEqual({ tenantId, logoFileId: null, ...DEFAULT_SETTINGS[type] });
+      expect(settings).toEqual({
+        tenantId,
+        logoFileId: null,
+        studentNoPrefix: 'A',
+        lastStudentNo: 0,
+        ...DEFAULT_SETTINGS[type],
+      });
     });
   });
 

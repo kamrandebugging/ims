@@ -508,6 +508,8 @@ export function feeSettingScenarios(world: InstituteWorld): void {
     lateJoinPercent: 50,
     paymentOrder: 'oldest_first',
     applyAdvance: true,
+    // Not about fees, but changed in the same place.
+    studentNoPrefix: 'A',
   };
   const settingsOf = async (cookie: string) =>
     ((await get('institute', cookie)).body as Institute).settings;
@@ -584,6 +586,7 @@ export function feeSettingScenarios(world: InstituteWorld): void {
       [{ lateFeePaisa: 10_000_001 }],
       [{ lateJoinPercent: 101 }],
       [{ paymentOrder: 'newest_first' }],
+      [{ studentNoPrefix: 'a-1' }],
       [{ grouping: 'class_section' }],
     ])('refuse %j', async (settings) => {
       expect((await patch('institute', { settings }, (await owner()).cookie)).status).toBe(400);
