@@ -79,6 +79,8 @@ describe('OpenAPI document', () => {
       '/api/v1/auth/reauthenticate',
       '/api/v1/auth/refresh',
       '/api/v1/auth/totp/setup',
+      '/api/v1/branches',
+      '/api/v1/branches/{id}',
       '/api/v1/health',
       '/api/v1/health/ready',
       '/api/v1/me',

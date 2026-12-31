@@ -40,6 +40,10 @@ Before an institute is chosen, the login lists a person's institutes with `findO
 
 The code is sent before the institute exists. Its event in `outbox_events` therefore carries an id made only for that message, and the column has no foreign key to `tenants`. Row-Level Security on the table is the same as before.
 
+## Branches
+
+A branch is never deleted. It becomes `inactive`, so its records stay readable, and the application has no right to remove one. At least one branch stays active. Names differ within an institute, also in capitals. A rule over several rows, like these, first calls `lockInstitute`, so two changes at the same moment wait for each other.
+
 ## Institute settings
 
 `tenant_settings` has one row for each institute. A trigger on `tenants` adds it with the defaults of the institute's type and the approved fee defaults, and the same values are in `DEFAULT_SETTINGS` in `packages/contracts`. Change both together; a test compares them.

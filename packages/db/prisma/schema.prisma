@@ -89,12 +89,24 @@ model TenantSettings {
   @@map("tenant_settings")
 }
 
+enum BranchStatus {
+  active
+  inactive
+
+  @@map("branch_status")
+}
+
+// Names differ within an institute, also in capitals (an index in the migration).
 model Branch {
   id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   tenantId  String   @map("tenant_id") @db.Uuid
   tenant    Tenant   @relation(fields: [tenantId], references: [id])
   name      String
   city      String?
+  address   String?
+  phone     String?
+  // A branch that closes stays, with its history.
+  status    BranchStatus @default(active)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 

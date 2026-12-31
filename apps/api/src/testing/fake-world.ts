@@ -14,9 +14,9 @@ import { readEnv } from '../env.js';
 import { testEnv } from '../test-env.js';
 import { FakeDb } from './fake-db.js';
 import { FakeRedis } from './fake-redis.js';
-import type { SignupWorld } from './signup-scenarios.js';
+import type { AuditRow, InstituteWorld } from './institute-scenarios.js';
 
-type World = SignupWorld;
+type World = InstituteWorld;
 
 /** The app with a database and Redis in memory. */
 export async function createFakeApp(db: FakeDb, cache: object, controllers: Type[] = []) {
@@ -58,9 +58,25 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     return tenantId;
   };
 
-  return {
+  const world: World & { db: FakeDb } = {
     db,
     app: () => app,
+    async addMember(tenantId, role, branches) {
+      const person = await world.addPerson(null, null);
+      db.memberships.push({
+        userId: person.id,
+        tenantId,
+        role,
+        status: 'active',
+        allBranches: branches === 'all',
+        branches: branches === 'all' ? [] : branches.map((branchId) => ({ branchId })),
+      });
+      return person;
+    },
+    auditRows: (tenantId) =>
+      Promise.resolve(
+        db.auditLog.rows.filter((row) => row['tenantId'] === tenantId) as unknown as AuditRow[],
+      ),
     async addPerson(role, password) {
       people += 1;
       const person = {
@@ -141,4 +157,5 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
         ),
       ),
   };
+  return world;
 }

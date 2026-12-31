@@ -13,13 +13,14 @@ import { configureApp } from '../src/configure-app.js';
 import { readEnv } from '../src/env.js';
 import { featureProbe } from '../src/testing/feature-probe.js';
 import { featureScenarios } from '../src/testing/feature-scenarios.js';
+import { branchScenarios, type InstituteWorld } from '../src/testing/institute-scenarios.js';
 import { loginScenarios } from '../src/testing/login-scenarios.js';
 import { permissionProbe } from '../src/testing/permission-probe.js';
 import { permissionScenarios } from '../src/testing/permission-scenarios.js';
 import { sessionScenarios } from '../src/testing/session-scenarios.js';
-import { signupScenarios, type SignupWorld } from '../src/testing/signup-scenarios.js';
+import { signupScenarios } from '../src/testing/signup-scenarios.js';
 
-type World = SignupWorld;
+type World = InstituteWorld;
 
 /** The same scenarios as the unit tests, against PostgreSQL through PgBouncer and Redis. */
 const base = readEnv();
@@ -106,6 +107,24 @@ const world: World = {
     return person;
   },
   addToInstitute,
+  async addMember(tenantId, role, branches) {
+    const person = await world.addPerson(null, null);
+    await withInstitute(db, tenantId, async (tx) => {
+      const allBranches = branches === 'all';
+      const { id } = await tx.membership.create({
+        data: { tenantId, userId: person.id, role, status: 'active', allBranches },
+      });
+      if (!allBranches) {
+        await tx.membershipBranch.createMany({
+          data: branches.map((branchId) => ({ tenantId, membershipId: id, branchId })),
+        });
+      }
+    });
+    institutesOf.set(person.id, [tenantId]);
+    return person;
+  },
+  auditRows: (tenantId) =>
+    withInstitute(db, tenantId, (tx) => tx.auditLog.findMany({ orderBy: { id: 'asc' } })),
   async assignRole(person, roleId) {
     for (const tenantId of institutesOf.get(person.id)!) {
       await withInstitute(db, tenantId, (tx) =>
@@ -189,3 +208,4 @@ sessionScenarios(world);
 permissionScenarios(world);
 signupScenarios(world);
 featureScenarios(world);
+branchScenarios(world);

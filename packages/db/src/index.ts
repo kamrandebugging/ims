@@ -12,7 +12,7 @@ export type {
 export { recordAudit } from './audit.js';
 export { findAccess, type MembershipAccess } from './access.js';
 export { findFeatures, setFeature, type InstituteFeatures } from './features.js';
-export { withInstitute } from './institute.js';
+export { lockInstitute, withInstitute } from './institute.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
 export { findOwnMemberships, type OwnMembership } from './person.js';

@@ -39,6 +39,19 @@ export {
   type Signup,
   type SignupCode,
 } from './signup.js';
+export {
+  BRANCH_STATUSES,
+  branchListQuerySchema,
+  branchListSchema,
+  branchSchema,
+  createBranchSchema,
+  updateBranchSchema,
+  type Branch,
+  type BranchList,
+  type BranchListQuery,
+  type CreateBranch,
+  type UpdateBranch,
+} from './branch.js';
 export { DEFAULT_SETTINGS, type InstituteSettings } from './settings.js';
 export {
   activeFeatures,

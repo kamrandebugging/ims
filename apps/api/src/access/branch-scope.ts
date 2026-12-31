@@ -1,6 +1,6 @@
 import type { Prisma } from '@ims/db';
 import { notFound } from '../auth/errors.js';
-import { cannotGrant } from './errors.js';
+import { cannotGrant, notPermitted } from './errors.js';
 
 /**
  * The one place where the branch limit is applied, for every list, total, report, export
@@ -41,6 +41,14 @@ export function assertInBranch<T extends { branchId: string }>(
 ): T {
   if (!record || !canSee(access, record.branchId)) throw notFound();
   return record;
+}
+
+/**
+ * For what belongs to the whole institute: its settings, sessions and new branches. Someone
+ * with selected branches would change it for the others too.
+ */
+export function assertAllBranches(access: BranchAccess): void {
+  if (!access.allBranches) throw notPermitted();
 }
 
 /** Nobody can give wider branch access than their own. */
