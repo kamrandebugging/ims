@@ -84,6 +84,15 @@ async function asInstitute<T>(
   });
 }
 
+/** A new institute, because every event belongs to one. */
+async function institute(): Promise<string> {
+  const id = randomUUID();
+  await asInstitute(id, (tx) =>
+    tx.tenant.create({ data: { id, name: 'Test institute', slug: `test-${id}`, type: 'school' } }),
+  );
+  return id;
+}
+
 const save = (tenantId: string, queueName: QueueName) =>
   asInstitute(tenantId, (tx) =>
     addOutboxEvent(tx, { queue: queueName, tenantId, type: 'test.saved', payload: {} }),
@@ -95,7 +104,7 @@ const publishedAt = async (tenantId: string, id: string) =>
 
 it('delivers an event saved while Redis was stopped, after Redis returns', async () => {
   const redis = app.get(Redis);
-  const tenantId = randomUUID();
+  const tenantId = await institute();
   await vi.waitFor(() => expect(redis.status).toBe('ready'));
   await closeDoor();
   await vi.waitFor(() => expect(redis.status).not.toBe('ready'));
@@ -117,7 +126,7 @@ it('delivers an event saved while Redis was stopped, after Redis returns', async
 }, 30_000);
 
 it('has one effect when an event is sent twice', async () => {
-  const tenantId = randomUUID();
+  const tenantId = await institute();
   const handled: string[] = [];
   const events = new QueueEvents('reports', { connection: direct.duplicate() });
   const worker = new Worker('reports', (job) => Promise.resolve(void handled.push(job.id ?? '')), {
