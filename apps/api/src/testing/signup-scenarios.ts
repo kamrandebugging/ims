@@ -18,7 +18,9 @@ export interface SignupWorld extends World {
 }
 
 // Made up.
-const PASSWORD = 'market-candle-58-چراغ';
+export const SIGNUP_PASSWORD = 'market-candle-58-چراغ';
+
+const PASSWORD = SIGNUP_PASSWORD;
 
 // Never a real number: nothing in Pakistan starts with +920.
 const newPhone = () => `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;

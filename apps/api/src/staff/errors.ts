@@ -22,6 +22,12 @@ export const alreadyMember = refusal(
   'Already added',
   'This person already belongs to the institute.',
 );
+export const lastOwner = refusal(
+  422,
+  'LAST_OWNER',
+  'One owner must stay',
+  'This is the only owner of the institute. Make another person an owner first.',
+);
 export const ownerBranches = refusal(
   422,
   'OWNER_BRANCHES',

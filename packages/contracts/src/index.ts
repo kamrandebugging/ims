@@ -146,10 +146,12 @@ export {
   STAFF_ROLES,
   STAFF_STATUSES,
   staffBranchesSchema,
+  staffRoleSchema,
   staffSchema,
   type InvitationAccepted,
   type InviteStaff,
   type Staff,
   type StaffBranches,
+  type StaffRole,
   type StaffStatus,
 } from './staff.js';

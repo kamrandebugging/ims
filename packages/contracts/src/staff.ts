@@ -19,6 +19,8 @@ const ONE_WAY = { message: 'Choose all branches or list some, each once.', path:
 
 export const staffBranchesSchema = z.strictObject(access).refine(oneWay, ONE_WAY);
 
+export const staffRoleSchema = z.strictObject({ roleId: z.uuid() });
+
 export const inviteStaffSchema = z
   .strictObject({
     name: z.string().trim().min(2).max(100),
@@ -73,6 +75,7 @@ export const invitationAcceptedSchema = z.object({
 });
 
 export type StaffBranches = z.infer<typeof staffBranchesSchema>;
+export type StaffRole = z.infer<typeof staffRoleSchema>;
 export type InviteStaff = z.infer<typeof inviteStaffSchema>;
 export type StaffStatus = (typeof STAFF_STATUSES)[number];
 export type Staff = z.infer<typeof staffSchema>;
