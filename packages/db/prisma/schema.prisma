@@ -1,4 +1,4 @@
-// The database schema. Tables are added from story 04 onwards.
+// The database schema. Institute tables are added from story 04 onwards.
 // Connection addresses are in prisma.config.ts and in the apps' settings.
 
 generator client {
@@ -8,4 +8,22 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// An event saved in the same transaction as the business change. The worker moves it
+// to its queue, so nothing is lost while Redis is down. Row-Level Security, the grants
+// and the partial index are written as SQL in the migration.
+model OutboxEvent {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  queue       String
+  type        String
+  payload     Json      @db.JsonB
+  requestId   String?   @map("request_id")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  // Set only when an event can never be sent, so it does not stop the ones behind it.
+  failedAt    DateTime? @map("failed_at") @db.Timestamptz(3)
+
+  @@map("outbox_events")
 }

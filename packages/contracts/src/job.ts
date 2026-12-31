@@ -26,3 +26,10 @@ export const jobSchema = z.strictObject({
 });
 
 export type JobData = z.infer<typeof jobSchema>;
+
+/** An event to save beside a business change. The worker turns it into one job. */
+export const newEventSchema = jobSchema.omit({ eventId: true }).extend({
+  queue: z.enum(QUEUE_NAMES),
+});
+
+export type NewEvent = z.infer<typeof newEventSchema>;

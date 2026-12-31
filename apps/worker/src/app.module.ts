@@ -3,6 +3,7 @@ import { ServerModule } from '@ims/server';
 import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
 import { HealthController } from './health/health.controller.js';
+import { OutboxModule } from './outbox/outbox.module.js';
 import { QueueModule } from './queue/queue.module.js';
 
 @Global()
@@ -15,6 +16,7 @@ export class AppModule {
         ServerModule.register({ service: 'worker', level: env.LOG_LEVEL }),
         DatabaseModule,
         QueueModule,
+        OutboxModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],
