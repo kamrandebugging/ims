@@ -24,7 +24,7 @@ import { buildDocument, serveDocs } from './document.js';
 const studentSchema = z.object({ name: z.string().min(1), age: z.number().int().optional() });
 
 /** Stands for a future module, to prove that its shapes reach the document. */
-@Controller('students')
+@Controller('samples')
 class ExampleController {
   @Get()
   @ApiOkResponse({ standardSchema: z.array(studentSchema) })
@@ -70,6 +70,35 @@ describe('OpenAPI document', () => {
     expect(Object.keys(document.paths).sort()).toEqual(
       [
         '/api/v1/academic-sessions',
+        '/api/v1/leave-requests/{id}/approve',
+        '/api/v1/leave-requests/{id}/reject',
+        '/api/v1/leave-requests',
+        '/api/v1/attendance/{id}/correction-message',
+        '/api/v1/attendance/{id}',
+        '/api/v1/sessions/{id}/attendance',
+        '/api/v1/sessions',
+        '/api/v1/sessions/{id}',
+        '/api/v1/batches/{id}/enrollments',
+        '/api/v1/enrollments/{id}/transfer',
+        '/api/v1/enrollments/{id}/leave',
+        '/api/v1/batches',
+        '/api/v1/batches/{id}',
+        '/api/v1/courses',
+        '/api/v1/courses/{id}',
+        '/api/v1/subjects',
+        '/api/v1/subjects/{id}',
+        '/api/v1/students/import',
+        '/api/v1/jobs/{id}',
+        '/api/v1/students/import/template',
+        '/api/v1/students/import/upload-url',
+        '/api/v1/students/import/check',
+        '/api/v1/students/documents/upload-url',
+        '/api/v1/students/documents/{id}/complete',
+        '/api/v1/students/{id}/documents',
+        '/api/v1/students/{id}/guardians',
+        '/api/v1/students/{id}/guardians/{guardianId}',
+        '/api/v1/students',
+        '/api/v1/students/{id}',
         '/api/v1/academic-sessions/{id}',
         '/api/v1/auth/institute',
         '/api/v1/auth/login',
@@ -111,8 +140,8 @@ describe('OpenAPI document', () => {
         '/api/v1/invitations/{token}/accept',
         '/api/v1/signup',
         '/api/v1/signup/code',
-        '/api/v1/students',
-        '/api/v1/students/{id}',
+        '/api/v1/samples',
+        '/api/v1/samples/{id}',
       ].sort(),
     );
   });
@@ -133,12 +162,12 @@ describe('OpenAPI document', () => {
   });
 
   it('takes request shapes from the same schemas that validate them', () => {
-    const create = document.paths['/api/v1/students/{id}']?.post;
+    const create = document.paths['/api/v1/samples/{id}']?.post;
     expect(JSON.stringify(create?.requestBody)).toContain('"minLength":1');
     expect(create?.parameters).toEqual([
       expect.objectContaining({ name: 'id', in: 'path', required: true }),
     ]);
-    const list = document.paths['/api/v1/students']?.get;
+    const list = document.paths['/api/v1/samples']?.get;
     expect(list?.parameters?.map((item) => 'name' in item && item.name).sort()).toEqual([
       'cursor',
       'limit',

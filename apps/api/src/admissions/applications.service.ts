@@ -16,7 +16,12 @@ import { Keys } from '../auth/keys.js';
 import { FilesService } from '../files/files.service.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { findDuplicates } from './duplicates.js';
-import { assertOpenBranch, attachDocuments, storedApplication } from './new-application.js';
+import {
+  assertMayStoreIdentity,
+  assertOpenBranch,
+  attachDocuments,
+  storedApplication,
+} from './new-application.js';
 
 type Row = Prisma.ApplicationGetPayload<object>;
 
@@ -76,6 +81,7 @@ export class ApplicationsService {
     return withInstitute(this.db, tenantId, async (tx) => {
       assertInBranch(access, form);
       await assertOpenBranch(tx, tenantId, form.branchId);
+      await assertMayStoreIdentity(tx, tenantId, form.student.identityNumber);
       const row = await tx.application.create({
         data: {
           ...data,
@@ -85,7 +91,7 @@ export class ApplicationsService {
           consentMethod: form.consent.method,
         },
       });
-      await attachDocuments(tx, tenantId, row.id, form.documents);
+      await attachDocuments(tx, tenantId, { applicationId: row.id }, form.documents);
       const { reference, branchId, course, consentMethod } = row;
       await recordAudit(tx, {
         tenantId,
@@ -116,18 +122,7 @@ export class ApplicationsService {
     row: Row,
   ): Promise<Application> {
     const { tenantId, id } = row;
-    const linked = await tx.document.findMany({ where: { tenantId, applicationId: id } });
-    const files = await tx.file.findMany({
-      where: { tenantId, id: { in: linked.map(({ fileId }) => fileId) } },
-    });
-    const documents = await Promise.all(
-      linked.map(async ({ fileId, kind }) => ({
-        fileId,
-        kind,
-        contentType: files.find((file) => file.id === fileId)?.contentType,
-        url: await this.files.link(tenantId, fileId),
-      })),
-    );
+    const documents = await this.files.documents(tx, tenantId, { applicationId: id });
     const nameOf = async (userId: string | null) =>
       userId && (await tx.user.findUnique({ where: { id: userId } }))?.name;
     const student = await tx.student.findFirst({ where: { tenantId, applicationId: id } });

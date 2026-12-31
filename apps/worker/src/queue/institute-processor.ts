@@ -5,7 +5,10 @@ import { type Job, UnrecoverableError } from 'bullmq';
 export interface InstituteJob {
   data: JobData;
   /** Runs database work as the job's institute. */
-  run<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
+  run<T>(
+    work: (tx: Prisma.TransactionClient) => Promise<T>,
+    options?: { timeout: number },
+  ): Promise<T>;
 }
 
 /** Every job handler is built with this, so no job runs without its institute. */
@@ -18,5 +21,5 @@ export const instituteProcessor =
       throw new UnrecoverableError('The job has no valid institute or data, so it never runs.');
     }
     const { data } = parsed;
-    await handle({ data, run: (work) => withInstitute(db, data.tenantId, work) });
+    await handle({ data, run: (work, options) => withInstitute(db, data.tenantId, work, options) });
   };

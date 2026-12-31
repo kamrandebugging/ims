@@ -71,18 +71,35 @@ export function admissionClient(world: InstituteWorld) {
         links: await tx.studentGuardian.findMany({ where: { tenantId } }),
       };
     });
-  return { ...client, apply, enter, approve, reject, people, inDatabase, stored, upload };
+  /** An owner whose institute needs the B-Form or CNIC number. */
+  const collector = async () => {
+    const boss = await client.owner();
+    await client.patch('institute', { settings: { collectIdentity: true } }, boss.cookie);
+    return boss;
+  };
+  return {
+    ...client,
+    collector,
+    apply,
+    enter,
+    approve,
+    reject,
+    people,
+    inDatabase,
+    stored,
+    upload,
+  };
 }
 
 export function publicFormScenarios(world: InstituteWorld): void {
   beforeEach(async () => {
     await world.resetLimits();
   });
-  const { apply, owner, post, patch, stored, inDatabase } = admissionClient(world);
+  const { apply, owner, post, patch, stored, inDatabase, collector } = admissionClient(world);
 
   describe('the public admission form', () => {
     it('saves an application for the institute of the address, and tells nothing back', async () => {
-      const [one, two] = [await owner(), await owner()];
+      const [one, two] = [await collector(), await owner()];
       const student = { name: 'Ayesha Test', dateOfBirth: '2016-05-04', identityNumber: IDENTITY };
       const body = form(one.branchId, {
         student,
@@ -475,14 +492,26 @@ export function decisionScenarios(world: InstituteWorld): void {
   beforeEach(async () => {
     await world.resetLimits();
   });
-  const { apply, enter, approve, reject, people, owner, member, get, patch, stored, inDatabase } =
-    admissionClient(world);
+  const {
+    apply,
+    enter,
+    approve,
+    reject,
+    people,
+    owner,
+    member,
+    get,
+    patch,
+    stored,
+    inDatabase,
+    collector,
+  } = admissionClient(world);
   const seen = async (cookie: string, id: string) =>
     (await get(`applications/${id}`, cookie)).body as Application;
 
   describe('a decision about an application', () => {
     it('makes the student, the guardian and the number when it is approved', async () => {
-      const { id, slug, branchId, cookie } = await owner();
+      const { id, slug, branchId, cookie } = await collector();
       const body = form(branchId, {
         student: { name: 'Ayesha Test', dateOfBirth: '2016-05-04', identityNumber: IDENTITY },
         address: '12 Test Road',
@@ -644,14 +673,15 @@ export function duplicateScenarios(world: InstituteWorld): void {
   beforeEach(async () => {
     await world.resetLimits();
   });
-  const { enter, approve, reject, people, owner, member, post, get } = admissionClient(world);
+  const { enter, approve, reject, people, owner, member, post, get, collector } =
+    admissionClient(world);
   const seen = async (cookie: string, id: string) =>
     ((await get(`applications/${id}`, cookie)).body as Application).duplicates;
   const parent = (phone: string) => ({ name: 'Parent Test', relation: 'father', phone });
 
   describe('a possible duplicate', () => {
     it('is shown with what is the same, and other children are not', async () => {
-      const { branchId, cookie } = await owner();
+      const { branchId, cookie } = await collector();
       const phone = newPhone();
       const born = '2016-05-04';
       const add = async (name: string, dateOfBirth: string, more: object = {}) =>

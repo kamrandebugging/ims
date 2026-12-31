@@ -22,6 +22,8 @@ const editableSettings = {
   paymentOrder: z.enum(['oldest_first', 'chosen_by_staff']),
   /** Use an advance balance for the next invoice without asking. */
   applyAdvance: z.boolean(),
+  /** Ask for B-Form and CNIC numbers. Off until the institute needs them. */
+  collectIdentity: z.boolean(),
   /** The letters before a student number: A gives A-0012. For students added from now on. */
   studentNoPrefix: z.string().regex(/^[A-Z]{1,6}$/, 'Use 1 to 6 capital letters.'),
 };

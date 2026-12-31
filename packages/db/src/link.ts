@@ -32,3 +32,15 @@ export async function findInstituteBySlug(db: PrismaClient, slug: string): Promi
     return found?.id ?? null;
   });
 }
+
+/** The ids of all active institutes, for work that the worker does for each of them. */
+export async function findActiveInstitutes(db: PrismaClient): Promise<string[]> {
+  return db.$transaction(async (tx) => {
+    // All end with the transaction.
+    await tx.$executeRaw`SELECT set_config('app.scheduled_work', 'on', true), set_config('app.user_id', ${NOBODY}, true)`;
+    await tx.$executeRaw`SET LOCAL ROLE ims_auth`;
+    const found = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM tenants WHERE status = 'active' ORDER BY id`;
+    return found.map(({ id }) => id);
+  });
+}

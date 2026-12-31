@@ -47,7 +47,9 @@ function matches(row: Row, where: Where): boolean {
     return Object.entries(wanted).every(([test, limit]) => {
       if (test === 'in') return (limit as unknown[]).includes(value);
       if (test === 'gt') return (value as Date) > (limit as Date);
+      if (test === 'not') return value !== limit;
       if (test === 'gte') return (value as Date) >= (limit as Date);
+      if (test === 'lte') return (value as Date) <= (limit as Date);
       if (test === 'mode') return true;
       if (test === 'equals') return lower(value) === lower(limit);
       if (test === 'contains') {
@@ -110,6 +112,20 @@ class Table {
     return Promise.resolve(found.slice(0, take));
   }
 
+  createMany({ data }: { data: Row[] }) {
+    for (const row of data) void this.create({ data: row });
+    return Promise.resolve({ count: data.length });
+  }
+
+  async groupBy({ by: [field], where }: { by: [string]; where: Where }) {
+    const groups = Map.groupBy(await this.findMany({ where }), (row) => row[field]);
+    return [...groups].map(([value, rows]) => ({ [field]: value, _count: rows.length }));
+  }
+
+  async count({ where }: { where: Where }) {
+    return (await this.findMany({ where })).length;
+  }
+
   updateMany({ where, data }: { where: Where; data: Row }) {
     const found = this.rows.filter((row) => matches(row, where));
     for (const row of found) change(row, data);
@@ -147,6 +163,43 @@ class RoleTable extends Table {
     );
     if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
     return super.create({ data });
+  }
+}
+
+/** Refuses a second row with the same values in some fields, in any case of the letters. */
+class UniqueTable extends Table {
+  constructor(
+    defaults: Row,
+    private readonly fields: string[],
+  ) {
+    super(defaults);
+  }
+
+  override create({ data }: { data: Row }) {
+    return this.taken(data) ?? super.create({ data });
+  }
+
+  override async update({ where, data }: { where: Where; data: Row }) {
+    const row = await this.findUnique({ where });
+    return this.taken({ ...row, ...data }) ?? super.update({ where, data });
+  }
+
+  override async createMany({ data }: { data: Row[] }) {
+    let count = 0;
+    for (const row of data) {
+      await this.create({ data: row }).then(
+        () => (count += 1),
+        () => 'skipped as a duplicate',
+      );
+    }
+    return { count };
+  }
+
+  private taken(wanted: Row): Promise<never> | null {
+    const keyOf = (row: Row) =>
+      JSON.stringify(['tenantId', ...this.fields].map((field) => row[field])).toLowerCase();
+    const other = this.rows.some((r) => r['id'] !== wanted['id'] && keyOf(r) === keyOf(wanted));
+    return other ? Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' })) : null;
   }
 }
 
@@ -215,12 +268,53 @@ export class FakeDb {
   readonly file = new Table({ status: 'pending' });
   readonly tenantSettings = new Table({
     logoFileId: null,
+    collectIdentity: false,
     studentNoPrefix: 'A',
     lastStudentNo: 0,
   });
-  readonly student = new StudentTable({ deletedAt: null, identityHash: null, identityLast4: null });
+  readonly course = new UniqueTable({ status: 'active' }, ['name']);
+  readonly subject = new UniqueTable({ status: 'active' }, ['name']);
+  readonly courseSubject = new Table();
+  readonly batch = new UniqueTable({ status: 'active', teacherId: null, room: null }, [
+    'branchId',
+    'academicSessionId',
+    'courseId',
+    'name',
+  ]);
+  readonly batchTime = new Table();
+  readonly leaveRequest = new Table({
+    status: 'pending',
+    decidedBy: null,
+    decidedAt: null,
+    note: null,
+  });
+  readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
+    'sessionId',
+    'enrollmentId',
+  ]);
+  readonly classSession = new UniqueTable(
+    {
+      status: 'scheduled',
+      cancelReason: null,
+      attendanceSavedAt: null,
+      taughtById: null,
+      substituteId: null,
+      teacherId: null,
+    },
+    ['batchId', 'date', 'startsAt'],
+  );
+  readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
+  readonly importRow = new Table({ data: null, studentId: null });
+  readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });
+  readonly student = new StudentTable({
+    status: 'active',
+    address: null,
+    deletedAt: null,
+    identityHash: null,
+    identityLast4: null,
+  });
   readonly guardian = new Table({ email: null, whatsappConsentedAt: null });
-  readonly studentGuardian = new Table();
+  readonly studentGuardian = new Table({ isMain: false });
   readonly academicSession = new Table({ isCurrent: false });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
@@ -236,7 +330,7 @@ export class FakeDb {
     rejectionReason: null,
     consentMethod: 'online_form',
   });
-  readonly document = new Table();
+  readonly document = new Table({ applicationId: null, studentId: null });
   readonly staffInvitation = new Table({
     phone: null,
     email: null,
