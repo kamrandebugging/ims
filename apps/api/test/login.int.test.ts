@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { messageSchema } from '@ims/contracts';
-import { createPrismaClient, type PrismaClient, withInstitute } from '@ims/db';
+import { createPrismaClient, type PrismaClient, setFeature, withInstitute } from '@ims/db';
 import { deriveKey, open } from '@ims/server';
 import { Redis } from 'ioredis';
 import type { Server } from 'node:http';
@@ -11,6 +11,8 @@ import { AppModule } from '../src/app.module.js';
 import { hashPassword } from '../src/auth/password.js';
 import { configureApp } from '../src/configure-app.js';
 import { readEnv } from '../src/env.js';
+import { featureProbe } from '../src/testing/feature-probe.js';
+import { featureScenarios } from '../src/testing/feature-scenarios.js';
 import { loginScenarios } from '../src/testing/login-scenarios.js';
 import { permissionProbe } from '../src/testing/permission-probe.js';
 import { permissionScenarios } from '../src/testing/permission-scenarios.js';
@@ -40,7 +42,7 @@ beforeAll(async () => {
   redis = new Redis(env.CACHE_REDIS_URL);
   const module = await Test.createTestingModule({
     imports: [AppModule.register(env)],
-    controllers: [permissionProbe()],
+    controllers: [permissionProbe(), featureProbe()],
   }).compile();
   app = configureApp(module.createNestApplication<INestApplication<Server>>());
   await app.init();
@@ -169,6 +171,10 @@ const world: World = {
     withInstitute(db, tenantId, async (tx) =>
       (await tx.auditLog.findMany()).map((entry) => entry.action),
     ),
+  setFeature: (tenantId, feature, enabled) =>
+    withInstitute(db, tenantId, (tx) =>
+      setFeature(tx, { tenantId, actor: { type: 'worker' }, feature, enabled }),
+    ),
   resetLimits: () => redis.flushdb(),
   async stored(person) {
     const user = await db.user.findUnique({ where: { id: person.id } });
@@ -182,3 +188,4 @@ loginScenarios(world);
 sessionScenarios(world);
 permissionScenarios(world);
 signupScenarios(world);
+featureScenarios(world);

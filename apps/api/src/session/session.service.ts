@@ -164,6 +164,8 @@ export class SessionService {
       permissions: access.permissions,
       allBranches: access.allBranches,
       branchIds: access.branchIds,
+      instituteType: access.institute.type,
+      features: access.institute.features,
       user: { id: user.id, name: user.name },
       institute: institutes.find(({ id }) => id === principal.tenantId)!,
       institutes,

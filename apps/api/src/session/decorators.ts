@@ -7,13 +7,14 @@ import {
   type Type,
   UseGuards,
 } from '@nestjs/common';
-import type { Permission } from '@ims/contracts';
+import type { Feature, Permission } from '@ims/contracts';
 import type { Principal, RequestAccess } from './principal.js';
 
 export const PUBLIC = 'ims:public';
 export const RECENT_PASSWORD = 'ims:recent-password';
 export const AUTHENTICATED = 'ims:authenticated';
 export const PERMISSION = 'ims:permission';
+export const FEATURE = 'ims:feature';
 export const SIGNED_WEBHOOK = 'ims:signed-webhook';
 
 /**
@@ -29,6 +30,12 @@ export const Authenticated = () => SetMetadata(AUTHENTICATED, true);
 
 /** A member whose role has this right in the institute. */
 export const RequirePermission = (permission: Permission) => SetMetadata(PERMISSION, permission);
+
+/**
+ * The institute must have this feature switched on and in its plan. Used beside
+ * @RequirePermission() or @Authenticated(), on an endpoint or a whole controller.
+ */
+export const RequireFeature = (feature: Feature) => SetMetadata(FEATURE, feature);
 
 /** The person must have entered the password in the last minutes. */
 export const RequiresRecentPassword = () => SetMetadata(RECENT_PASSWORD, true);

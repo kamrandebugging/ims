@@ -2,7 +2,13 @@
  * A small in-memory stand-in for the database, for unit tests. It knows only the calls
  * that the login uses. The same scenarios also run against PostgreSQL in test/.
  */
-import { DEFAULT_ROLES, ROLE_BASES } from '@ims/contracts';
+import {
+  DEFAULT_FEATURES,
+  DEFAULT_ROLES,
+  FEATURES,
+  type InstituteType,
+  ROLE_BASES,
+} from '@ims/contracts';
 import { randomUUID } from 'node:crypto';
 
 type Row = Record<string, unknown>;
@@ -58,6 +64,17 @@ class Table {
     return Promise.resolve(newestFirst.find((row) => matches(row, where)) ?? null);
   }
 
+  /** Nothing in memory depends on the difference. */
+  findUniqueOrThrow({ where }: { where: Where }) {
+    return this.findUnique({ where });
+  }
+
+  findMany({ where, take }: { where: Where; take?: number }) {
+    const found = this.rows.filter((row) => matches(row, where));
+    found.sort((a, b) => String(a['id']).localeCompare(String(b['id'])));
+    return Promise.resolve(found.slice(0, take));
+  }
+
   updateMany({ where, data }: { where: Where; data: Row }) {
     const found = this.rows.filter((row) => matches(row, where));
     for (const row of found) change(row, data);
@@ -97,18 +114,12 @@ class RoleTable extends Table {
     if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
     return super.create({ data: { ...role, permissions: permissions.create } });
   }
-
-  findMany({ where, take }: { where: Where; take: number }) {
-    const found = this.rows.filter((row) => matches(row, where));
-    found.sort((a, b) => String(a['id']).localeCompare(String(b['id'])));
-    return Promise.resolve(found.slice(0, take));
-  }
 }
 
-/** Refuses a web name that is in use, and adds the roles as the database would. */
+/** Refuses a web name that is in use, and adds the defaults as the database would. */
 class TenantTable extends Table {
-  constructor(private readonly added: (id: string) => Promise<void>) {
-    super({ status: 'active' });
+  constructor(private readonly added: (id: string, type: InstituteType) => Promise<void>) {
+    super({ status: 'active', plan: 'trial' });
   }
 
   override async create({ data }: { data: Row }) {
@@ -116,7 +127,7 @@ class TenantTable extends Table {
       throw Object.assign(new Error('unique'), { code: 'P2002' });
     }
     const row = await super.create({ data });
-    await this.added(row.id);
+    await this.added(row.id, data['type'] as InstituteType);
     return row;
   }
 }
@@ -134,7 +145,8 @@ export class FakeDb {
   readonly auditLog = new Table();
   readonly role = new RoleTable({ isSystem: false });
   readonly branch = new Table();
-  readonly tenant = new TenantTable((id) => this.addRoles(id));
+  readonly tenantFeature = new Table();
+  readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
   readonly membership = {
     create: ({ data }: { data: FakeMembership }) => {
       this.memberships.push({ ...data });
@@ -149,13 +161,17 @@ export class FakeDb {
   };
   private person = '';
 
-  /** A person joins a new institute, which gets its six roles as the database would. */
+  /** A person joins a new institute, which gets its roles and features as the database would. */
   async addMembership(userId: string, tenantId: string, role: string) {
     this.memberships.push({ userId, tenantId, role, status: 'active' });
-    await this.addRoles(tenantId);
+    await this.tenant.create({ data: { id: tenantId, slug: `test-${tenantId}`, type: 'academy' } });
   }
 
-  private async addRoles(tenantId: string) {
+  private async addDefaults(tenantId: string, type: InstituteType) {
+    for (const feature of FEATURES) {
+      const enabled = DEFAULT_FEATURES[type].includes(feature);
+      await this.tenantFeature.create({ data: { tenantId, feature, enabled } });
+    }
     for (const base of ROLE_BASES) {
       const { name, grants } = DEFAULT_ROLES[base];
       const permissions = { create: grants.map((grant) => ({ ...grant })) };

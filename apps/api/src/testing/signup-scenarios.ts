@@ -1,4 +1,4 @@
-import type { Message, SignedUp } from '@ims/contracts';
+import type { Feature, Message, SignedUp } from '@ims/contracts';
 import { INSTITUTE_TYPES, ROLE_BASES } from '@ims/contracts';
 import { randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -14,6 +14,7 @@ export interface SignupWorld extends World {
   account(phone: string): Promise<{ id: string; passwordHash: string | null } | null>;
   /** The audit actions of one institute. */
   auditOf(tenantId: string): Promise<string[]>;
+  setFeature(tenantId: string, feature: Feature, enabled: boolean): Promise<unknown>;
 }
 
 // Made up.
@@ -22,11 +23,8 @@ const PASSWORD = 'market-candle-58-چراغ';
 // Never a real number: nothing in Pakistan starts with +920.
 const newPhone = () => `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
 
-export function signupScenarios(world: SignupWorld): void {
-  beforeEach(async () => {
-    await world.resetLimits();
-  });
-
+/** Calls the API as the web app would. */
+export function signupClient(world: SignupWorld) {
   const post = async (path: string, body: object, cookie = '') => {
     const response = await request(world.app().getHttpServer())
       .post(`/api/v1/${path}`)
@@ -58,6 +56,16 @@ export function signupScenarios(world: SignupWorld): void {
     const tokens = await world.app().get(SessionService).start(id, 'password');
     return `__Host-access=${tokens.access}`;
   }
+
+  return { post, get, form, codeFor, cookieOf };
+}
+
+export function signupScenarios(world: SignupWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+
+  const { post, get, form, codeFor, cookieOf } = signupClient(world);
 
   describe('sign-up', () => {
     it.each(INSTITUTE_TYPES)('creates a complete %s', async (type) => {

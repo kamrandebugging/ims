@@ -129,6 +129,8 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
       const entries = db.auditLog.rows.filter((row) => row['tenantId'] === tenantId);
       return Promise.resolve(entries.map((row) => row['action'] as string));
     },
+    setFeature: (tenantId, feature, enabled) =>
+      db.tenantFeature.updateMany({ where: { tenantId, feature }, data: { enabled } }),
     resetLimits: () => redis.flushdb(),
     stored: () =>
       Promise.resolve(
