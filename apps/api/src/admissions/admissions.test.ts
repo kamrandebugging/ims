@@ -1,6 +1,11 @@
-import { documentScenarios, publicFormScenarios } from '../testing/admission-scenarios.js';
+import {
+  consentScenarios,
+  documentScenarios,
+  publicFormScenarios,
+} from '../testing/admission-scenarios.js';
 import { createFakeWorld } from '../testing/fake-world.js';
 
 const world = createFakeWorld();
 publicFormScenarios(world);
 documentScenarios(world);
+consentScenarios(world);

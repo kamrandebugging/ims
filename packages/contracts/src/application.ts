@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { phoneSchema } from './auth.js';
-import { consentSchema } from './consent.js';
+import { acceptedConsentSchema, CONSENT_LANGUAGES, consentSchema } from './consent.js';
+import { INSTITUTE_TYPES } from './signup.js';
 
 /** Shapes of the admission endpoints: the public form and the office. */
 
@@ -56,6 +57,27 @@ export const publicApplicationSchema = z.strictObject({
   consent: consentSchema,
 });
 
+export const publicFormQuerySchema = z.object({
+  language: z.enum(CONSENT_LANGUAGES).default('en'),
+});
+
+/** What the form shows before anything is entered. */
+export const publicFormSchema = z.object({
+  institute: z.object({
+    name: z.string(),
+    type: z.enum(INSTITUTE_TYPES),
+    logoUrl: z.url().nullable(),
+  }),
+  branches: z.array(z.object({ id: z.uuid(), name: z.string(), city: z.string().nullable() })),
+  /** Show both texts, each with an empty box. Send the version back. */
+  consent: z.object({
+    version: z.string(),
+    language: z.enum(CONSENT_LANGUAGES),
+    admission: z.string(),
+    whatsapp: z.string(),
+  }),
+});
+
 /** Only a number to ask about: nothing that was sent comes back. */
 export const applicationReceivedSchema = z.object({
   status: z.literal('received'),
@@ -84,6 +106,7 @@ export const applicationSchema = z.object({
     email: z.string().nullable(),
   }),
   address: z.string().nullable(),
+  consent: acceptedConsentSchema,
   documents: z.array(
     z.object({
       fileId: z.uuid(),
@@ -101,5 +124,7 @@ export const slugSchema = z
   .regex(/^[a-z0-9-]+$/);
 
 export type PublicApplication = z.infer<typeof publicApplicationSchema>;
+export type PublicForm = z.infer<typeof publicFormSchema>;
+export type PublicFormQuery = z.infer<typeof publicFormQuerySchema>;
 export type Application = z.infer<typeof applicationSchema>;
 export type ApplicationReceived = z.infer<typeof applicationReceivedSchema>;

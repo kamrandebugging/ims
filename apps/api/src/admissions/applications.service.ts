@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type Application, applicationSchema } from '@ims/contracts';
+import {
+  type Application,
+  applicationSchema,
+  CONSENT_TEXTS,
+  type ConsentLanguage,
+} from '@ims/contracts';
 import { type Prisma, PrismaClient, withInstitute } from '@ims/db';
 import { assertInBranch } from '../access/branch-scope.js';
 import { FilesService } from '../files/files.service.js';
@@ -39,6 +44,7 @@ export class ApplicationsService {
         url: await this.files.link(tenantId, fileId),
       })),
     );
+    const text = CONSENT_TEXTS[row.consentVersion]![row.consentLanguage as ConsentLanguage];
     return applicationSchema.parse({
       ...row,
       createdAt: row.createdAt.toISOString(),
@@ -53,6 +59,13 @@ export class ApplicationsService {
         relation: row.guardianRelation,
         phone: row.guardianPhone,
         email: row.guardianEmail,
+      },
+      consent: {
+        version: row.consentVersion,
+        language: row.consentLanguage,
+        text: text.admission,
+        acceptedAt: row.consentedAt.toISOString(),
+        whatsapp: { accepted: row.whatsappConsentedAt !== null, text: text.whatsapp },
       },
       documents,
     });

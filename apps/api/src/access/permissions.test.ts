@@ -52,6 +52,7 @@ describe('every endpoint of the app', () => {
       'MeController.me',
       'PublicFormController.completeDocument',
       'PublicFormController.requestDocument',
+      'PublicFormController.show',
       'PublicFormController.submit',
       'SessionController.logout',
       'SessionController.reauthenticate',

@@ -1,4 +1,4 @@
-import type { Application, ApplicationReceived, UploadLink } from '@ims/contracts';
+import type { Application, ApplicationReceived, PublicForm, UploadLink } from '@ims/contracts';
 import { PrismaClient, type Prisma, withInstitute } from '@ims/db';
 import { randomInt, randomUUID } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -221,6 +221,77 @@ export function documentScenarios(world: InstituteWorld): void {
         tx.outboxEvent.findMany({ where: { tenantId: id, queue: 'documents' } }),
       );
       expect(events).toMatchObject([{ type: 'file.remove_if_unused', payload: { fileId } }]);
+    });
+  });
+}
+
+export function consentScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { apply, owner, post, patch, get, stored } = admissionClient(world);
+  const read = async (slug: string, query = '') =>
+    (await get(`public/${slug}/application-form${query}`, '')).body as PublicForm;
+
+  describe('the consent of a parent', () => {
+    it('is shown in the chosen language, with the open branches', async () => {
+      const { slug, name, branchId, cookie } = await owner('school');
+      const { body } = await post('branches', { name: 'Closed' }, cookie);
+      await patch(`branches/${body['id'] as string}`, { status: 'inactive' }, cookie);
+
+      const english = await read(slug);
+      expect(english).toMatchObject({
+        institute: { name, type: 'school', logoUrl: null },
+        branches: [{ id: branchId, name: 'Main branch', city: 'Lahore' }],
+        consent: { version: '2026-12-31', language: 'en' },
+      });
+      expect(english.consent.admission).toContain('legal guardian');
+      expect((await read(slug, '?language=ur')).consent.admission).toContain('سرپرست');
+      expect((await read(slug, '?language=ur-Latn')).consent.whatsapp).toContain('paighamat');
+      expect((await get(`public/${slug}/application-form?language=fr`, '')).status).toBe(400);
+      expect((await get('public/no-such-institute/application-form', '')).status).toBe(404);
+    });
+
+    it('is kept with the exact text, and WhatsApp is a separate choice', async () => {
+      const { id, slug, branchId, cookie } = await owner();
+      const consent = { version: '2026-12-31', language: 'ur', accepted: true };
+      for (const whatsapp of [true, false]) {
+        const body = form(branchId, { consent: { ...consent, whatsapp } });
+        expect((await apply(slug, body)).status).toBe(201);
+      }
+      const shown = (await read(slug, '?language=ur')).consent;
+      const seen = await Promise.all(
+        (await stored(id)).map(async (row) => {
+          return (await get(`applications/${row.id}`, cookie)).body as Application;
+        }),
+      );
+      expect(seen.map((application) => application.consent.whatsapp.accepted)).toEqual([
+        true,
+        false,
+      ]);
+      for (const application of seen) {
+        expect(application.guardian).toMatchObject({ name: 'Parent Test', relation: 'mother' });
+        expect(application.consent).toMatchObject({
+          version: shown.version,
+          language: 'ur',
+          text: shown.admission,
+          whatsapp: { text: shown.whatsapp },
+        });
+        const age = Date.now() - Date.parse(application.consent.acceptedAt);
+        expect(age).toBeLessThan(60_000);
+      }
+    });
+
+    it('is needed, for the text that is current', async () => {
+      const { id, slug, branchId } = await owner();
+      const old = form(branchId, {
+        consent: { version: '2020-01-01', language: 'en', accepted: true, whatsapp: true },
+      });
+      expect((await apply(slug, old)).body).toMatchObject({
+        status: 409,
+        code: 'CONSENT_OUTDATED',
+      });
+      expect(await stored(id)).toEqual([]);
     });
   });
 }

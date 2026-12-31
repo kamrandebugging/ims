@@ -50,4 +50,17 @@ export const consentSchema = z.strictObject({
   whatsapp: z.boolean(),
 });
 
+/** What was accepted, for the office. */
+export const acceptedConsentSchema = z.object({
+  version: z.string(),
+  language: z.enum(CONSENT_LANGUAGES),
+  /** The exact words that the guardian accepted. */
+  text: z.string(),
+  acceptedAt: z.iso.datetime(),
+  whatsapp: z.object({
+    accepted: z.boolean(),
+    text: z.string(),
+  }),
+});
+
 export type Consent = z.infer<typeof consentSchema>;

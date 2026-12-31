@@ -16,6 +16,7 @@ const newReference = () =>
 export function storedApplication(form: PublicApplication, identityKey: Buffer) {
   const { branchId, course, student, guardian, address, consent } = form;
   if (consent.version !== CURRENT_CONSENT) throw consentOutdated();
+  const now = new Date();
   return {
     branchId,
     course,
@@ -31,7 +32,8 @@ export function storedApplication(form: PublicApplication, identityKey: Buffer) 
     address: address ?? null,
     consentVersion: consent.version,
     consentLanguage: consent.language,
-    consentedAt: new Date(),
+    consentedAt: now,
+    whatsappConsentedAt: consent.whatsapp ? now : null,
   };
 }
 

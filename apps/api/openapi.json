@@ -3929,6 +3929,148 @@
         ]
       }
     },
+    "/api/v1/public/{slug}/application-form": {
+      "get": {
+        "operationId": "PublicFormController_show",
+        "parameters": [
+          {
+            "name": "slug",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "maxLength": 50,
+              "pattern": "^[a-z0-9-]+$"
+            }
+          },
+          {
+            "name": "language",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "en",
+              "type": "string",
+              "enum": [
+                "en",
+                "ur",
+                "ur-Latn"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "institute": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "academy",
+                            "school",
+                            "college"
+                          ]
+                        },
+                        "logoUrl": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type",
+                        "logoUrl"
+                      ]
+                    },
+                    "branches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "city": {
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "city"
+                        ]
+                      }
+                    },
+                    "consent": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "string"
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "ur",
+                            "ur-Latn"
+                          ]
+                        },
+                        "admission": {
+                          "type": "string"
+                        },
+                        "whatsapp": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "language",
+                        "admission",
+                        "whatsapp"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "institute",
+                    "branches",
+                    "consent"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PublicForm"
+        ]
+      }
+    },
     "/api/v1/public/{slug}/documents/upload-url": {
       "post": {
         "operationId": "PublicFormController_requestDocument",
@@ -4488,6 +4630,52 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "consent": {
+                      "type": "object",
+                      "properties": {
+                        "version": {
+                          "type": "string"
+                        },
+                        "language": {
+                          "type": "string",
+                          "enum": [
+                            "en",
+                            "ur",
+                            "ur-Latn"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "acceptedAt": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "whatsapp": {
+                          "type": "object",
+                          "properties": {
+                            "accepted": {
+                              "type": "boolean"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "accepted",
+                            "text"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "version",
+                        "language",
+                        "text",
+                        "acceptedAt",
+                        "whatsapp"
+                      ]
+                    },
                     "documents": {
                       "type": "array",
                       "items": {
@@ -4535,6 +4723,7 @@
                     "student",
                     "guardian",
                     "address",
+                    "consent",
                     "documents"
                   ]
                 }

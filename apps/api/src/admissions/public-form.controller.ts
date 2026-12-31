@@ -1,4 +1,15 @@
-import { Body, Controller, Header, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   applicationReceivedSchema,
@@ -7,6 +18,9 @@ import {
   fileSchema,
   type PublicApplication,
   publicApplicationSchema,
+  type PublicFormQuery,
+  publicFormQuerySchema,
+  publicFormSchema,
   slugSchema,
   uploadLinkSchema,
 } from '@ims/contracts';
@@ -19,6 +33,16 @@ import { PublicFormService } from './public-form.service.js';
 @Controller('public/:slug')
 export class PublicFormController {
   constructor(@Inject(PublicFormService) private readonly forms: PublicFormService) {}
+
+  @Get('application-form')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: publicFormSchema })
+  show(
+    @Param('slug', { schema: slugSchema }) slug: string,
+    @Query({ schema: publicFormQuerySchema }) query: PublicFormQuery,
+  ) {
+    return this.forms.show(slug, query);
+  }
 
   @Post('documents/upload-url')
   @Header('Cache-Control', 'no-store')

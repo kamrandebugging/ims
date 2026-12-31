@@ -1,10 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  ApplicationReceived,
-  DocumentUpload,
-  FileInfo,
-  PublicApplication,
-  UploadLink,
+import {
+  type ApplicationReceived,
+  CONSENT_TEXTS,
+  CURRENT_CONSENT,
+  type DocumentUpload,
+  type FileInfo,
+  type PublicApplication,
+  type PublicForm,
+  publicFormSchema,
+  type PublicFormQuery,
+  type UploadLink,
 } from '@ims/contracts';
 import { findFeatures, findInstituteBySlug, PrismaClient, withInstitute } from '@ims/db';
 import { notFound } from '../auth/errors.js';
@@ -22,6 +27,25 @@ export class PublicFormService {
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(FilesService) private readonly files: FilesService,
   ) {}
+
+  async show(slug: string, { language }: PublicFormQuery): Promise<PublicForm> {
+    const tenantId = await this.instituteOf(slug);
+    return withInstitute(this.db, tenantId, async (tx) => {
+      const { name, type } = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+      return publicFormSchema.parse({
+        institute: { name, type, logoUrl: await this.files.logoUrl(tx, tenantId) },
+        branches: await tx.branch.findMany({
+          where: { tenantId, status: 'active' },
+          orderBy: { id: 'asc' },
+        }),
+        consent: {
+          version: CURRENT_CONSENT,
+          language,
+          ...CONSENT_TEXTS[CURRENT_CONSENT]![language],
+        },
+      });
+    });
+  }
 
   async submit(slug: string, form: PublicApplication): Promise<ApplicationReceived> {
     const tenantId = await this.instituteOf(slug);

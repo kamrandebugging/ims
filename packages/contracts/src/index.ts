@@ -60,13 +60,18 @@ export {
   GENDERS,
   GUARDIAN_RELATIONS,
   publicApplicationSchema,
+  publicFormQuerySchema,
+  publicFormSchema,
   MAX_DOCUMENTS,
   slugSchema,
   type Application,
   type ApplicationReceived,
   type PublicApplication,
+  type PublicForm,
+  type PublicFormQuery,
 } from './application.js';
 export {
+  acceptedConsentSchema,
   CONSENT_LANGUAGES,
   CONSENT_TEXTS,
   consentSchema,
