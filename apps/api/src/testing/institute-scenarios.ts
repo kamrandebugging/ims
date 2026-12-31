@@ -1,4 +1,13 @@
-import type { Branch, BranchList, Institute, Me, SignedUp, UploadLink } from '@ims/contracts';
+import type {
+  AcademicSession,
+  AcademicSessionList,
+  Branch,
+  BranchList,
+  Institute,
+  Me,
+  SignedUp,
+  UploadLink,
+} from '@ims/contracts';
 import { randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -355,5 +364,125 @@ export function logoScenarios(world: InstituteWorld): void {
         expect((await patch('institute', body, (await owner()).cookie)).status).toBe(400);
       },
     );
+  });
+}
+
+export function academicSessionScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { post, get, patch, owner, member } = instituteClient(world);
+  const PATH = 'academic-sessions';
+  const YEAR = { name: '2027-28', startDate: '2027-04-01', endDate: '2028-03-31' };
+  const NEXT = { name: '2028-29', startDate: '2028-04-01', endDate: '2029-03-31' };
+
+  const add = async (cookie: string, body: object) => {
+    const answer = await post(PATH, body, cookie);
+    expect(answer.status).toBe(201);
+    return answer.body as unknown as AcademicSession;
+  };
+  const current = async (cookie: string) => {
+    const { data } = (await get(PATH, cookie)).body as AcademicSessionList;
+    return data.map(({ name, isCurrent }) => `${name}${isCurrent ? ' current' : ''}`);
+  };
+
+  describe('academic sessions', () => {
+    it('start with a current one, and another can become current later', async () => {
+      const { id, cookie } = await owner();
+      const first = await add(cookie, YEAR);
+      expect(first).toEqual({ id: first.id, ...YEAR, isCurrent: true });
+      const second = await add(cookie, NEXT);
+      expect(second.isCurrent).toBe(false);
+      expect(await current(cookie)).toEqual(['2027-28 current', '2028-29']);
+
+      const changed = await patch(`${PATH}/${second.id}`, { isCurrent: true }, cookie);
+      expect(changed.body).toEqual({ ...second, isCurrent: true });
+      // The old one keeps its id and dates, so what points to it stays right.
+      const { data } = (await get(PATH, cookie)).body as AcademicSessionList;
+      expect(data[0]).toEqual({ ...first, isCurrent: false });
+
+      const log = (await world.auditRows(id)).slice(-2);
+      expect(log).toMatchObject([
+        { recordId: first.id, newValue: { isCurrent: false } },
+        { recordId: second.id, newValue: { isCurrent: true } },
+      ]);
+    });
+
+    it('can be made current when they are added', async () => {
+      const { cookie } = await owner();
+      await add(cookie, YEAR);
+      await add(cookie, { ...NEXT, isCurrent: true });
+      expect(await current(cookie)).toEqual(['2027-28', '2028-29 current']);
+      const page = await get(`${PATH}?limit=1`, cookie);
+      expect(page.body).toMatchObject({ data: [{ name: '2027-28' }], page: { hasMore: true } });
+    });
+
+    it('share no day and no name', async () => {
+      const { cookie } = await owner();
+      const first = await add(cookie, YEAR);
+      const second = await add(cookie, NEXT);
+      const summer = { name: 'Summer', startDate: '2028-03-31', endDate: '2028-04-30' };
+      const codes = [
+        await post(PATH, summer, cookie),
+        await patch(`${PATH}/${second.id}`, { startDate: '2028-03-01' }, cookie),
+        await post(PATH, { ...NEXT, name: '2027-28' }, cookie),
+        await patch(`${PATH}/${first.id}`, { endDate: '2027-04-01' }, cookie),
+        await post(PATH, { name: 'Back', startDate: '2031-04-01', endDate: '2030-04-01' }, cookie),
+      ].map(({ body }) => (body as { code: string }).code);
+      expect(codes).toEqual([
+        'SESSION_OVERLAPS',
+        'SESSION_OVERLAPS',
+        'SESSION_EXISTS',
+        'SESSION_DATES',
+        'SESSION_DATES',
+      ]);
+      // Its own old dates are no obstacle.
+      const longer = await patch(`${PATH}/${second.id}`, { endDate: '2029-04-30' }, cookie);
+      expect(longer.body).toMatchObject({ endDate: '2029-04-30' });
+    });
+
+    it('stay one current session when two are chosen at once', async () => {
+      const { cookie } = await owner();
+      await add(cookie, YEAR);
+      const second = await add(cookie, NEXT);
+      const third = await add(cookie, {
+        name: 'Last',
+        startDate: '2030-01-01',
+        endDate: '2030-12-31',
+      });
+      const answers = await Promise.all(
+        [second, third].map(({ id }) => patch(`${PATH}/${id}`, { isCurrent: true }, cookie)),
+      );
+      expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+      const marked = (await current(cookie)).filter((name) => name.endsWith('current'));
+      expect(marked).toHaveLength(1);
+    });
+
+    it('belong to one institute and are managed by its owner and full admins', async () => {
+      const [one, two] = [await owner(), await owner()];
+      const { id } = await add(one.cookie, YEAR);
+      await add(two.cookie, YEAR);
+      expect((await patch(`${PATH}/${id}`, { name: 'Mine' }, two.cookie)).status).toBe(404);
+
+      const some = await member(one.id, 'admin', [one.branchId]);
+      expect((await get(PATH, some)).status).toBe(200);
+      expect((await post(PATH, NEXT, some)).status).toBe(403);
+      expect((await patch(`${PATH}/${id}`, { name: 'Mine' }, some)).status).toBe(403);
+      const teacher = await member(one.id, 'teacher', 'all');
+      expect((await get(PATH, teacher)).status).toBe(403);
+      await add(await member(one.id, 'admin', 'all'), NEXT);
+    });
+
+    it.each([
+      ['a day that does not exist', { ...YEAR, startDate: '2027-02-30' }],
+      ['no end', { name: '2027-28', startDate: '2027-04-01' }],
+      ['another institute', { ...YEAR, tenantId: randomUUID() }],
+    ])('refuse %s', async (_, body) => {
+      const { cookie } = await owner();
+      expect((await post(PATH, body, cookie)).status).toBe(400);
+      expect((await patch(`${PATH}/${randomUUID()}`, { isCurrent: false }, cookie)).status).toBe(
+        400,
+      );
+    });
   });
 }

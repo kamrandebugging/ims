@@ -40,6 +40,18 @@ export {
   type SignupCode,
 } from './signup.js';
 export {
+  academicSessionListQuerySchema,
+  academicSessionListSchema,
+  academicSessionSchema,
+  createAcademicSessionSchema,
+  updateAcademicSessionSchema,
+  type AcademicSession,
+  type AcademicSessionList,
+  type AcademicSessionListQuery,
+  type CreateAcademicSession,
+  type UpdateAcademicSession,
+} from './academic-session.js';
+export {
   BRANCH_STATUSES,
   branchListQuerySchema,
   branchListSchema,

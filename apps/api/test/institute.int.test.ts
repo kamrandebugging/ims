@@ -1,5 +1,9 @@
 import { featureScenarios } from '../src/testing/feature-scenarios.js';
-import { branchScenarios, logoScenarios } from '../src/testing/institute-scenarios.js';
+import {
+  academicSessionScenarios,
+  branchScenarios,
+  logoScenarios,
+} from '../src/testing/institute-scenarios.js';
 import { signupScenarios } from '../src/testing/signup-scenarios.js';
 import { createRealWorld } from './support/real-world.js';
 
@@ -8,3 +12,4 @@ signupScenarios(world);
 featureScenarios(world);
 branchScenarios(world);
 logoScenarios(world);
+academicSessionScenarios(world);

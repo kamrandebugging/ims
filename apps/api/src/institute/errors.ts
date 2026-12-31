@@ -27,6 +27,24 @@ export const lastActiveBranch = refusal(
   'One branch must stay active',
   'This is the only active branch. Add or activate another one first.',
 );
+export const sessionExists = refusal(
+  409,
+  'SESSION_EXISTS',
+  'Name already used',
+  'An academic session with this name already exists.',
+);
+export const sessionDates = refusal(
+  422,
+  'SESSION_DATES',
+  'Dates not accepted',
+  'The end date must be after the start date.',
+);
+export const sessionOverlaps = refusal(
+  409,
+  'SESSION_OVERLAPS',
+  'Dates already used',
+  'Another academic session has some of these dates.',
+);
 /** Told only to a person who has proved that the number is theirs. */
 export const accountExists = refusal(
   403,

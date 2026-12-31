@@ -41,13 +41,16 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   files: () =>
     `INSERT INTO files (tenant_id, purpose, content_type, size_bytes, created_by)
      VALUES ('${school}', 'logo', 'image/png', 1, '${SEED_USERS[0]!.id}')`,
+  academic_sessions: () =>
+    `INSERT INTO academic_sessions (tenant_id, name, start_date, end_date)
+     VALUES ('${school}', 'Other', '1901-01-01', '1901-12-31')`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
 };
 
 /** Tables that the demo data leaves empty. Each institute gets a row of its own. */
-const ONE_EACH = ['files'];
+const ONE_EACH = ['files', 'academic_sessions'];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);
 

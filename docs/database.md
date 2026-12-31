@@ -50,6 +50,10 @@ The API never receives a file. `POST /files/upload-url` adds a `pending` row and
 
 The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` made before this needs the four `R2_` lines of `apps/api/.env.example`.
 
+## Academic sessions
+
+`academic_sessions` holds the periods of an institute. One is current, their dates never overlap, and none is ever removed. A table that belongs to a period (batches, fees, results) points to (`tenant_id`, `id`) of its session, so its rows stay with that session when another one becomes current.
+
 ## Institute settings
 
 `tenant_settings` has one row for each institute. A trigger on `tenants` adds it with the defaults of the institute's type and the approved fee defaults, and the same values are in `DEFAULT_SETTINGS` in `packages/contracts`. Change both together; a test compares them.

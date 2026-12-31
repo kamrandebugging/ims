@@ -183,6 +183,7 @@ export class FakeDb {
   readonly branch = new BranchTable();
   readonly file = new Table({ status: 'pending' });
   readonly tenantSettings = new Table({ logoFileId: null });
+  readonly academicSession = new Table({ isCurrent: false });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
   readonly membership = {

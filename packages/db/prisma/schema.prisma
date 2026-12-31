@@ -56,13 +56,14 @@ model Tenant {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  branches     Branch[]
-  auditLogs    AuditLog[]
-  memberships  Membership[]
-  roles        Role[]
-  settings     TenantSettings?
-  features     TenantFeature[]
-  files        File[]
+  branches         Branch[]
+  auditLogs        AuditLog[]
+  memberships      Membership[]
+  roles            Role[]
+  settings         TenantSettings?
+  features         TenantFeature[]
+  files            File[]
+  academicSessions AcademicSession[]
 
   @@map("tenants")
 }
@@ -122,6 +123,23 @@ model File {
   @@map("files")
 }
 
+// A period such as "2027-28". Batches, fees and results will point to one, so it is never
+// removed. One is current, and dates never overlap (rules in the migration).
+model AcademicSession {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  isCurrent Boolean  @default(false) @map("is_current")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@map("academic_sessions")
+}
+
 enum BranchStatus {
   active
   inactive
@@ -131,17 +149,17 @@ enum BranchStatus {
 
 // Names differ within an institute, also in capitals (an index in the migration).
 model Branch {
-  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  tenantId  String   @map("tenant_id") @db.Uuid
-  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  id        String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  tenant    Tenant       @relation(fields: [tenantId], references: [id])
   name      String
   city      String?
   address   String?
   phone     String?
   // A branch that closes stays, with its history.
   status    BranchStatus @default(active)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships MembershipBranch[]
 
@@ -165,15 +183,15 @@ model TenantFeature {
 
 // A person's account. It is shared by all institutes, so it has no tenant_id.
 model User {
-  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  name         String
-  phone        String?  @unique
-  email        String?  @unique
-  passwordHash String?  @map("password_hash")
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  name              String
+  phone             String?   @unique
+  email             String?   @unique
+  passwordHash      String?   @map("password_hash")
   // Logins and sessions older than this stop working.
   passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(3)
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships Membership[]
   auditLogs   AuditLog[]
@@ -182,7 +200,7 @@ model User {
   trustedDevices TrustedDevice[]
   passwordResets PasswordReset[]
   sessions       AuthSession[]
-  files         File[]
+  files          File[]
 
   @@map("users")
 }
