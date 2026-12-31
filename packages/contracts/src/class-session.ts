@@ -12,13 +12,16 @@ export const classListQuerySchema = z.strictObject({
   ...branchQuerySchema.shape,
 });
 
-export const updateClassSchema = z.discriminatedUnion('status', [
+/** One change at a time: cancel, take the cancellation back, or choose a substitute. */
+export const updateClassSchema = z.union([
   z.strictObject({
     status: z.literal('cancelled'),
     reason: z.string().trim().min(3).max(500),
   }),
   /** Takes the cancellation back. */
   z.strictObject({ status: z.literal('scheduled') }),
+  /** Gives a teacher this one class. Null takes it back. */
+  z.strictObject({ substituteId: z.uuid().nullable() }),
 ]);
 
 const named = z.object({ id: z.uuid(), name: z.string() });
@@ -30,6 +33,10 @@ export const classSessionSchema = z.object({
   branchId: z.uuid(),
   room: z.string().nullable(),
   teacher: named.nullable(),
+  /** Gives this class in place of the teacher. */
+  substitute: named.nullable(),
+  /** Who gave the class. Null until the attendance is saved. */
+  taughtBy: named.nullable(),
   date: z.iso.date(),
   startsAt: z.string(),
   endsAt: z.string(),

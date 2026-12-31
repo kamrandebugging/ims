@@ -13,8 +13,9 @@ import { assertInBranch } from '../access/branch-scope.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { AuditTrail } from './audit-trail.js';
-import { namesOf } from './names-of.js';
-import { visibleClasses } from './visible-classes.js';
+import { attendanceSaved, cancelledClass, sameTeacher } from './errors.js';
+import { assertTeaches, namesOf } from './teachers.js';
+import { lockClass, visibleClasses } from './visible-classes.js';
 
 type Transaction = Prisma.TransactionClient;
 type Row = Prisma.ClassSessionGetPayload<object>;
@@ -55,25 +56,45 @@ export class ClassesService {
   ): Promise<ClassSession> {
     const { tenantId } = principal;
     return withInstitute(this.db, tenantId, async (tx) => {
-      const row = await this.find(tx, tenantId, access, id);
-      const before = { status: row.status, reason: row.cancelReason };
-      const cancelReason = change.status === 'cancelled' ? change.reason : null;
-      const data = { status: change.status, cancelReason };
+      const { row, branchId } = await this.find(tx, tenantId, access, id);
+      if (row.attendanceSavedAt) throw attendanceSaved();
+      const { substituteId } = row;
+      const before = { status: row.status, reason: row.cancelReason, substituteId };
+      const data = await this.changed(tx, row, branchId, change);
       const updated = await tx.classSession.update({
         where: { tenantId_id: { tenantId, id } },
         data,
       });
-      const after = { status: change.status, reason: cancelReason };
+      const after = {
+        status: updated.status,
+        reason: updated.cancelReason,
+        substituteId: updated.substituteId,
+      };
       await this.audit.record(tx, principal, 'class_session.update', id, after, before);
       return (await this.shown(tx, [updated]))[0]!;
     });
   }
 
   private async find(tx: Transaction, tenantId: string, access: RequestAccess, id: string) {
+    // Nobody saves the attendance of the class while it changes.
+    await lockClass(tx, id);
     const row = await tx.classSession.findFirst({ where: { tenantId, id } });
     if (!row) throw notFound();
-    assertInBranch(access, await tx.batch.findFirst({ where: { tenantId, id: row.batchId } }));
-    return row;
+    const where = { tenantId, id: row.batchId };
+    const { branchId } = assertInBranch(access, await tx.batch.findFirst({ where }));
+    return { row, branchId };
+  }
+
+  private async changed(tx: Transaction, row: Row, branchId: string, change: UpdateClass) {
+    if ('status' in change) {
+      const cancelReason = change.status === 'cancelled' ? change.reason : null;
+      return { status: change.status, cancelReason };
+    }
+    const { substituteId } = change;
+    if (row.status === 'cancelled') throw cancelledClass();
+    if (substituteId === row.teacherId && substituteId) throw sameTeacher();
+    if (substituteId) await assertTeaches(tx, row.tenantId, substituteId, branchId);
+    return { substituteId };
   }
 
   private async shown(tx: Transaction, rows: Row[]): Promise<ClassSession[]> {
@@ -88,7 +109,9 @@ export class ClassesService {
     const people = await namesOf(
       tx,
       tenantId,
-      rows.flatMap(({ teacherId }) => teacherId ?? []),
+      rows
+        .flatMap((row) => [row.teacherId, row.substituteId, row.taughtById])
+        .filter((id) => id !== null),
     );
     const person = (wanted: string | null) => people.find(({ id }) => id === wanted) ?? null;
     return rows.map((row) => {
@@ -100,6 +123,8 @@ export class ClassesService {
         branchId: batch.branchId,
         room: batch.room,
         teacher: person(row.teacherId),
+        substitute: person(row.substituteId),
+        taughtBy: person(row.taughtById),
         date: dayOf(row.date),
       });
     });

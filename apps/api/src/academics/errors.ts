@@ -83,3 +83,23 @@ export const wrongDay = refusal(
   'Date not accepted',
   'Choose a day in the academic session, after the student joined and not in the future.',
 );
+
+export const attendanceSaved = refusal(
+  422,
+  'ATTENDANCE_SAVED',
+  'The class has taken place',
+  'The attendance of this class is saved, so the class cannot change.',
+);
+
+export const cancelledClass = refusal(
+  422,
+  'CLASS_CANCELLED',
+  'The class is cancelled',
+  'Take the cancellation back before you choose a substitute.',
+);
+export const sameTeacher = refusal(
+  422,
+  'SAME_TEACHER',
+  'This is the teacher of the class',
+  'Choose another teacher as the substitute.',
+);

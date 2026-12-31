@@ -16,6 +16,7 @@ export class AuditTrail {
     recordId: string,
     after: object,
     before?: object,
+    reason?: string,
   ) {
     return recordAudit(tx, {
       tenantId,
@@ -25,6 +26,7 @@ export class AuditTrail {
       recordId,
       ...(before && { before: { ...before } }),
       after: { ...after },
+      ...(reason && { reason }),
       requestId: this.logs.requestId(),
     });
   }

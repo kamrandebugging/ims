@@ -68,7 +68,9 @@ export function instituteClient(world: InstituteWorld) {
 
   async function member(tenantId: string, role: StaffRole, branches: 'all' | string[]) {
     const { id } = await world.addMember(tenantId, role, branches);
-    const { access } = await world.app().get(SessionService).start(id, 'password');
+    // Parents have no password.
+    const method = role === 'parent' ? 'code' : 'password';
+    const { access } = await world.app().get(SessionService).start(id, method);
     return `__Host-access=${access}`;
   }
 
