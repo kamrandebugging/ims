@@ -176,7 +176,7 @@ export function createRealWorld(redisDatabase: number): World {
       }
       return found;
     },
-    signupMessages(phone) {
+    linkMessages(contact) {
       return db.$transaction(async (tx) => {
         // These events belong to no institute, so they are read as the worker's relay does.
         await tx.$executeRaw`SET LOCAL ROLE ims_relay`;
@@ -192,7 +192,7 @@ export function createRealWorld(redisDatabase: number): World {
               return [];
             }
           })
-          .filter(({ to }) => 'phone' in to && to.phone === phone)
+          .filter(({ to }) => Object.values(to)[0] === contact)
           .reverse();
       });
     },

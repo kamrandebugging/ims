@@ -41,12 +41,14 @@ export interface InstituteWorld extends SignupWorld {
 /** Calls the API as people of institutes that were made by signing up. */
 export function instituteClient(world: InstituteWorld) {
   const { post, get, form, codeFor, cookieOf } = signupClient(world);
-  const patch = (path: string, body: object, cookie: string) =>
-    request(world.app().getHttpServer())
-      .patch(`/api/v1/${path}`)
-      .set('x-ims-client', 'web')
-      .set('cookie', cookie)
-      .send(body);
+  const send =
+    (method: 'patch' | 'put' | 'delete') => (path: string, body: object, cookie: string) =>
+      request(world.app().getHttpServer())
+        [method](`/api/v1/${path}`)
+        .set('x-ims-client', 'web')
+        .set('cookie', cookie)
+        .send(body);
+  const [patch, put, remove] = [send('patch'), send('put'), send('delete')];
 
   async function owner(type = 'academy') {
     const phone = `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
@@ -56,6 +58,7 @@ export function instituteClient(world: InstituteWorld) {
       id: institute.id,
       name: institute.name,
       branchId: branch.id,
+      phone,
       cookie: await cookieOf(phone),
     };
   }
@@ -66,7 +69,7 @@ export function instituteClient(world: InstituteWorld) {
     return `__Host-access=${access}`;
   }
 
-  return { post, get, patch, owner, member };
+  return { post, get, patch, put, remove, owner, member, cookieOf };
 }
 
 export function branchScenarios(world: InstituteWorld): void {

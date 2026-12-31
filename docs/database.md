@@ -62,6 +62,10 @@ The fee settings are for invoices made from now on. An invoice copies the dates,
 
 `tenant_features` says which features are on, with one row for each feature. A trigger adds the defaults of the type (`DEFAULT_FEATURES`). `findFeatures` also leaves out what the institute's plan does not include (`PLAN_FEATURES`). Change a feature only with `setFeature`, which writes the audit log. A new feature needs the list in `packages/contracts` and a migration that changes the check and the function and adds the row to every existing institute.
 
+## Staff invitations
+
+`invitations` holds a link for one new staff member, with the role and the branches. The membership is made when the link is accepted. Only the hash of the token is stored, and one invitation for a person can be open at a time. Before anybody is logged in, `findInvitingInstitute` finds the institute of a link as `ims_auth`, which sees only the row with that hash. Somebody who was removed and is invited again gets the old membership back.
+
 ## Audit log
 
 Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.

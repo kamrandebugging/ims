@@ -30,6 +30,12 @@ export const LIMITS = {
   signupAddress: { name: 'signup:address', max: 20, minutes: 60 },
   // Counted only after a correct code.
   signupDay: { name: 'signup:day', max: 10, minutes: 24 * 60 },
+  // Each invitation sends a message that we pay for.
+  inviteContact: { name: 'invite:contact', max: 5, minutes: 60 },
+  inviteInstitute: { name: 'invite:institute', max: 100, minutes: 24 * 60 },
+  acceptAddress: { name: 'accept:address', max: 20, minutes: 15 },
+  // A link of somebody with an account also checks a password.
+  acceptLink: { name: 'accept:link', max: 5, minutes: 15 },
   reauthenticate: { name: 'reauthenticate', max: 5, minutes: 15 },
 } satisfies Record<string, Limit>;
 
