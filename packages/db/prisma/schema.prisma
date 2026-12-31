@@ -118,7 +118,7 @@ model File {
   status      FileStatus @default(pending)
   // Null for a file from the public admission form.
   createdBy   String?    @map("created_by") @db.Uuid
-  creator     User?      @relation(fields: [createdBy], references: [id])
+  creator     User?      @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
