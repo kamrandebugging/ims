@@ -2478,6 +2478,98 @@
                       "nullable": true,
                       "type": "string",
                       "format": "uri"
+                    },
+                    "settings": {
+                      "type": "object",
+                      "properties": {
+                        "grouping": {
+                          "type": "string",
+                          "enum": [
+                            "course_batch",
+                            "class_section",
+                            "program_semester"
+                          ]
+                        },
+                        "feeBasis": {
+                          "type": "string",
+                          "enum": [
+                            "course",
+                            "monthly",
+                            "semester"
+                          ]
+                        },
+                        "attendanceMode": {
+                          "type": "string",
+                          "enum": [
+                            "batch",
+                            "daily",
+                            "lecture"
+                          ]
+                        },
+                        "examStyle": {
+                          "type": "string",
+                          "enum": [
+                            "tests",
+                            "terms",
+                            "midterm_final"
+                          ]
+                        },
+                        "invoiceDay": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "dueDay": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "graceDays": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 60
+                        },
+                        "lateFeePaisa": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000000
+                        },
+                        "fullFeeUntilDay": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "lateJoinPercent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "paymentOrder": {
+                          "type": "string",
+                          "enum": [
+                            "oldest_first",
+                            "chosen_by_staff"
+                          ]
+                        },
+                        "applyAdvance": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "grouping",
+                        "feeBasis",
+                        "attendanceMode",
+                        "examStyle",
+                        "invoiceDay",
+                        "dueDay",
+                        "graceDays",
+                        "lateFeePaisa",
+                        "fullFeeUntilDay",
+                        "lateJoinPercent",
+                        "paymentOrder",
+                        "applyAdvance"
+                      ]
                     }
                   },
                   "required": [
@@ -2485,7 +2577,8 @@
                     "name",
                     "slug",
                     "type",
-                    "logoUrl"
+                    "logoUrl",
+                    "settings"
                   ]
                 }
               }
@@ -2531,6 +2624,53 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "invoiceDay": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 28
+                      },
+                      "dueDay": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 28
+                      },
+                      "graceDays": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 60
+                      },
+                      "lateFeePaisa": {
+                        "nullable": true,
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 10000000
+                      },
+                      "fullFeeUntilDay": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 28
+                      },
+                      "lateJoinPercent": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "paymentOrder": {
+                        "type": "string",
+                        "enum": [
+                          "oldest_first",
+                          "chosen_by_staff"
+                        ]
+                      },
+                      "applyAdvance": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -2569,6 +2709,98 @@
                       "nullable": true,
                       "type": "string",
                       "format": "uri"
+                    },
+                    "settings": {
+                      "type": "object",
+                      "properties": {
+                        "grouping": {
+                          "type": "string",
+                          "enum": [
+                            "course_batch",
+                            "class_section",
+                            "program_semester"
+                          ]
+                        },
+                        "feeBasis": {
+                          "type": "string",
+                          "enum": [
+                            "course",
+                            "monthly",
+                            "semester"
+                          ]
+                        },
+                        "attendanceMode": {
+                          "type": "string",
+                          "enum": [
+                            "batch",
+                            "daily",
+                            "lecture"
+                          ]
+                        },
+                        "examStyle": {
+                          "type": "string",
+                          "enum": [
+                            "tests",
+                            "terms",
+                            "midterm_final"
+                          ]
+                        },
+                        "invoiceDay": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "dueDay": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "graceDays": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 60
+                        },
+                        "lateFeePaisa": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000000
+                        },
+                        "fullFeeUntilDay": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "lateJoinPercent": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 100
+                        },
+                        "paymentOrder": {
+                          "type": "string",
+                          "enum": [
+                            "oldest_first",
+                            "chosen_by_staff"
+                          ]
+                        },
+                        "applyAdvance": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "grouping",
+                        "feeBasis",
+                        "attendanceMode",
+                        "examStyle",
+                        "invoiceDay",
+                        "dueDay",
+                        "graceDays",
+                        "lateFeePaisa",
+                        "fullFeeUntilDay",
+                        "lateJoinPercent",
+                        "paymentOrder",
+                        "applyAdvance"
+                      ]
                     }
                   },
                   "required": [
@@ -2576,7 +2808,8 @@
                     "name",
                     "slug",
                     "type",
-                    "logoUrl"
+                    "logoUrl",
+                    "settings"
                   ]
                 }
               }

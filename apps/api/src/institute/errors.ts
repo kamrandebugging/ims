@@ -45,6 +45,12 @@ export const sessionOverlaps = refusal(
   'Dates already used',
   'Another academic session has some of these dates.',
 );
+export const dueBeforeInvoice = refusal(
+  422,
+  'DUE_BEFORE_INVOICE',
+  'Dates not accepted',
+  'The due day must be the invoice day or later.',
+);
 /** Told only to a person who has proved that the number is theirs. */
 export const accountExists = refusal(
   403,

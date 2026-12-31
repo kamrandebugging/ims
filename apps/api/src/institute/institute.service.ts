@@ -1,10 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type Institute, instituteSchema, type UpdateInstitute } from '@ims/contracts';
+import {
+  type Institute,
+  instituteSchema,
+  settingsSchema,
+  type UpdateInstitute,
+} from '@ims/contracts';
 import { lockInstitute, type Prisma, PrismaClient, recordAudit, withInstitute } from '@ims/db';
 import { LogContext } from '@ims/server';
 import { assertAllBranches } from '../access/branch-scope.js';
 import { FilesService } from '../files/files.service.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
+import { dueBeforeInvoice } from './errors.js';
 
 @Injectable()
 export class InstituteService {
@@ -21,7 +27,7 @@ export class InstituteService {
   async update(
     { tenantId, userId }: Principal,
     access: RequestAccess,
-    { name, logoFileId }: UpdateInstitute,
+    { name, logoFileId, settings }: UpdateInstitute,
   ): Promise<Institute> {
     assertAllBranches(access);
     return withInstitute(this.db, tenantId, async (tx) => {
@@ -30,8 +36,13 @@ export class InstituteService {
       if (logoFileId) await this.files.assertReady(tx, tenantId, logoFileId, 'logo');
 
       if (name !== undefined) await tx.tenant.update({ where: { id: tenantId }, data: { name } });
-      if (logoFileId !== undefined) {
-        await tx.tenantSettings.update({ where: { tenantId }, data: { logoFileId } });
+      if (logoFileId !== undefined || settings) {
+        const { invoiceDay, dueDay } = { ...before, ...settings };
+        if (dueDay < invoiceDay) throw dueBeforeInvoice();
+        await tx.tenantSettings.update({
+          where: { tenantId },
+          data: { ...settings, ...(logoFileId !== undefined && { logoFileId }) },
+        });
       }
       await recordAudit(tx, {
         tenantId,
@@ -49,13 +60,24 @@ export class InstituteService {
 
   private async read(tx: Prisma.TransactionClient, tenantId: string): Promise<Institute> {
     const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId } });
-    return instituteSchema.parse({ ...tenant, logoUrl: await this.files.logoUrl(tx, tenantId) });
+    return instituteSchema.parse({
+      ...tenant,
+      logoUrl: await this.files.logoUrl(tx, tenantId),
+      settings: await this.settings(tx, tenantId),
+    });
   }
 
   /** What an owner can change, for the audit log. */
   private async stored(tx: Prisma.TransactionClient, tenantId: string) {
     const { name } = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId } });
     const { logoFileId } = await tx.tenantSettings.findUniqueOrThrow({ where: { tenantId } });
-    return { name, logoFileId };
+    return { name, logoFileId, ...(await this.settings(tx, tenantId)) };
+  }
+
+  private async settings(tx: Prisma.TransactionClient, tenantId: string) {
+    const row = await tx.tenantSettings.findUniqueOrThrow({ where: { tenantId } });
+    // The limit of a late fee is far below the largest exact number.
+    const lateFeePaisa = row.lateFeePaisa === null ? null : Number(row.lateFeePaisa);
+    return settingsSchema.parse({ ...row, lateFeePaisa });
   }
 }

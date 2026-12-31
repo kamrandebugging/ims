@@ -79,6 +79,7 @@ export {
 } from './file.js';
 export {
   instituteSchema,
+  settingsSchema,
   updateInstituteSchema,
   type Institute,
   type UpdateInstitute,

@@ -25,6 +25,7 @@ describe('the settings of an institute', () => {
 
   it.each([
     ['a day that some months do not have', { dueDay: 31 }],
+    ['a due day before the invoice day', { invoiceDay: 12, dueDay: 11 }],
     ['a late fee of nothing', { lateFeePaisa: 0n }],
     ['more than the whole fee', { lateJoinPercent: 101 }],
     ['an unknown way of attendance', { attendanceMode: 'sometimes' }],

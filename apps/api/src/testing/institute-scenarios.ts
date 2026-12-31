@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS, INSTITUTE_TYPES } from '@ims/contracts';
 import type {
   AcademicSession,
   AcademicSessionList,
@@ -483,6 +484,104 @@ export function academicSessionScenarios(world: InstituteWorld): void {
       expect((await patch(`${PATH}/${randomUUID()}`, { isCurrent: false }, cookie)).status).toBe(
         400,
       );
+    });
+  });
+}
+
+export function feeSettingScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { get, patch, owner, member } = instituteClient(world);
+  /** Approved by the owner on 28 December 2026. Written out, so a change here is noticed. */
+  const APPROVED = {
+    invoiceDay: 1,
+    dueDay: 10,
+    graceDays: 5,
+    lateFeePaisa: null,
+    fullFeeUntilDay: 15,
+    lateJoinPercent: 50,
+    paymentOrder: 'oldest_first',
+    applyAdvance: true,
+  };
+  const settingsOf = async (cookie: string) =>
+    ((await get('institute', cookie)).body as Institute).settings;
+
+  describe('fee settings', () => {
+    it.each(INSTITUTE_TYPES)('of a new %s are the approved ones', async (type) => {
+      const { cookie } = await owner(type);
+      const { grouping, feeBasis, attendanceMode, examStyle, ...fees } = await settingsOf(cookie);
+      expect(fees).toEqual(APPROVED);
+      expect(DEFAULT_SETTINGS[type]).toMatchObject({
+        grouping,
+        feeBasis,
+        attendanceMode,
+        examStyle,
+      });
+    });
+
+    it('change one by one, for one institute, and every change is recorded', async () => {
+      const [one, two] = [await owner(), await owner()];
+      const late = { settings: { lateFeePaisa: 20_000 } };
+      const changed = await patch('institute', late, one.cookie);
+      expect((changed.body as Institute).settings).toMatchObject({
+        ...APPROVED,
+        lateFeePaisa: 20_000,
+      });
+      const days = { settings: { invoiceDay: 5, dueDay: 5, graceDays: 0 } };
+      expect((await patch('institute', days, one.cookie)).status).toBe(200);
+      // The same values again are no change, so they leave no entry.
+      expect((await patch('institute', days, one.cookie)).status).toBe(200);
+      const off = await patch('institute', { settings: { lateFeePaisa: null } }, one.cookie);
+      expect((off.body as Institute).settings).toMatchObject({ lateFeePaisa: null, dueDay: 5 });
+
+      const log = (await world.auditRows(one.id)).slice(1);
+      expect(log.map(({ oldValue, newValue }) => [oldValue, newValue])).toEqual([
+        [{ lateFeePaisa: null }, { lateFeePaisa: 20_000 }],
+        [
+          { invoiceDay: 1, dueDay: 10, graceDays: 5 },
+          { invoiceDay: 5, dueDay: 5, graceDays: 0 },
+        ],
+        [{ lateFeePaisa: 20_000 }, { lateFeePaisa: null }],
+      ]);
+      expect(await settingsOf(two.cookie)).toMatchObject(APPROVED);
+    });
+
+    it('keep the due day after the invoice day, also when only one is sent', async () => {
+      const { cookie } = await owner();
+      for (const settings of [{ invoiceDay: 11 }, { invoiceDay: 9, dueDay: 8 }]) {
+        expect((await patch('institute', { settings }, cookie)).body).toMatchObject({
+          status: 422,
+          code: 'DUE_BEFORE_INVOICE',
+        });
+      }
+      expect(await settingsOf(cookie)).toMatchObject(APPROVED);
+    });
+
+    it('are changed only by someone who manages the whole institute', async () => {
+      const { id, branchId } = await owner();
+      const body = { settings: { graceDays: 7 } };
+      for (const cookie of [
+        await member(id, 'admin', [branchId]),
+        await member(id, 'accountant', 'all'),
+      ]) {
+        expect((await patch('institute', body, cookie)).status).toBe(403);
+      }
+      expect((await patch('institute', body, await member(id, 'admin', 'all'))).status).toBe(200);
+    });
+
+    it.each([
+      [{}],
+      [{ invoiceDay: 29 }],
+      [{ graceDays: -1 }],
+      [{ lateFeePaisa: 0 }],
+      [{ lateFeePaisa: 150.5 }],
+      [{ lateFeePaisa: 10_000_001 }],
+      [{ lateJoinPercent: 101 }],
+      [{ paymentOrder: 'newest_first' }],
+      [{ grouping: 'class_section' }],
+    ])('refuse %j', async (settings) => {
+      expect((await patch('institute', { settings }, (await owner()).cookie)).status).toBe(400);
     });
   });
 }
