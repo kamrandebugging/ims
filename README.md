@@ -24,7 +24,7 @@ pnpm --filter @ims/db db:deploy
 pnpm dev
 ```
 
-Run `db:deploy` again after every pull that adds a database migration.
+Run `db:deploy` again after every pull that adds a database migration. `pnpm --filter @ims/db db:seed` adds two made-up institutes to work with ([database guide](docs/database.md)).
 
 `pnpm dev` creates the missing `.env` files, starts the Docker services, waits until they are healthy, and then starts the three apps. The first run takes longer, because it downloads the Docker images.
 
