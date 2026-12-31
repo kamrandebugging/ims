@@ -1,12 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Me } from '@ims/contracts';
-import { PrismaClient } from '@ims/db';
+import { findAccess, PrismaClient } from '@ims/db';
 import { randomToken, sha256 } from '@ims/server';
 import { z } from 'zod';
 import {
   invalidLogin,
-  noSuchInstitute,
+  notFound,
   notLoggedIn,
   refreshInProgress,
   sessionEnded,
@@ -127,7 +127,7 @@ export class SessionService {
   }
 
   async switchInstitute(principal: Principal, tenantId: string): Promise<Tokens> {
-    if (!principal.institutes.some((m) => m.tenantId === tenantId)) throw noSuchInstitute();
+    if (!principal.institutes.some((m) => m.tenantId === tenantId)) throw notFound();
     await this.db.authSession.updateMany({
       where: { id: principal.sessionId },
       data: { currentTenantId: tenantId },
@@ -158,7 +158,12 @@ export class SessionService {
       name: tenantName,
       role,
     }));
+    const access = await findAccess(this.db, principal.userId, principal.tenantId);
+    if (!access) throw notLoggedIn();
     return {
+      permissions: access.permissions,
+      allBranches: access.allBranches,
+      branchIds: access.branchIds,
       user: { id: user.id, name: user.name },
       institute: institutes.find(({ id }) => id === principal.tenantId)!,
       institutes,

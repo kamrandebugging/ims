@@ -2,6 +2,7 @@
  * A small in-memory stand-in for the database, for unit tests. It knows only the calls
  * that the login uses. The same scenarios also run against PostgreSQL in test/.
  */
+import { DEFAULT_ROLES, ROLE_BASES } from '@ims/contracts';
 import { randomUUID } from 'node:crypto';
 
 type Row = Record<string, unknown>;
@@ -12,6 +13,7 @@ export interface FakeMembership {
   tenantId: string;
   role: string;
   status: string;
+  roleId?: string;
 }
 
 const isPlainObject = (value: unknown): value is Row =>
@@ -80,6 +82,23 @@ class Table {
   }
 }
 
+class RoleTable extends Table {
+  override create({ data }: { data: Row }) {
+    const { permissions, ...role } = data as Row & { permissions: { create: Row[] } };
+    const taken = this.rows.some(
+      (row) => row['tenantId'] === role['tenantId'] && row['name'] === role['name'],
+    );
+    if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
+    return super.create({ data: { ...role, permissions: permissions.create } });
+  }
+
+  findMany({ where, take }: { where: Where; take: number }) {
+    const found = this.rows.filter((row) => matches(row, where));
+    found.sort((a, b) => String(a['id']).localeCompare(String(b['id'])));
+    return Promise.resolve(found.slice(0, take));
+  }
+}
+
 export class FakeDb {
   readonly user = new Table({ phone: null, email: null, passwordChangedAt: null });
   readonly authenticator = new Table({ confirmedAt: null, lastUsedStep: null });
@@ -90,7 +109,27 @@ export class FakeDb {
   readonly authSession = new Table({ revokedAt: null, reauthenticatedAt: null });
   readonly refreshToken = new Table({ usedAt: null });
   readonly memberships: FakeMembership[] = [];
+  readonly auditLog = new Table();
+  readonly role = new RoleTable({ isSystem: false });
+  readonly membership = {
+    findFirst: ({ where }: { where: Where }) => {
+      const found = this.memberships.find((m) => matches(m as unknown as Row, where));
+      return Promise.resolve(
+        found ? { roleId: null, allBranches: false, branches: [], ...found } : null,
+      );
+    },
+  };
   private person = '';
+
+  /** A person joins a new institute, which gets its six roles as the database would. */
+  async addMembership(userId: string, tenantId: string, role: string) {
+    this.memberships.push({ userId, tenantId, role, status: 'active' });
+    for (const base of ROLE_BASES) {
+      const { name, grants } = DEFAULT_ROLES[base];
+      const permissions = { create: grants.map((grant) => ({ ...grant })) };
+      await this.role.create({ data: { tenantId, name, base, isSystem: true, permissions } });
+    }
+  }
 
   $transaction<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
     return work(this);

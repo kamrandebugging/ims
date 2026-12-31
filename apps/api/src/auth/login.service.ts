@@ -39,6 +39,8 @@ export class LoginService {
     await this.limiter.attempt(LIMITS.loginAccount, account);
 
     const user = await this.db.user.findUnique({ where: who });
+    // Otherwise the email and the phone number would each give five tries.
+    if (user) await this.limiter.attempt(LIMITS.loginPerson, user.id);
     // Checked also without an account, so both answers take the same time.
     const correct = await checkPassword(user?.passwordHash, password);
     if (!user || !correct) throw invalidLogin();
@@ -50,6 +52,7 @@ export class LoginService {
 
     if (await this.isTrusted(user.id, method, deviceToken)) {
       await this.limiter.clear(LIMITS.loginAccount, account);
+      await this.limiter.clear(LIMITS.loginPerson, user.id);
       return { status: 'signed_in', tokens: await this.sessions.start(user.id, 'password') };
     }
 
@@ -109,6 +112,7 @@ export class LoginService {
     if (!correct) throw invalidCode();
 
     await this.limiter.clear(LIMITS.secondFactorAccount, user.id);
+    await this.limiter.clear(LIMITS.loginPerson, user.id);
     for (const account of [user.email, user.phone]) {
       if (account) await this.limiter.clear(LIMITS.loginAccount, account);
     }

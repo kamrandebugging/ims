@@ -26,6 +26,13 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   membership_branches: ({ membership, branch }) =>
     `INSERT INTO membership_branches (tenant_id, membership_id, branch_id)
      VALUES ('${school}', '${membership}', '${branch}')`,
+  audit_logs: () =>
+    `INSERT INTO audit_logs (tenant_id, actor_type, action, record_type, record_id)
+     VALUES ('${school}', 'worker', 'test.cross', 'test', '${school}')`,
+  roles: () => `INSERT INTO roles (tenant_id, name, base) VALUES ('${school}', 'Other', 'admin')`,
+  role_permissions: () =>
+    `INSERT INTO role_permissions (tenant_id, role_id, permission, scope)
+     SELECT '${school}', gen_random_uuid(), 'fee.view', 'all'`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -50,7 +57,20 @@ async function asTheAcademy(
   await db
     .$transaction(async (tx) => {
       await seedDemoData(tx);
+      const audit = (tenantId: string) =>
+        tx.auditLog.create({
+          data: {
+            tenantId,
+            actorType: 'worker',
+            action: 'test.cross',
+            recordType: 'test',
+            recordId: tenantId,
+          },
+        });
+      await actAs(tx, academy);
+      await audit(academy);
       await actAs(tx, school);
+      await audit(school);
       await tx.outboxEvent.create({
         data: { tenantId: school, queue: 'messages', type: 'test.cross', payload: {} },
       });

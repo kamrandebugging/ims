@@ -1,5 +1,6 @@
 import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { ServerModule } from '@ims/server';
+import { AccessModule } from './access/access.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
@@ -15,6 +16,7 @@ export class AppModule {
         ServerModule.register({ service: 'api', level: env.LOG_LEVEL }),
         DatabaseModule,
         AuthModule,
+        AccessModule,
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

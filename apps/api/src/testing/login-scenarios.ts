@@ -18,6 +18,10 @@ export interface World {
   app(): INestApplication<Server>;
   addPerson(role: StaffRole | null, password: string | null): Promise<Person>;
   changeRole(person: Person, role: StaffRole): Promise<void>;
+  /** Gives the person a role their institute made. */
+  assignRole(person: Person, roleId: string): Promise<void>;
+  /** The actions in the audit log of the person's institute. */
+  auditActions(person: Person): Promise<string[]>;
   /** The messages queued for one phone number or address, oldest first. */
   messagesTo(recipient: string): Promise<Message[]>;
   /** Makes every code for this number too old. */
@@ -293,6 +297,18 @@ export function loginScenarios(world: World): void {
       expect(refused.status).toBe(429);
       expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
       expect((await login(other)).status).toBe(200);
+    });
+
+    it('counts the email address and the phone number of one person together', async () => {
+      const person = await world.addPerson('owner', PASSWORD);
+      const attempt = (identifier: string) =>
+        post('login', { identifier, password: 'not the password' });
+      for (let count = 1; count <= 3; count += 1) await attempt(person.email);
+      for (let count = 4; count <= 5; count += 1) {
+        expect((await attempt(person.phone)).status).toBe(401);
+      }
+
+      expect((await attempt(person.phone)).status).toBe(429);
     });
 
     it('refuses the sixth try of the code', async () => {

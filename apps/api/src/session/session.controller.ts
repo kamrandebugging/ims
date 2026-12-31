@@ -12,7 +12,7 @@ import {
   type SwitchInstitute,
 } from '@ims/contracts';
 import { ACCESS_COOKIE, readCookie, REFRESH_COOKIE } from '../auth/cookies.js';
-import { CurrentPrincipal, Public } from './decorators.js';
+import { Authenticated, CurrentPrincipal, Public } from './decorators.js';
 import type { Principal } from './principal.js';
 import { clearedCookies, sessionCookies } from './session-cookies.js';
 import { SessionService } from './session.service.js';
@@ -53,6 +53,7 @@ export class SessionController {
   }
 
   @Post('institute')
+  @Authenticated()
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiCookieAuth()
@@ -68,6 +69,7 @@ export class SessionController {
   }
 
   @Post('reauthenticate')
+  @Authenticated()
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
   @ApiCookieAuth()
@@ -86,6 +88,7 @@ export class MeController {
   constructor(@Inject(SessionService) private readonly sessions: SessionService) {}
 
   @Get()
+  @Authenticated()
   @Header('Cache-Control', 'no-store')
   @ApiCookieAuth()
   @ApiOkResponse({ standardSchema: meSchema })

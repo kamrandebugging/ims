@@ -45,10 +45,10 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
   });
   afterAll(() => app.close());
 
-  const addToInstitute: World['addToInstitute'] = (person, role) => {
+  const addToInstitute: World['addToInstitute'] = async (person, role) => {
     const tenantId = randomUUID();
-    db.memberships.push({ userId: person.id, tenantId, role, status: 'active' });
-    return Promise.resolve(tenantId);
+    await db.addMembership(person.id, tenantId, role);
+    return tenantId;
   };
 
   return {
@@ -68,6 +68,17 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
       return person;
     },
     addToInstitute,
+    assignRole(person, roleId) {
+      for (const membership of db.memberships) {
+        if (membership.userId === person.id) membership.roleId = roleId;
+      }
+      return Promise.resolve();
+    },
+    auditActions(person) {
+      const mine = db.memberships.filter((m) => m.userId === person.id).map((m) => m.tenantId);
+      const entries = db.auditLog.rows.filter((row) => mine.includes(row['tenantId'] as string));
+      return Promise.resolve(entries.map((row) => row['action'] as string));
+    },
     changeRole(person, role) {
       for (const membership of db.memberships) {
         if (membership.userId === person.id) membership.role = role;

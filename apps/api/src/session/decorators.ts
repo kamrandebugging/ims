@@ -7,14 +7,28 @@ import {
   type Type,
   UseGuards,
 } from '@nestjs/common';
-import type { Principal } from './principal.js';
+import type { Permission } from '@ims/contracts';
+import type { Principal, RequestAccess } from './principal.js';
 
 export const PUBLIC = 'ims:public';
 export const RECENT_PASSWORD = 'ims:recent-password';
+export const AUTHENTICATED = 'ims:authenticated';
+export const PERMISSION = 'ims:permission';
 export const SIGNED_WEBHOOK = 'ims:signed-webhook';
 
-/** No login needed. Without this, every endpoint needs a session. */
+/**
+ * Every endpoint says who may use it, with one of @Public(), @Authenticated() or
+ * @RequirePermission(). One that says nothing lets nobody in.
+ */
+
+/** No login needed. */
 export const Public = () => SetMetadata(PUBLIC, true);
+
+/** Any signed-in member, for their own account only. */
+export const Authenticated = () => SetMetadata(AUTHENTICATED, true);
+
+/** A member whose role has this right in the institute. */
+export const RequirePermission = (permission: Permission) => SetMetadata(PERMISSION, permission);
 
 /** The person must have entered the password in the last minutes. */
 export const RequiresRecentPassword = () => SetMetadata(RECENT_PASSWORD, true);
@@ -30,4 +44,10 @@ export const SignedWebhook = (signatureGuard: Type<CanActivate>) =>
 export const CurrentPrincipal = createParamDecorator(
   (_: unknown, context: ExecutionContext) =>
     context.switchToHttp().getRequest<{ principal: Principal }>().principal,
+);
+
+/** For an endpoint with @RequirePermission: how far the right reaches, and the branches. */
+export const CurrentAccess = createParamDecorator(
+  (_: unknown, context: ExecutionContext) =>
+    context.switchToHttp().getRequest<{ access: RequestAccess }>().access,
 );

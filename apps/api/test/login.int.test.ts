@@ -12,6 +12,8 @@ import { hashPassword } from '../src/auth/password.js';
 import { configureApp } from '../src/configure-app.js';
 import { readEnv } from '../src/env.js';
 import { loginScenarios, type World } from '../src/testing/login-scenarios.js';
+import { permissionProbe } from '../src/testing/permission-probe.js';
+import { permissionScenarios } from '../src/testing/permission-scenarios.js';
 import { sessionScenarios } from '../src/testing/session-scenarios.js';
 
 /** The same scenarios as the unit tests, against PostgreSQL through PgBouncer and Redis. */
@@ -33,7 +35,10 @@ const institutesOf = new Map<string, string[]>();
 beforeAll(async () => {
   db = createPrismaClient(env.DATABASE_URL);
   redis = new Redis(env.CACHE_REDIS_URL);
-  const module = await Test.createTestingModule({ imports: [AppModule.register(env)] }).compile();
+  const module = await Test.createTestingModule({
+    imports: [AppModule.register(env)],
+    controllers: [permissionProbe()],
+  }).compile();
   app = configureApp(module.createNestApplication<INestApplication<Server>>());
   await app.init();
 });
@@ -96,6 +101,21 @@ const world: World = {
     return person;
   },
   addToInstitute,
+  async assignRole(person, roleId) {
+    for (const tenantId of institutesOf.get(person.id)!) {
+      await withInstitute(db, tenantId, (tx) =>
+        tx.membership.updateMany({ where: { userId: person.id }, data: { roleId } }),
+      );
+    }
+  },
+  async auditActions(person) {
+    const actions: string[] = [];
+    for (const tenantId of institutesOf.get(person.id)!) {
+      const entries = await withInstitute(db, tenantId, (tx) => tx.auditLog.findMany());
+      actions.push(...entries.map((entry) => entry.action));
+    }
+    return actions;
+  },
   changeRole: (person, role) => changeMemberships(person.id, { role }),
   removeFromInstitute: (person, tenantId) =>
     changeMemberships(person.id, { status: 'disabled' }, tenantId),
@@ -131,3 +151,4 @@ const world: World = {
 
 loginScenarios(world);
 sessionScenarios(world);
+permissionScenarios(world);

@@ -56,7 +56,9 @@ model Tenant {
 
   branches     Branch[]
   outboxEvents OutboxEvent[]
+  auditLogs    AuditLog[]
   memberships  Membership[]
+  roles        Role[]
 
   @@map("tenants")
 }
@@ -90,6 +92,7 @@ model User {
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships Membership[]
+  auditLogs   AuditLog[]
 
   authenticator  Authenticator?
   trustedDevices TrustedDevice[]
@@ -99,7 +102,7 @@ model User {
   @@map("users")
 }
 
-// Fixed roles for now. Story 10 adds the roles and permissions tables.
+// The kind of a membership. It decides how the person logs in and how long a login lasts.
 enum MembershipRole {
   owner
   admin
@@ -128,6 +131,9 @@ model Membership {
   userId      String           @map("user_id") @db.Uuid
   user        User             @relation(fields: [userId], references: [id])
   role        MembershipRole
+  // A role the institute made. Without one, the built-in role of the kind applies.
+  roleId      String?          @map("role_id") @db.Uuid
+  customRole  Role?            @relation(fields: [tenantId, roleId, role], references: [tenantId, id, base])
   status      MembershipStatus @default(invited)
   // True: every branch, also ones added later. False: only the listed branches.
   allBranches Boolean          @default(false) @map("all_branches")
@@ -153,6 +159,49 @@ model MembershipBranch {
   @@id([tenantId, membershipId, branchId])
   @@index([tenantId, branchId])
   @@map("membership_branches")
+}
+
+// A right the system knows, named resource.action. The list is filled by the migration.
+model Permission {
+  key String @id
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+// A set of rights. Every institute gets the six built-in ones from a trigger.
+model Role {
+  id        String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  tenant    Tenant         @relation(fields: [tenantId], references: [id])
+  name      String
+  base      MembershipRole
+  isSystem  Boolean        @default(false) @map("is_system")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  permissions RolePermission[]
+  memberships Membership[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, id])
+  // A membership points here with its kind too, so the two cannot disagree.
+  @@unique([tenantId, id, base])
+  @@map("roles")
+}
+
+model RolePermission {
+  tenantId   String     @map("tenant_id") @db.Uuid
+  roleId     String     @map("role_id") @db.Uuid
+  permission String
+  // "all" records in the person's branches, or only their "own".
+  scope      String
+  role       Role       @relation(fields: [tenantId, roleId], references: [tenantId, id], onDelete: Cascade)
+  right      Permission @relation(fields: [permission], references: [key])
+
+  @@id([tenantId, roleId, permission])
+  @@map("role_permissions")
 }
 
 // Login data belongs to the person, not to an institute, so these tables have no tenant_id.
@@ -258,4 +307,38 @@ model RefreshToken {
 
   @@index([sessionId])
   @@map("refresh_tokens")
+}
+
+// Who did it: a member, our support team, or the worker on its own.
+enum AuditActor {
+  user
+  support
+  worker
+
+  @@map("audit_actor")
+}
+
+// The history of important changes. The application can only add to it and read it.
+model AuditLog {
+  id          String     @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  tenant      Tenant     @relation(fields: [tenantId], references: [id])
+  actorType   AuditActor @map("actor_type")
+  actorUserId String?    @map("actor_user_id") @db.Uuid
+  actor       User?      @relation(fields: [actorUserId], references: [id])
+  action      String
+  recordType  String     @map("record_type")
+  recordId    String     @map("record_id") @db.Uuid
+  oldValue    Json?      @map("old_value") @db.JsonB
+  newValue    Json?      @map("new_value") @db.JsonB
+  reason      String?
+  requestId   String?    @map("request_id")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  // created_at is in the key, so the table can later be split by month.
+  @@id([id, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, actorUserId, createdAt])
+  @@index([tenantId, recordType, recordId, createdAt])
+  @@map("audit_logs")
 }

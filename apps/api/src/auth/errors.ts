@@ -51,7 +51,7 @@ export const wrongPassword = refusal(
   'Not accepted',
   'The password is not correct.',
 );
-export const noSuchInstitute = refusal(404, 'NOT_FOUND', 'Not found', 'Not found.');
+export const notFound = refusal(404, 'NOT_FOUND', 'Not found', 'Not found.');
 
 export const startAgain = () =>
   new AppError({

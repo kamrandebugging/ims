@@ -9,7 +9,8 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { buildDocument } from '../openapi/document.js';
 import { createFakeWorld } from '../testing/fake-world.js';
-import { RequiresRecentPassword, SignedWebhook } from './decorators.js';
+import { Authenticated, RequiresRecentPassword, SignedWebhook } from './decorators.js';
+import { SessionService } from './session.service.js';
 
 @Injectable()
 class SignatureGuard implements CanActivate {
@@ -31,6 +32,7 @@ class ProbeController {
   }
 
   @Post('sensitive')
+  @Authenticated()
   @RequiresRecentPassword()
   sensitive() {
     return { done: true };
@@ -117,6 +119,16 @@ describe('a new endpoint', () => {
     const response = await call('post', '/api/v1/probe/plain', ours);
 
     expect(response.status).toBe(401);
+  });
+
+  it('is closed to someone signed in until it declares access', async () => {
+    const person = await world.addPerson('owner', null);
+    const tokens = await world.app().get(SessionService).start(person.id, 'password');
+
+    const cookie = `__Host-access=${tokens.access}`;
+    const response = await call('post', '/api/v1/probe/plain', { ...ours, cookie });
+
+    expect(response.body).toMatchObject({ status: 403, code: 'NOT_PERMITTED' });
   });
 
   it('is skipped by the checks only as a webhook with a true signature', async () => {
