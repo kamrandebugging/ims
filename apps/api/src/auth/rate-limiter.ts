@@ -21,6 +21,7 @@ export const LIMITS = {
   codeRequestAddress: { name: 'code-request:address', max: 30, minutes: 15 },
   codeVerifyPhone: { name: 'code-verify:phone', max: 5, minutes: 15 },
   codeVerifyAddress: { name: 'code-verify:address', max: 30, minutes: 15 },
+  reauthenticate: { name: 'reauthenticate', max: 5, minutes: 15 },
 } satisfies Record<string, Limit>;
 
 /** Counts one attempt and returns the count and the time left, in one step. */

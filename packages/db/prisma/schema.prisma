@@ -94,6 +94,7 @@ model User {
   authenticator  Authenticator?
   trustedDevices TrustedDevice[]
   passwordResets PasswordReset[]
+  sessions       AuthSession[]
 
   @@map("users")
 }
@@ -223,4 +224,38 @@ model LoginCode {
   @@index([recipient, purpose, createdAt])
   @@index([expiresAt])
   @@map("login_codes")
+}
+
+// A signed-in browser. No institute owns it: it is read before the institute is known,
+// and a person with several institutes switches inside one session.
+model AuthSession {
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id])
+  // "password" for staff, "code" for parents and students.
+  method            String
+  currentTenantId   String    @map("current_tenant_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt        DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  reauthenticatedAt DateTime? @map("reauthenticated_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@index([createdAt])
+  @@map("auth_sessions")
+}
+
+// Every refresh token a session ever had, so that an old one can be recognised.
+model RefreshToken {
+  id        String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  sessionId String      @map("session_id") @db.Uuid
+  session   AuthSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  tokenHash String      @unique @map("token_hash")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  usedAt    DateTime?   @map("used_at") @db.Timestamptz(3)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
 }

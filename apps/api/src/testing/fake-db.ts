@@ -2,6 +2,8 @@
  * A small in-memory stand-in for the database, for unit tests. It knows only the calls
  * that the login uses. The same scenarios also run against PostgreSQL in test/.
  */
+import { randomUUID } from 'node:crypto';
+
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
 
@@ -36,13 +38,10 @@ function change(row: Row, data: Row): void {
 
 class Table {
   readonly rows: Row[] = [];
-  private nextId = 0;
-
   constructor(private readonly defaults: Row = {}) {}
 
   create({ data }: { data: Row }) {
-    this.nextId += 1;
-    const row = { id: `${this.nextId}`, createdAt: new Date(this.nextId), ...this.defaults };
+    const row = { id: randomUUID(), createdAt: new Date(), ...this.defaults };
     change(row, data);
     this.rows.push(row);
     return Promise.resolve(row);
@@ -88,6 +87,8 @@ export class FakeDb {
   readonly passwordReset = new Table({ usedAt: null });
   readonly loginCode = new Table({ usedAt: null, attempts: 0 });
   readonly outboxEvent = new Table();
+  readonly authSession = new Table({ revokedAt: null, reauthenticatedAt: null });
+  readonly refreshToken = new Table({ usedAt: null });
   readonly memberships: FakeMembership[] = [];
   private person = '';
 
@@ -104,7 +105,9 @@ export class FakeDb {
   /** Only the list of a person's institutes comes here. */
   $queryRaw() {
     return Promise.resolve(
-      this.memberships.filter((m) => m.userId === this.person && m.status === 'active'),
+      this.memberships
+        .filter((m) => m.userId === this.person && m.status === 'active')
+        .map((m) => ({ ...m, tenantName: 'Test institute' })),
     );
   }
 

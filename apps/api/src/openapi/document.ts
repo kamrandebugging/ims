@@ -2,12 +2,10 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { problemSchema } from '@ims/contracts';
 import { z } from 'zod';
+import { ACCESS_COOKIE } from '../auth/cookies.js';
 
 /** The documentation page. Its JSON is at the same address with "-json" added. */
 export const DOCS_PATH = 'api/v1/docs';
-
-/** The session cookie that login will set. See the login design. */
-export const SESSION_COOKIE = '__Host-access';
 
 const METHODS = ['get', 'put', 'post', 'patch', 'delete'] as const;
 
@@ -18,9 +16,12 @@ const METHODS = ['get', 'put', 'post', 'patch', 'delete'] as const;
 export function buildDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('IMS API')
-    .setDescription('Institute Management System. Errors follow RFC 9457.')
+    .setDescription(
+      'Institute Management System. Errors follow RFC 9457. Every POST, PUT, PATCH and ' +
+        'DELETE needs the header "x-ims-client".',
+    )
     .setVersion('1')
-    .addCookieAuth(SESSION_COOKIE)
+    .addCookieAuth(ACCESS_COOKIE)
     .build();
   const document = SwaggerModule.createDocument(app, config);
 

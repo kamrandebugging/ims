@@ -12,7 +12,8 @@ function fakeDb(fails = false) {
       return fails ? Promise.reject(new Error('down')) : Promise.resolve({ count: 2 });
     },
   };
-  const db = { loginCode: table, passwordReset: table, trustedDevice: table };
+  const authSession = { deleteMany: () => Promise.resolve({ count: 0 }) };
+  const db = { loginCode: table, passwordReset: table, trustedDevice: table, authSession };
   return { db: db as unknown as PrismaClient, before };
 }
 

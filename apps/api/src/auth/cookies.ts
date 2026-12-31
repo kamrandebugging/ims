@@ -1,5 +1,7 @@
 /** Cookies of the API. "__Host-" means: this host only, over HTTPS, for every path. */
 export const DEVICE_COOKIE = '__Host-device';
+export const ACCESS_COOKIE = '__Host-access';
+export const REFRESH_COOKIE = '__Host-refresh';
 
 export function readCookie(header: string | undefined, name: string): string | undefined {
   for (const part of (header ?? '').split(';')) {

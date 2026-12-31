@@ -8,9 +8,11 @@ const SHARED_TABLES = [
   '_prisma_migrations',
   'users',
   // Login data of a person. No institute owns it, and it is read before one is chosen.
+  'auth_sessions',
   'authenticators',
   'login_codes',
   'password_resets',
+  'refresh_tokens',
   'trusted_devices',
 ];
 

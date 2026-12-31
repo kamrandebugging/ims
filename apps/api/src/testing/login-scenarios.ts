@@ -22,6 +22,14 @@ export interface World {
   messagesTo(recipient: string): Promise<Message[]>;
   /** Makes every code for this number too old. */
   expireCodes(phone: string): Promise<unknown>;
+  /** Sets times on every session of the person. */
+  setSessions(person: Person, times: { createdAt?: Date; lastUsedAt?: Date }): Promise<unknown>;
+  /** Makes every used refresh token of the person look used at this time. */
+  setUsedTokens(person: Person, usedAt: Date): Promise<unknown>;
+  /** Removes the person from one institute, or from all when none is named. */
+  removeFromInstitute(person: Person, tenantId?: string): Promise<unknown>;
+  /** Adds the person to one more institute and returns its id. */
+  addToInstitute(person: Person, role: StaffRole): Promise<string>;
   /** Forgets all counted attempts. */
   resetLimits(): Promise<unknown>;
   /** Everything stored about the person and their codes, as text. */
@@ -48,13 +56,17 @@ export function loginScenarios(world: World): void {
   });
 
   async function post(path: string, body: object, cookie?: string) {
-    const call = request(world.app().getHttpServer()).post(`/api/v1/auth/${path}`).send(body);
+    const call = request(world.app().getHttpServer())
+      .post(`/api/v1/auth/${path}`)
+      .set('x-ims-client', 'web')
+      .send(body);
     const response = await (cookie ? call.set('cookie', cookie) : call);
     const headers = response.headers as Record<string, string | string[] | undefined>;
     return {
       status: response.status,
       body: response.body as Body,
-      cookie: [headers['set-cookie'] ?? []].flat()[0],
+      // The trusted device cookie. Session cookies are tested in session-scenarios.ts.
+      cookie: [headers['set-cookie'] ?? []].flat().find((c) => c.startsWith('__Host-device=')),
       headers,
     };
   }

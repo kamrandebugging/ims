@@ -12,6 +12,7 @@ import { hashPassword } from '../src/auth/password.js';
 import { configureApp } from '../src/configure-app.js';
 import { readEnv } from '../src/env.js';
 import { loginScenarios, type World } from '../src/testing/login-scenarios.js';
+import { sessionScenarios } from '../src/testing/session-scenarios.js';
 
 /** The same scenarios as the unit tests, against PostgreSQL through PgBouncer and Redis. */
 const base = readEnv();
@@ -26,7 +27,8 @@ const messageKey = deriveKey(env.MESSAGE_SECRET, 'message');
 let app: INestApplication<Server>;
 let db: PrismaClient;
 let redis: Redis;
-const instituteOf = new Map<string, string>();
+/** The institutes of the people these tests made, which RLS would otherwise hide. */
+const institutesOf = new Map<string, string[]>();
 
 beforeAll(async () => {
   db = createPrismaClient(env.DATABASE_URL);
@@ -42,6 +44,42 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
+const addToInstitute: World['addToInstitute'] = async (person, role) => {
+  const tenantId = randomUUID();
+  await withInstitute(db, tenantId, async (tx) => {
+    await tx.tenant.create({
+      data: { id: tenantId, name: 'Test institute', slug: `test-${tenantId}`, type: 'academy' },
+    });
+    await tx.membership.create({
+      data: { tenantId, userId: person.id, role, status: 'active' },
+    });
+  });
+  institutesOf.set(person.id, [...(institutesOf.get(person.id) ?? []), tenantId]);
+  return tenantId;
+};
+
+/** Changes the memberships of a person in one institute, or in all of theirs. */
+async function changeMemberships(
+  userId: string,
+  data: { role?: Parameters<World['changeRole']>[1]; status?: 'disabled' },
+  only?: string,
+) {
+  for (const tenantId of only ? [only] : institutesOf.get(userId)!) {
+    await withInstitute(db, tenantId, (tx) =>
+      tx.membership.updateMany({ where: { userId }, data }),
+    );
+  }
+}
+
+const eventsOf = async (userId: string) => {
+  const found = [];
+  for (const tenantId of institutesOf.get(userId) ?? []) {
+    found.push(...(await withInstitute(db, tenantId, (tx) => tx.outboxEvent.findMany())));
+  }
+  // Ids of version 7 are in the order of creation.
+  return found.sort((a, b) => a.id.localeCompare(b.id));
+};
+
 const world: World = {
   app: () => app,
   async addPerson(role, password) {
@@ -53,52 +91,43 @@ const world: World = {
     };
     const passwordHash = password && (await hashPassword(password));
     await db.user.create({ data: { ...person, name: 'Test person', passwordHash } });
-    if (role) {
-      const tenantId = randomUUID();
-      instituteOf.set(person.id, tenantId);
-      await withInstitute(db, tenantId, async (tx) => {
-        await tx.tenant.create({
-          data: { id: tenantId, name: 'Test institute', slug: `test-${tenantId}`, type: 'academy' },
-        });
-        await tx.membership.create({
-          data: { tenantId, userId: person.id, role, status: 'active' },
-        });
-      });
-    }
+    institutesOf.set(person.id, []);
+    if (role) await addToInstitute(person, role);
     return person;
   },
-  async changeRole(person, role) {
-    const tenantId = instituteOf.get(person.id)!;
-    await withInstitute(db, tenantId, (tx) =>
-      tx.membership.updateMany({ where: { userId: person.id }, data: { role } }),
-    );
-  },
+  addToInstitute,
+  changeRole: (person, role) => changeMemberships(person.id, { role }),
+  removeFromInstitute: (person, tenantId) =>
+    changeMemberships(person.id, { status: 'disabled' }, tenantId),
+  setSessions: (person, times) =>
+    db.authSession.updateMany({ where: { userId: person.id }, data: times }),
+  setUsedTokens: (person, usedAt) =>
+    db.refreshToken.updateMany({
+      where: { session: { userId: person.id }, usedAt: { not: null } },
+      data: { usedAt },
+    }),
+  expireCodes: (phone) =>
+    db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
   async messagesTo(recipient) {
     const found = [];
-    for (const [userId, tenantId] of instituteOf) {
+    for (const userId of institutesOf.keys()) {
       const user = await db.user.findUnique({ where: { id: userId } });
       if (user?.phone !== recipient && user?.email !== recipient) continue;
-      const events = await withInstitute(db, tenantId, (tx) =>
-        tx.outboxEvent.findMany({ orderBy: { id: 'asc' } }),
-      );
-      for (const event of events) {
+      for (const event of await eventsOf(userId)) {
         const { sealed } = event.payload as { sealed: string };
         found.push(messageSchema.parse(JSON.parse(open(messageKey, sealed))));
       }
     }
     return found;
   },
-  expireCodes: (phone) =>
-    db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
   resetLimits: () => redis.flushdb(),
   async stored(person) {
     const user = await db.user.findUnique({ where: { id: person.id } });
     const codes = await db.loginCode.findMany({ where: { recipient: person.phone } });
-    const events = await withInstitute(db, instituteOf.get(person.id)!, (tx) =>
-      tx.outboxEvent.findMany(),
-    );
-    return JSON.stringify([user, codes, events], null, 1);
+    const tokens = await db.refreshToken.findMany({ where: { session: { userId: person.id } } });
+    return JSON.stringify([user, codes, await eventsOf(person.id), tokens], null, 1);
   },
 };
 
 loginScenarios(world);
+sessionScenarios(world);

@@ -18,6 +18,7 @@
     "@ims/server": "workspace:*",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
+    "@nestjs/jwt": "12.0.6",
     "@nestjs/platform-express": "12.7.6",
     "@nestjs/swagger": "12.2.0",
     "@zxcvbn-ts/language-common": "4.2.0",

@@ -30,3 +30,15 @@ export {
   type SecondFactor,
 } from './auth.js';
 export { messageSchema, type Message } from './message.js';
+export {
+  loggedOutSchema,
+  meSchema,
+  reauthenticatedSchema,
+  reauthenticateSchema,
+  refreshedSchema,
+  switchedSchema,
+  switchInstituteSchema,
+  type Me,
+  type Reauthenticate,
+  type SwitchInstitute,
+} from './session.js';

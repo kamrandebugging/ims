@@ -30,7 +30,7 @@ Row-Level Security is forced, so it also holds the migration user, which has no 
 
 ## Login data
 
-`users`, `authenticators`, `trusted_devices`, `password_resets` and `login_codes` belong to a person, not to an institute, so they have no `tenant_id`. Passwords are stored as Argon2id hashes, codes and link tokens only as hashes, and authenticator keys encrypted.
+`users`, `authenticators`, `trusted_devices`, `password_resets`, `login_codes`, `auth_sessions` and `refresh_tokens` belong to a person, not to an institute, so they have no `tenant_id`. A session remembers the institute that is chosen now in `current_tenant_id`; requests check the membership there every time. Passwords are stored as Argon2id hashes, codes and link tokens only as hashes, and authenticator keys encrypted.
 
 Before an institute is chosen, the login lists a person's institutes with `findOwnMemberships`. It reads as `ims_auth`, which sees only the rows of that one person. Do not use it for anything else.
 
