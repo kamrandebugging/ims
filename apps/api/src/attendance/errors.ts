@@ -40,3 +40,10 @@ export const reasonNeeded = refusal(
   'A reason is needed',
   'The list is locked. Say why you change it now.',
 );
+
+export const nothingToCorrect = refusal(
+  409,
+  'NOTHING_TO_CORRECT',
+  'Nothing to correct',
+  'The parent got no wrong alert, or the correction was sent already.',
+);

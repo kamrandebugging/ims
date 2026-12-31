@@ -27,8 +27,15 @@ export class AbsenceAlerts {
     if (reached.length === 0) return;
     await tx.attendanceRecord.updateMany({
       where: { tenantId: taught.tenantId, id: { in: reached } },
-      data: { alertedAt: new Date() },
+      data: { alertedAt: new Date(), correctedAt: null },
     });
+  }
+
+  /** Only after a person chose it. False: the parent cannot be reached any more. */
+  async sendCorrection(tx: Transaction, taught: TaughtClass, child: Absent): Promise<boolean> {
+    const template = 'absence_corrected';
+    const reached = await this.write(tx, taught, [child], template, 'student.absent_corrected');
+    return reached.length > 0;
   }
 
   /** The records whose parent gets the message. */
@@ -36,7 +43,7 @@ export class AbsenceAlerts {
     tx: Transaction,
     { tenantId, batchName, date }: TaughtClass,
     children: Absent[],
-    template: 'student_absent',
+    template: 'student_absent' | 'absence_corrected',
     type: string,
   ): Promise<string[]> {
     if (children.length === 0) return [];

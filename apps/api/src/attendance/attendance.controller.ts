@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Header, Inject, Param, Patch, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Put,
+} from '@nestjs/common';
 import { ApiCookieAuth, ApiOkResponse } from '@nestjs/swagger';
 import {
   attendanceDetailSchema,
@@ -66,5 +77,18 @@ export class AttendanceController {
     @CurrentAccess() access: RequestAccess,
   ) {
     return this.attendance.correct(principal, access, id, body);
+  }
+
+  @Post('attendance/:id/correction-message')
+  @RequirePermission('attendance.mark')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: attendanceDetailSchema })
+  sendCorrection(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    return this.attendance.sendCorrection(principal, access, id);
   }
 }

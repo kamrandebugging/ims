@@ -371,3 +371,56 @@ export function correctionScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+export function correctionMessageScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { room, save, person, patch, post, sent } = attendanceClient(world);
+  const CORRECTED = 'student.absent_corrected';
+
+  describe('a wrong absence alert', () => {
+    it('is corrected once, and only when somebody chooses it', async () => {
+      const at = await room();
+      const first = (await save(at.teacher.cookie, at, ['absent', 'present'])).body;
+      expect(first.students.map(({ record }) => record!.offerCorrection)).toEqual([false, false]);
+      const { id } = first.students[0]!.record!;
+      const path = `attendance/${id}/correction-message`;
+      expect((await post(path, {}, at.cookie)).body).toMatchObject({ code: 'NOTHING_TO_CORRECT' });
+
+      const changed = await patch(`attendance/${id}`, { status: 'present' }, at.teacher.cookie);
+      expect(changed.body).toMatchObject({ offerCorrection: true });
+      expect(await sent(at.id, CORRECTED)).toBe(0);
+      const other = await person(at.id, 'teacher');
+      expect((await post(path, {}, other.cookie)).status).toBe(404);
+
+      const both = await Promise.all([
+        post(path, {}, at.teacher.cookie),
+        post(path, {}, at.cookie),
+      ]);
+      expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(both.find(({ status }) => status === 200)!.body).toMatchObject({
+        offerCorrection: false,
+      });
+      expect(await sent(at.id, CORRECTED)).toBe(1);
+    });
+
+    it('is told again when the child was absent after all', async () => {
+      const at = await room(1);
+      const { body } = await save(at.teacher.cookie, at, ['absent']);
+      const { id } = body.students[0]!.record!;
+      const again = await save(at.teacher.cookie, at, ['late']);
+      expect(again.body.students[0]!.record!.offerCorrection).toBe(true);
+      await post(`attendance/${id}/correction-message`, {}, at.teacher.cookie);
+      await save(at.teacher.cookie, at, ['absent']);
+      expect(await sent(at.id, 'student.absent')).toBe(2);
+    });
+
+    it('is not offered when no alert was sent', async () => {
+      const at = await room(1, false);
+      await save(at.teacher.cookie, at, ['absent']);
+      const { body } = await save(at.teacher.cookie, at, ['present']);
+      expect(body.students[0]!.record!.offerCorrection).toBe(false);
+    });
+  });
+}

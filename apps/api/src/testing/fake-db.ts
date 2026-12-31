@@ -281,7 +281,10 @@ export class FakeDb {
     'name',
   ]);
   readonly batchTime = new Table();
-  readonly attendanceRecord = new UniqueTable({ alertedAt: null }, ['sessionId', 'enrollmentId']);
+  readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
+    'sessionId',
+    'enrollmentId',
+  ]);
   readonly classSession = new UniqueTable(
     {
       status: 'scheduled',

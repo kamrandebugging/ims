@@ -15,12 +15,13 @@ import { AuditTrail } from '../academics/audit-trail.js';
 import { lockClass, visibleClasses } from '../academics/visible-classes.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
-import { AbsenceAlerts } from './absence-alerts.js';
+import { type Absent, AbsenceAlerts } from './absence-alerts.js';
 import {
   attendanceLocked,
   changeOneByOne,
   classCancelled,
   classNotYet,
+  nothingToCorrect,
   reasonNeeded,
   wrongStudents,
 } from './errors.js';
@@ -177,6 +178,7 @@ export class AttendanceService {
     const statusOf = (value: unknown) => (value as { status: string }).status;
     return attendanceDetailSchema.parse({
       ...record,
+      offerCorrection: offersCorrection(record),
       lock: lockOf(access, dayOf(row.date), true),
       history: changes.map(({ createdAt, actorUserId, oldValue, newValue, reason }) => ({
         at: createdAt.toISOString(),
@@ -190,20 +192,50 @@ export class AttendanceService {
 
   private async alertAbsent(tx: Transaction, row: ClassRow): Promise<void> {
     const absent = (await this.records(tx, row)).filter(
-      ({ status, alertedAt }) => status === 'absent' && alertedAt === null,
+      ({ status, alertedAt, correctedAt }) =>
+        // After a correction the parent believes that the child was there.
+        status === 'absent' && (alertedAt === null || correctedAt !== null),
     );
-    const { batchId, tenantId } = row;
-    const students = await this.students(tx, tenantId, absent);
+    await this.alerts.send(tx, await this.taught(tx, row), await this.people(tx, absent));
+  }
+
+  /** Tells the parent that the child was there after all. Works once for each alert. */
+  sendCorrection(
+    principal: Principal,
+    access: RequestAccess,
+    id: string,
+  ): Promise<AttendanceDetail> {
+    const { tenantId } = principal;
+    return withInstitute(this.db, tenantId, async (tx) => {
+      const { sessionId } = (await this.findRecord(tx, principal, access, id)).record;
+      // The second of two people who press the button waits here.
+      await lockClass(tx, sessionId);
+      const { record, row } = await this.findRecord(tx, principal, access, id);
+      if (!offersCorrection(record)) throw nothingToCorrect();
+      const [child] = await this.people(tx, [record]);
+      if (!(await this.alerts.sendCorrection(tx, await this.taught(tx, row), child!))) {
+        throw nothingToCorrect();
+      }
+      const correctedAt = new Date();
+      await tx.attendanceRecord.updateMany({ where: { tenantId, id }, data: { correctedAt } });
+      const { status } = record;
+      await this.audit.record(tx, principal, 'attendance.send_correction', id, { status });
+      return this.history(tx, access, { ...record, correctedAt }, row);
+    });
+  }
+
+  private async taught(tx: Transaction, { tenantId, batchId, date }: ClassRow) {
     const batch = await tx.batch.findFirst({ where: { tenantId, id: batchId } });
-    const taught = { tenantId, batchName: batch!.name, date: dayOf(row.date) };
-    await this.alerts.send(
-      tx,
-      taught,
-      absent.map(({ id: recordId, enrollmentId }) => {
-        const student = students.get(enrollmentId)!;
-        return { recordId, studentId: student.id, studentName: student.name };
-      }),
-    );
+    return { tenantId, batchName: batch!.name, date: dayOf(date) };
+  }
+
+  private async people(tx: Transaction, records: RecordRow[]): Promise<Absent[]> {
+    if (records.length === 0) return [];
+    const students = await this.students(tx, records[0]!.tenantId, records);
+    return records.map(({ id: recordId, enrollmentId }) => {
+      const student = students.get(enrollmentId)!;
+      return { recordId, studentId: student.id, studentName: student.name };
+    });
   }
 
   private async find(
@@ -269,9 +301,16 @@ export class AttendanceService {
         .map(({ enrollmentId }) => ({
           enrollmentId,
           student: students.get(enrollmentId)!,
-          record: records.find((one) => one.enrollmentId === enrollmentId) ?? null,
+          record: shownRecord(records.find((one) => one.enrollmentId === enrollmentId)),
         }))
         .sort((a, b) => a.student.name.localeCompare(b.student.name)),
     });
   }
 }
+
+/** The parent was told "absent", the list says "here", and nobody corrected it yet. */
+const offersCorrection = ({ status, alertedAt, correctedAt }: RecordRow) =>
+  (status === 'present' || status === 'late') && alertedAt !== null && correctedAt === null;
+
+const shownRecord = (record: RecordRow | undefined) =>
+  record ? { ...record, offerCorrection: offersCorrection(record) } : null;

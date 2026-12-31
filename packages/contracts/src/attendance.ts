@@ -17,7 +17,15 @@ export const saveAttendanceSchema = z.strictObject({
     }),
 });
 
-export const attendanceRecordSchema = z.object({ id: z.uuid(), status });
+export const attendanceRecordSchema = z.object({
+  id: z.uuid(),
+  status,
+  /**
+   * The parent was told about an absence that was wrong. Ask the person whether to send a
+   * correction. Nothing is sent before they choose it.
+   */
+  offerCorrection: z.boolean(),
+});
 
 export const correctAttendanceSchema = z.strictObject({
   status,
@@ -59,6 +67,7 @@ export const attendanceDetailSchema = z.object({
   sessionId: z.uuid(),
   enrollmentId: z.uuid(),
   status,
+  offerCorrection: z.boolean(),
   lock: attendanceLockSchema,
   history: z.array(
     z.object({

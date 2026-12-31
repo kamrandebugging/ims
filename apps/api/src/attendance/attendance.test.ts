@@ -1,5 +1,6 @@
 import {
   attendanceScenarios,
+  correctionMessageScenarios,
   correctionScenarios,
   substituteScenarios,
 } from '../testing/attendance-scenarios.js';
@@ -9,3 +10,4 @@ const world = createFakeWorld();
 attendanceScenarios(world);
 substituteScenarios(world);
 correctionScenarios(world);
+correctionMessageScenarios(world);

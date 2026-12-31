@@ -919,6 +919,8 @@ model AttendanceRecord {
   alertedAt    DateTime?    @map("alerted_at") @db.Timestamptz(3)
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  // When a person chose to tell the parent that the alert was wrong.
+  correctedAt  DateTime?    @map("corrected_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
   @@unique([tenantId, sessionId, enrollmentId])
