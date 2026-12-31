@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Prisma, PrismaClient } from './generated/prisma/client.js';
-import { withInstitute } from './institute.js';
+import { lockInstitute, withInstitute } from './institute.js';
 
 const tenantId = '0190b0f4-7c3a-7e51-9a1f-2b3c4d5e6f71';
 
@@ -19,6 +19,12 @@ describe('working as an institute', () => {
     });
 
     await expect(withInstitute(db, tenantId, work)).resolves.toBe(tx);
+    expect(tx.$queryRaw.mock.calls[0]).toContain(tenantId);
+  });
+
+  it('locks only its own institute', async () => {
+    const { tx } = client();
+    await lockInstitute(tx as unknown as Prisma.TransactionClient, tenantId);
     expect(tx.$queryRaw.mock.calls[0]).toContain(tenantId);
   });
 

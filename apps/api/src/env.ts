@@ -16,11 +16,16 @@ const schema = z
     AUTH_SECRET: z.string(),
     /** Encrypts the content of messages on their way to the worker. */
     MESSAGE_SECRET: z.string(),
+    /** Cloudflare R2, through its S3 API. On a developer's computer: the storage service. */
+    R2_ENDPOINT: z.url({ protocol: /^https?$/ }),
+    R2_BUCKET: z.string().min(3),
+    R2_ACCESS_KEY_ID: z.string().min(1),
+    R2_SECRET_ACCESS_KEY: z.string(),
     /** The address of the web app, for links in messages. */
     WEB_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
   })
   .superRefine((env, context) => {
-    for (const name of ['AUTH_SECRET', 'MESSAGE_SECRET'] as const) {
+    for (const name of ['AUTH_SECRET', 'MESSAGE_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {
       if (!isUsableSecret(env[name], env.NODE_ENV)) {
         context.addIssue({
           code: 'custom',
@@ -28,6 +33,9 @@ const schema = z
           message: 'Use a random value of at least 32 characters, not the example one.',
         });
       }
+    }
+    if (env.NODE_ENV === 'production' && !env.R2_ENDPOINT.startsWith('https:')) {
+      context.addIssue({ code: 'custom', path: ['R2_ENDPOINT'], message: 'Use https.' });
     }
   });
 

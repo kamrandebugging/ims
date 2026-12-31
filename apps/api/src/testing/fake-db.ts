@@ -2,8 +2,19 @@
  * A small in-memory stand-in for the database, for unit tests. It knows only the calls
  * that the login uses. The same scenarios also run against PostgreSQL in test/.
  */
-import { DEFAULT_ROLES, ROLE_BASES } from '@ims/contracts';
+import {
+  DEFAULT_FEATURES,
+  DEFAULT_ROLES,
+  DEFAULT_SETTINGS,
+  FEATURES,
+  type InstituteType,
+  ROLE_BASES,
+} from '@ims/contracts';
 import { randomUUID } from 'node:crypto';
+
+let made = 0;
+/** Like version 7: later ids are greater, and lists follow the order of creation. */
+const nextId = () => `${String((made += 1)).padStart(8, '0')}${randomUUID().slice(8)}`;
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -14,23 +25,52 @@ export interface FakeMembership {
   role: string;
   status: string;
   roleId?: string;
+  allBranches?: boolean;
+  branches?: { branchId: string }[];
 }
 
 const isPlainObject = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && !(value instanceof Date);
 
+const lower = (value: unknown) => (typeof value === 'string' ? value.toLowerCase() : '');
+
 function matches(row: Row, where: Where): boolean {
   return Object.entries(where).every(([field, wanted]) => {
+    // The name of a key of several columns, with their values inside.
+    if (field.includes('_')) return matches(row, wanted as Where);
+    if (field === 'AND') return (wanted as Where[]).every((part) => matches(row, part));
     if (field === 'OR') return (wanted as Where[]).some((part) => matches(row, part));
     const value = row[field] ?? null;
+    if (wanted instanceof Date) return value?.valueOf() === wanted.getTime();
     if (!isPlainObject(wanted)) return value === wanted;
-    if ('gt' in wanted) return (value as Date) > (wanted['gt'] as Date);
-    return value !== null && (value as number) < (wanted['lt'] as number);
+    if (Array.isArray(value)) return matchesList(value as Row[], wanted);
+    return Object.entries(wanted).every(([test, limit]) => {
+      if (test === 'in') return (limit as unknown[]).includes(value);
+      if (test === 'gt') return (value as Date) > (limit as Date);
+      if (test === 'gte') return (value as Date) >= (limit as Date);
+      if (test === 'mode') return true;
+      if (test === 'equals') return lower(value) === lower(limit);
+      if (test === 'contains') {
+        // The search is written for LIKE, where "\\%" is a plain "%".
+        const part = String(limit).replace(/\\(.)/g, '$1').toLowerCase();
+        return lower(value).includes(part);
+      }
+      return value !== null && (value as number) < (limit as number);
+    });
   });
 }
 
+/** Rows of another table inside this one, such as the branches of a person. */
+const matchesList = (rows: Row[], { some, every }: { some?: Where; every?: Where }) =>
+  (!some || rows.some((row) => matches(row, some))) &&
+  (!every || rows.every((row) => matches(row, every)));
+
 function change(row: Row, data: Row): void {
   for (const [field, value] of Object.entries(data)) {
+    if (isPlainObject(value) && 'create' in value) {
+      row[field] = value['create'];
+      continue;
+    }
     row[field] =
       isPlainObject(value) && 'increment' in value
         ? (row[field] as number) + (value['increment'] as number)
@@ -43,7 +83,7 @@ class Table {
   constructor(private readonly defaults: Row = {}) {}
 
   create({ data }: { data: Row }) {
-    const row = { id: randomUUID(), createdAt: new Date(), ...this.defaults };
+    const row = { id: nextId(), createdAt: new Date(), ...this.defaults };
     change(row, data);
     this.rows.push(row);
     return Promise.resolve(row);
@@ -56,6 +96,18 @@ class Table {
   findFirst({ where }: { where: Where }) {
     const newestFirst = [...this.rows].reverse();
     return Promise.resolve(newestFirst.find((row) => matches(row, where)) ?? null);
+  }
+
+  /** Nothing in memory depends on the difference. */
+  findUniqueOrThrow({ where }: { where: Where }) {
+    return this.findUnique({ where });
+  }
+
+  findMany({ where, take, orderBy }: { where: Where; take?: number; orderBy?: { id?: string } }) {
+    const found = this.rows.filter((row) => matches(row, where));
+    found.sort((a, b) => String(a['id']).localeCompare(String(b['id'])));
+    if (orderBy?.id === 'desc') found.reverse();
+    return Promise.resolve(found.slice(0, take));
   }
 
   updateMany({ where, data }: { where: Where; data: Row }) {
@@ -74,6 +126,12 @@ class Table {
     return found ? this.update({ where, data: update }) : this.create({ data: create });
   }
 
+  /** For a transaction that fails: puts every row back as it was. */
+  snapshot(): () => void {
+    const before = this.rows.map((row) => ({ ...row }));
+    return () => void this.rows.splice(0, this.rows.length, ...before);
+  }
+
   deleteMany({ where }: { where: Where }) {
     const keep = this.rows.filter((row) => !matches(row, where));
     const count = this.rows.length - keep.length;
@@ -84,18 +142,61 @@ class Table {
 
 class RoleTable extends Table {
   override create({ data }: { data: Row }) {
-    const { permissions, ...role } = data as Row & { permissions: { create: Row[] } };
     const taken = this.rows.some(
-      (row) => row['tenantId'] === role['tenantId'] && row['name'] === role['name'],
+      (row) => row['tenantId'] === data['tenantId'] && row['name'] === data['name'],
     );
     if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
-    return super.create({ data: { ...role, permissions: permissions.create } });
+    return super.create({ data });
+  }
+}
+
+class StudentTable extends Table {
+  override create({ data }: { data: Row }) {
+    const taken = this.rows.some(
+      (row) => row['tenantId'] === data['tenantId'] && row['studentNo'] === data['studentNo'],
+    );
+    if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
+    return super.create({ data });
+  }
+}
+
+class BranchTable extends Table {
+  constructor() {
+    super({ city: null, address: null, phone: null, status: 'active' });
   }
 
-  findMany({ where, take }: { where: Where; take: number }) {
-    const found = this.rows.filter((row) => matches(row, where));
-    found.sort((a, b) => String(a['id']).localeCompare(String(b['id'])));
-    return Promise.resolve(found.slice(0, take));
+  override create({ data }: { data: Row }) {
+    return this.taken(data) ?? super.create({ data });
+  }
+
+  override async update({ where, data }: { where: Where; data: Row }) {
+    const row = await this.findUnique({ where });
+    return this.taken({ ...row, ...data }) ?? super.update({ where, data });
+  }
+
+  /** The name is in use by another branch of the institute. */
+  private taken(row: Row): Promise<never> | null {
+    const name = (value: Row) => String(value['name']).toLowerCase();
+    const other = this.rows.some(
+      (r) => r['id'] !== row['id'] && r['tenantId'] === row['tenantId'] && name(r) === name(row),
+    );
+    return other ? Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' })) : null;
+  }
+}
+
+/** Refuses a web name that is in use, and adds the defaults as the database would. */
+class TenantTable extends Table {
+  constructor(private readonly added: (id: string, type: InstituteType) => Promise<void>) {
+    super({ status: 'active', plan: 'trial' });
+  }
+
+  override async create({ data }: { data: Row }) {
+    if (this.rows.some((row) => row['slug'] === data['slug'])) {
+      throw Object.assign(new Error('unique'), { code: 'P2002' });
+    }
+    const row = await super.create({ data });
+    await this.added(row.id, data['type'] as InstituteType);
+    return row;
   }
 }
 
@@ -108,22 +209,54 @@ export class FakeDb {
   readonly outboxEvent = new Table();
   readonly authSession = new Table({ revokedAt: null, reauthenticatedAt: null });
   readonly refreshToken = new Table({ usedAt: null });
-  readonly memberships: FakeMembership[] = [];
   readonly auditLog = new Table();
   readonly role = new RoleTable({ isSystem: false });
-  readonly membership = {
-    findFirst: ({ where }: { where: Where }) => {
-      const found = this.memberships.find((m) => matches(m as unknown as Row, where));
-      return Promise.resolve(
-        found ? { roleId: null, allBranches: false, branches: [], ...found } : null,
-      );
-    },
-  };
+  readonly branch = new BranchTable();
+  readonly file = new Table({ status: 'pending' });
+  readonly tenantSettings = new Table({
+    logoFileId: null,
+    studentNoPrefix: 'A',
+    lastStudentNo: 0,
+  });
+  readonly student = new StudentTable({ deletedAt: null, identityHash: null, identityLast4: null });
+  readonly guardian = new Table({ email: null, whatsappConsentedAt: null });
+  readonly studentGuardian = new Table();
+  readonly academicSession = new Table({ isCurrent: false });
+  readonly tenantFeature = new Table();
+  readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
+  readonly membership = new Table({ roleId: null, allBranches: false, branches: [] });
+  readonly memberships = this.membership.rows as unknown as FakeMembership[];
+  readonly application = new Table({
+    status: 'new',
+    identityHash: null,
+    identityLast4: null,
+    enteredBy: null,
+    decidedBy: null,
+    decidedAt: null,
+    rejectionReason: null,
+    consentMethod: 'online_form',
+  });
+  readonly document = new Table();
+  readonly staffInvitation = new Table({
+    phone: null,
+    email: null,
+    acceptedAt: null,
+    cancelledAt: null,
+  });
   private person = '';
 
-  /** A person joins a new institute, which gets its six roles as the database would. */
+  /** A person joins a new institute, which gets its roles and features as the database would. */
   async addMembership(userId: string, tenantId: string, role: string) {
-    this.memberships.push({ userId, tenantId, role, status: 'active' });
+    await this.membership.create({ data: { userId, tenantId, role, status: 'active' } });
+    await this.tenant.create({ data: { id: tenantId, slug: `test-${tenantId}`, type: 'academy' } });
+  }
+
+  private async addDefaults(tenantId: string, type: InstituteType) {
+    await this.tenantSettings.create({ data: { tenantId, ...DEFAULT_SETTINGS[type] } });
+    for (const feature of FEATURES) {
+      const enabled = DEFAULT_FEATURES[type].includes(feature);
+      await this.tenantFeature.create({ data: { tenantId, feature, enabled } });
+    }
     for (const base of ROLE_BASES) {
       const { name, grants } = DEFAULT_ROLES[base];
       const permissions = { create: grants.map((grant) => ({ ...grant })) };
@@ -131,8 +264,25 @@ export class FakeDb {
     }
   }
 
+  private last: Promise<unknown> = Promise.resolve();
+
+  /** One after the other, which is what the locks do to requests that meet. */
   $transaction<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
-    return work(this);
+    const result = this.last.then(() => this.inTurn(work));
+    this.last = result.catch(() => undefined);
+    return result;
+  }
+
+  private async inTurn<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
+    const undo = Object.values(this)
+      .filter((value) => value instanceof Table)
+      .map((table) => table.snapshot());
+    try {
+      return await work(this);
+    } catch (error) {
+      for (const restore of undo) restore();
+      throw error;
+    }
   }
 
   /** Only set_config and SET LOCAL ROLE come here. */
@@ -141,8 +291,14 @@ export class FakeDb {
     return Promise.resolve(1);
   }
 
-  /** Only the list of a person's institutes comes here. */
-  $queryRaw() {
+  /** The institutes of a person, or the one of a link or a web name. */
+  $queryRaw(strings: TemplateStringsArray) {
+    if (strings.join('').includes('FROM tenants WHERE slug')) {
+      return this.tenant.findMany({ where: { slug: this.person, status: 'active' } });
+    }
+    if (strings.join('').includes('invitations')) {
+      return this.staffInvitation.findMany({ where: { tokenHash: this.person } });
+    }
     return Promise.resolve(
       this.memberships
         .filter((m) => m.userId === this.person && m.status === 'active')

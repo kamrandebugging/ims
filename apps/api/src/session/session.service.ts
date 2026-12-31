@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import type { Me } from '@ims/contracts';
-import { findAccess, PrismaClient } from '@ims/db';
+import { type Me, TERMS } from '@ims/contracts';
+import { findAccess, PrismaClient, withInstitute } from '@ims/db';
 import { randomToken, sha256 } from '@ims/server';
 import { z } from 'zod';
 import {
@@ -15,6 +15,7 @@ import {
 import { checkPassword } from '../auth/password.js';
 import { LIMITS, RateLimiter } from '../auth/rate-limiter.js';
 import { familyMemberships, staffMemberships } from '../auth/staff.js';
+import { FilesService } from '../files/files.service.js';
 import { limitsOf } from './limits.js';
 import type { LoginMethod, Principal } from './principal.js';
 
@@ -38,6 +39,7 @@ export class SessionService {
     @Inject(PrismaClient) private readonly db: PrismaClient,
     @Inject(JwtService) private readonly jwt: JwtService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(FilesService) private readonly files: FilesService,
   ) {}
 
   /** Signs in: called only after every step of a login has passed. */
@@ -160,10 +162,17 @@ export class SessionService {
     }));
     const access = await findAccess(this.db, principal.userId, principal.tenantId);
     if (!access) throw notLoggedIn();
+    const logoUrl = await withInstitute(this.db, principal.tenantId, (tx) =>
+      this.files.logoUrl(tx, principal.tenantId),
+    );
     return {
+      logoUrl,
       permissions: access.permissions,
       allBranches: access.allBranches,
       branchIds: access.branchIds,
+      instituteType: access.institute.type,
+      features: access.institute.features,
+      terms: TERMS[access.institute.type],
       user: { id: user.id, name: user.name },
       institute: institutes.find(({ id }) => id === principal.tenantId)!,
       institutes,

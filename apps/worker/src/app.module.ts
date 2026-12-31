@@ -2,6 +2,7 @@ import { type DynamicModule, Global, Module } from '@nestjs/common';
 import { ServerModule } from '@ims/server';
 import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
+import { DocumentsModule } from './files/unused-files.js';
 import { HealthController } from './health/health.controller.js';
 import { MaintenanceModule } from './maintenance/login-cleanup.js';
 import { MessagesModule } from './messages/messages.module.js';
@@ -20,6 +21,7 @@ export class AppModule {
         QueueModule,
         OutboxModule,
         MessagesModule,
+        DocumentsModule,
         MaintenanceModule,
       ],
       controllers: [HealthController],

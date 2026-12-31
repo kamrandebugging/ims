@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { readEnv } from '../env.js';
+import { DocumentWorker } from '../files/unused-files.js';
 import { testEnv } from '../test-env.js';
 
 describe('health', () => {
@@ -43,6 +44,9 @@ describe('readiness', () => {
     })
       .overrideProvider(PrismaClient)
       .useValue({ $queryRaw: query, $disconnect: () => Promise.resolve() })
+      // It would wait for ever for this Redis, which only answers a ping.
+      .overrideProvider(DocumentWorker)
+      .useValue({})
       .overrideProvider(Redis)
       .useValue({ status: 'ready', ping: () => Promise.resolve('PONG'), disconnect: () => {} })
       .compile();

@@ -9,6 +9,12 @@ export const notPermitted = refusal(
   'Not permitted',
   'You do not have permission to do this.',
 );
+export const featureDisabled = refusal(
+  403,
+  'FEATURE_DISABLED',
+  'Not available',
+  'This feature is not switched on for your institute.',
+);
 export const cannotGrant = refusal(
   403,
   'CANNOT_GRANT',

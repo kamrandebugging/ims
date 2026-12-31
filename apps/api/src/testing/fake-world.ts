@@ -3,7 +3,7 @@ import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { messageSchema } from '@ims/contracts';
 import { PrismaClient } from '@ims/db';
-import { deriveKey, open } from '@ims/server';
+import { deriveKey, open, Storage } from '@ims/server';
 import { Redis } from 'ioredis';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll } from 'vitest';
@@ -14,10 +14,18 @@ import { readEnv } from '../env.js';
 import { testEnv } from '../test-env.js';
 import { FakeDb } from './fake-db.js';
 import { FakeRedis } from './fake-redis.js';
-import type { World } from './login-scenarios.js';
+import { FakeStorage } from './fake-storage.js';
+import type { AuditRow, InstituteWorld } from './institute-scenarios.js';
+
+type World = InstituteWorld;
 
 /** The app with a database and Redis in memory. */
-export async function createFakeApp(db: FakeDb, cache: object, controllers: Type[] = []) {
+export async function createFakeApp(
+  db: FakeDb,
+  cache: object,
+  controllers: Type[] = [],
+  storage = new FakeStorage(),
+) {
   const module = await Test.createTestingModule({
     imports: [AppModule.register(readEnv(testEnv))],
     controllers,
@@ -26,6 +34,8 @@ export async function createFakeApp(db: FakeDb, cache: object, controllers: Type
     .useValue(db)
     .overrideProvider(Redis)
     .useValue(cache)
+    .overrideProvider(Storage)
+    .useValue(storage)
     .compile();
   const created = configureApp(module.createNestApplication<INestApplication<Server>>());
   await created.init();
@@ -36,14 +46,23 @@ export async function createFakeApp(db: FakeDb, cache: object, controllers: Type
 export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb } {
   const db = new FakeDb();
   const redis = new FakeRedis();
+  const storage = new FakeStorage();
   const messageKey = deriveKey(testEnv.MESSAGE_SECRET, 'message');
   let app: INestApplication<Server>;
   let people = 0;
 
   beforeAll(async () => {
-    app = await createFakeApp(db, redis, controllers);
+    app = await createFakeApp(db, redis, controllers, storage);
   });
   afterAll(() => app.close());
+
+  const messageOf = (row: Record<string, unknown>) => {
+    const { sealed } = row['payload'] as { sealed: string };
+    return messageSchema.parse(JSON.parse(open(messageKey, sealed)));
+  };
+
+  const messages = () =>
+    db.outboxEvent.rows.filter((row) => row['queue'] === 'messages').map(messageOf);
 
   const addToInstitute: World['addToInstitute'] = async (person, role) => {
     const tenantId = randomUUID();
@@ -51,9 +70,29 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     return tenantId;
   };
 
-  return {
+  const world: World & { db: FakeDb } = {
     db,
     app: () => app,
+    async addMember(tenantId, role, branches) {
+      const person = await world.addPerson(null, null);
+      await db.membership.create({
+        data: {
+          userId: person.id,
+          tenantId,
+          role,
+          status: 'active',
+          allBranches: branches === 'all',
+          branches: branches === 'all' ? [] : branches.map((branchId) => ({ branchId })),
+        },
+      });
+      return person;
+    },
+    atStorage: (method, link, content, contentType) =>
+      Promise.resolve(storage.request(method, link, content, contentType)),
+    auditRows: (tenantId) =>
+      Promise.resolve(
+        db.auditLog.rows.filter((row) => row['tenantId'] === tenantId) as unknown as AuditRow[],
+      ),
     async addPerson(role, password) {
       people += 1;
       const person = {
@@ -105,12 +144,25 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     expireCodes: (phone) =>
       db.loginCode.updateMany({ where: { recipient: phone }, data: { expiresAt: new Date(0) } }),
     messagesTo(recipient) {
-      const all = db.outboxEvent.rows.map((row) => {
-        const { sealed } = row['payload'] as { sealed: string };
-        return messageSchema.parse(JSON.parse(open(messageKey, sealed)));
-      });
+      const all = messages();
       return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === recipient));
     },
+    linkMessages(contact) {
+      const all = messages();
+      return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === contact));
+    },
+    account(phone) {
+      const row = db.user.rows.find((user) => user['phone'] === phone);
+      if (!row) return Promise.resolve(null);
+      const passwordHash = (row['passwordHash'] ?? null) as string | null;
+      return Promise.resolve({ id: row['id'] as string, passwordHash });
+    },
+    auditOf(tenantId) {
+      const entries = db.auditLog.rows.filter((row) => row['tenantId'] === tenantId);
+      return Promise.resolve(entries.map((row) => row['action'] as string));
+    },
+    setFeature: (tenantId, feature, enabled) =>
+      db.tenantFeature.updateMany({ where: { tenantId, feature }, data: { enabled } }),
     resetLimits: () => redis.flushdb(),
     stored: () =>
       Promise.resolve(
@@ -121,4 +173,5 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
         ),
       ),
   };
+  return world;
 }

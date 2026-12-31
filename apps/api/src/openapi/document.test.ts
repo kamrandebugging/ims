@@ -67,25 +67,54 @@ describe('OpenAPI document', () => {
   afterAll(() => app.close());
 
   it('lists every endpoint under /api/v1', () => {
-    expect(Object.keys(document.paths).sort()).toEqual([
-      '/api/v1/auth/institute',
-      '/api/v1/auth/login',
-      '/api/v1/auth/login/second-factor',
-      '/api/v1/auth/logout',
-      '/api/v1/auth/otp/request',
-      '/api/v1/auth/otp/verify',
-      '/api/v1/auth/password/forgot',
-      '/api/v1/auth/password/reset',
-      '/api/v1/auth/reauthenticate',
-      '/api/v1/auth/refresh',
-      '/api/v1/auth/totp/setup',
-      '/api/v1/health',
-      '/api/v1/health/ready',
-      '/api/v1/me',
-      '/api/v1/roles',
-      '/api/v1/students',
-      '/api/v1/students/{id}',
-    ]);
+    expect(Object.keys(document.paths).sort()).toEqual(
+      [
+        '/api/v1/academic-sessions',
+        '/api/v1/academic-sessions/{id}',
+        '/api/v1/auth/institute',
+        '/api/v1/auth/login',
+        '/api/v1/auth/login/second-factor',
+        '/api/v1/auth/logout',
+        '/api/v1/auth/otp/request',
+        '/api/v1/auth/otp/verify',
+        '/api/v1/auth/password/forgot',
+        '/api/v1/auth/password/reset',
+        '/api/v1/auth/reauthenticate',
+        '/api/v1/auth/refresh',
+        '/api/v1/auth/totp/setup',
+        '/api/v1/branches',
+        '/api/v1/branches/{id}',
+        '/api/v1/files/upload-url',
+        '/api/v1/files/{id}/complete',
+        '/api/v1/health',
+        '/api/v1/health/ready',
+        '/api/v1/institute',
+        '/api/v1/me',
+        '/api/v1/applications',
+        '/api/v1/applications/{id}',
+        '/api/v1/applications/{id}/approve',
+        '/api/v1/applications/{id}/reject',
+        '/api/v1/applications/documents/upload-url',
+        '/api/v1/applications/documents/{id}/complete',
+        '/api/v1/public/{slug}/application-form',
+        '/api/v1/public/{slug}/applications',
+        '/api/v1/public/{slug}/documents/upload-url',
+        '/api/v1/public/{slug}/documents/{id}/complete',
+        '/api/v1/roles',
+        '/api/v1/staff',
+        '/api/v1/staff/{id}',
+        '/api/v1/staff/{id}/branches',
+        '/api/v1/staff/{id}/role',
+        '/api/v1/staff/invitations',
+        '/api/v1/staff/invitations/{id}',
+        '/api/v1/staff/invitations/{id}/send-again',
+        '/api/v1/invitations/{token}/accept',
+        '/api/v1/signup',
+        '/api/v1/signup/code',
+        '/api/v1/students',
+        '/api/v1/students/{id}',
+      ].sort(),
+    );
   });
 
   it('describes a success shape and the error shape for every endpoint', () => {
@@ -114,6 +143,17 @@ describe('OpenAPI document', () => {
       'cursor',
       'limit',
     ]);
+  });
+
+  it('lets answers gain fields later, but not requests', () => {
+    const create = document.paths['/api/v1/signup']?.post;
+    expect(JSON.stringify(create?.requestBody)).toContain('"additionalProperties":false');
+    for (const item of Object.values(document.paths)) {
+      for (const operation of Object.values(item)) {
+        const { responses } = operation as { responses: object };
+        expect(JSON.stringify(responses)).not.toContain('"additionalProperties":false');
+      }
+    }
   });
 
   it('describes how a user is recognised', () => {

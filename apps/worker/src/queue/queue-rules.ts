@@ -22,6 +22,12 @@ const RETRIES: Record<QueueName, JobsOptions> = {
   scheduled: growing(3, MINUTE),
 };
 
+/**
+ * An upload link works for 10 minutes and a parent fills in the form in one go. After a day
+ * a file without an application was left behind.
+ */
+const LATER: Record<string, JobsOptions> = { 'file.remove_if_unused': { delay: DAY * 1000 } };
+
 /** Messages that a person is waiting for right now. */
 const URGENT = new Set(['login.code', 'password.reset']);
 
@@ -29,8 +35,8 @@ const URGENT = new Set(['login.code', 'password.reset']);
  * In the messages queue an urgent message has no priority number, which BullMQ takes
  * before every numbered one. So a login code never waits behind a long list of notices.
  */
-export function priorityOf(queue: QueueName, type: string): JobsOptions {
-  return queue === 'messages' && !URGENT.has(type) ? { priority: 10 } : {};
+export function timingOf(queue: QueueName, type: string): JobsOptions {
+  return queue === 'messages' && !URGENT.has(type) ? { priority: 10 } : (LATER[type] ?? {});
 }
 
 export function jobOptions(queue: QueueName): JobsOptions {

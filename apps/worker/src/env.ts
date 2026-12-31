@@ -15,14 +15,23 @@ const schema = z
     MESSAGE_SECRET: z.string(),
     /** Unset: queued messages wait. "mock" sends nothing and never runs in production. */
     MESSAGE_PROVIDER: z.enum(['mock']).optional(),
+    /** The private bucket for files. The same values as in the API. */
+    R2_ENDPOINT: z.url({ protocol: /^https?$/ }),
+    R2_BUCKET: z.string().min(3),
+    R2_ACCESS_KEY_ID: z.string().min(1),
+    R2_SECRET_ACCESS_KEY: z.string(),
   })
   .superRefine((env, context) => {
-    if (!isUsableSecret(env.MESSAGE_SECRET, env.NODE_ENV)) {
+    for (const name of ['MESSAGE_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {
+      if (isUsableSecret(env[name], env.NODE_ENV)) continue;
       context.addIssue({
         code: 'custom',
-        path: ['MESSAGE_SECRET'],
+        path: [name],
         message: 'Use a random value of at least 32 characters, not the example one.',
       });
+    }
+    if (env.NODE_ENV === 'production' && !env.R2_ENDPOINT.startsWith('https:')) {
+      context.addIssue({ code: 'custom', path: ['R2_ENDPOINT'], message: 'Use https.' });
     }
     if (env.MESSAGE_PROVIDER === 'mock' && env.NODE_ENV === 'production') {
       context.addIssue({

@@ -38,6 +38,8 @@ describe('every endpoint of the app', () => {
     expect(checked).toBeGreaterThan(withoutPermission.length);
     // Adding a line here opens an endpoint to the public or to every member. Think twice.
     expect(withoutPermission.sort()).toEqual([
+      // The secret link is the proof. An invited person has no account yet.
+      'AcceptInvitationController.accept',
       'AuthController.forgot',
       'AuthController.login',
       'AuthController.requestCode',
@@ -48,10 +50,16 @@ describe('every endpoint of the app', () => {
       'HealthController.live',
       'HealthController.ready',
       'MeController.me',
+      'PublicFormController.completeDocument',
+      'PublicFormController.requestDocument',
+      'PublicFormController.show',
+      'PublicFormController.submit',
       'SessionController.logout',
       'SessionController.reauthenticate',
       'SessionController.refresh',
       'SessionController.switchInstitute',
+      'SignupController.requestCode',
+      'SignupController.signUp',
     ]);
   });
 });

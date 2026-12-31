@@ -1,16 +1,18 @@
+import { findFeatures, type InstituteFeatures } from './features.js';
 import type { MembershipRole, PrismaClient } from './generated/prisma/client.js';
 import { withInstitute } from './institute.js';
 
-/** What one person may do in one institute, and in which branches. */
+/** What one person may do in one institute, in which branches, and what it has switched on. */
 export interface MembershipAccess {
   role: MembershipRole;
   permissions: { permission: string; scope: 'all' | 'own' }[];
   allBranches: boolean;
   branchIds: string[];
+  institute: InstituteFeatures;
 }
 
 /**
- * Read on every request, so a change of role or branches applies on the next one.
+ * Read on every request, so a change of role, branches or features applies on the next one.
  * Null when the person is not an active member.
  */
 export async function findAccess(
@@ -43,6 +45,7 @@ export async function findAccess(
       // Owners always have every branch.
       allBranches: membership.role === 'owner' || membership.allBranches,
       branchIds: membership.branches.map(({ branchId }) => branchId),
+      institute: await findFeatures(tx, tenantId),
     };
   });
 }

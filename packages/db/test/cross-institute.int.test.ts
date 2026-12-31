@@ -33,10 +33,62 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   role_permissions: () =>
     `INSERT INTO role_permissions (tenant_id, role_id, permission, scope)
      SELECT '${school}', gen_random_uuid(), 'fee.view', 'all'`,
+  tenant_settings: () =>
+    `INSERT INTO tenant_settings (tenant_id, grouping, fee_basis, attendance_mode, exam_style)
+     VALUES ('${school}', 'class_section', 'monthly', 'daily', 'terms')`,
+  tenant_features: () =>
+    `INSERT INTO tenant_features (tenant_id, feature, enabled) VALUES ('${school}', 'fees', true)`,
+  files: () =>
+    `INSERT INTO files (tenant_id, purpose, content_type, size_bytes, created_by)
+     VALUES ('${school}', 'logo', 'image/png', 1, '${SEED_USERS[0]!.id}')`,
+  academic_sessions: () =>
+    `INSERT INTO academic_sessions (tenant_id, name, start_date, end_date)
+     VALUES ('${school}', 'Other', '1901-01-01', '1901-12-31')`,
+  invitations: () =>
+    `INSERT INTO invitations
+       (tenant_id, name, phone, role, token_hash, expires_at, invited_by)
+     VALUES ('${school}', 'Other', '+920000000000', 'teacher', '${randomUUID()}', now(),
+       '${SEED_USERS[0]!.id}')`,
+  invitation_branches: () =>
+    `INSERT INTO invitation_branches (tenant_id, invitation_id, branch_id)
+     SELECT '${school}', i.id, b.id FROM invitations i, branches b LIMIT 1`,
+  applications: () =>
+    `INSERT INTO applications (tenant_id, branch_id, reference, source, course, student_name,
+       date_of_birth, guardian_name, guardian_relation, guardian_phone, consent_version,
+       consent_language, consented_at)
+     SELECT '${school}', b.id, '${randomUUID()}', 'online', 'Class 1', 'Child', '2020-01-01',
+       'Parent', 'father', '+920000000000', '2026-12-31', 'en', now()
+     FROM branches b LIMIT 1`,
+  documents: () =>
+    `INSERT INTO documents (tenant_id, file_id, application_id, kind)
+     SELECT '${school}', f.id, a.id, 'other' FROM files f, applications a LIMIT 1`,
+  students: () =>
+    `INSERT INTO students (tenant_id, branch_id, student_no, name, date_of_birth)
+     SELECT '${school}', b.id, '${randomUUID()}', 'Other', '2015-01-01' FROM branches b LIMIT 1`,
+  guardians: () =>
+    `INSERT INTO guardians (tenant_id, name, phone) VALUES ('${school}', 'Other', '+920000000000')`,
+  student_guardians: () =>
+    `INSERT INTO student_guardians (tenant_id, student_id, guardian_id, relation)
+     SELECT '${school}', s.id, g.id, 'father' FROM students s, guardians g LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
 };
+
+/** Tables that the demo data leaves empty. Each institute gets a row of its own. */
+const ONE_EACH = [
+  'files',
+  'academic_sessions',
+  'invitations',
+  'invitation_branches',
+  'applications',
+  'documents',
+  'students',
+  'guardians',
+  'student_guardians',
+];
+const insertFor = (table: string, institute: string) =>
+  INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);
 
 /** Runs one statement and keeps the transaction usable when the database refuses it. */
 async function attempt(tx: Prisma.TransactionClient, statement: string) {
@@ -69,8 +121,10 @@ async function asTheAcademy(
         });
       await actAs(tx, academy);
       await audit(academy);
+      for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, academy));
       await actAs(tx, school);
       await audit(school);
+      for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, school));
       await tx.outboxEvent.create({
         data: { tenantId: school, queue: 'messages', type: 'test.cross', payload: {} },
       });

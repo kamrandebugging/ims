@@ -4,17 +4,17 @@ import { z } from 'zod';
 
 /** An email address or a phone number, as the person types it. */
 const identifier = z.string().trim().min(3).max(254);
-const password = z.string().min(1).max(256);
+export const passwordSchema = z.string().min(1).max(256);
 const ticket = z.string().min(1).max(600);
-const code = z.string().regex(/^\d{6}$/, 'The code has 6 digits.');
+export const codeSchema = z.string().regex(/^\d{6}$/, 'The code has 6 digits.');
 
-export const loginSchema = z.strictObject({ identifier, password });
+export const loginSchema = z.strictObject({ identifier, password: passwordSchema });
 
 export const totpSetupSchema = z.strictObject({ ticket });
 
 export const secondFactorSchema = z.strictObject({
   ticket,
-  code,
+  code: codeSchema,
   /** Do not ask for the code again on this device. */
   trustDevice: z.boolean().optional(),
 });
@@ -23,18 +23,18 @@ export const forgotPasswordSchema = z.strictObject({ identifier });
 
 export const resetPasswordSchema = z.strictObject({
   token: z.string().min(1).max(200),
-  password,
+  password: passwordSchema,
 });
 
 /** Parents and students: a code to the phone, no password. */
-const phone = z
+export const phoneSchema = z
   .string()
   .trim()
   .max(30)
   .regex(/^\+?[\d\s()-]{7,}$/, 'Enter a phone number.');
 
-export const codeRequestSchema = z.strictObject({ phone });
-export const codeVerifySchema = z.strictObject({ phone, code });
+export const codeRequestSchema = z.strictObject({ phone: phoneSchema });
+export const codeVerifySchema = z.strictObject({ phone: phoneSchema, code: codeSchema });
 
 export type CodeRequest = z.infer<typeof codeRequestSchema>;
 export type CodeVerify = z.infer<typeof codeVerifySchema>;

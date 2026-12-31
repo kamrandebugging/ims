@@ -34,6 +34,48 @@ Row-Level Security is forced, so it also holds the migration user, which has no 
 
 Before an institute is chosen, the login lists a person's institutes with `findOwnMemberships`. It reads as `ims_auth`, which sees only the rows of that one person. Do not use it for anything else.
 
+## Sign-up
+
+`POST /signup` creates the institute, its first branch and the owner's membership in one transaction, and the phone code is used up in that same transaction. So a refused sign-up leaves nothing behind and the code still works.
+
+The code is sent before the institute exists. Its event in `outbox_events` therefore carries an id made only for that message, and the column has no foreign key to `tenants`. Row-Level Security on the table is the same as before.
+
+## Branches
+
+A branch is never deleted. It becomes `inactive`, so its records stay readable, and the application has no right to remove one. At least one branch stays active. Names differ within an institute, also in capitals. A rule over several rows, like these, first calls `lockInstitute`, so two changes at the same moment wait for each other.
+
+## Files
+
+The API never receives a file. `POST /files/upload-url` adds a `pending` row and returns a link to private storage (Cloudflare R2) for one PUT of the stated type and size. `POST /files/:id/complete` then reads the first copy, checks what the bytes really are, writes the checked bytes to a second place that no link can change, and makes the row `ready` or `refused`. Use a file only after `assertReady`, and show it with a link from `FilesService`, which works for 10 minutes. A new purpose needs `FILE_RULES` in `packages/contracts` and a migration for the checks on `files`.
+
+A parent uploads documents before the form is sent, without a login (`/public/:slug/documents`). The form makes each file `linked` to one application (`documents`). A job in the `documents` queue removes a file that is not linked after one day, from storage too, and leaves its row as `removed`.
+
+The bucket needs two settings when it is created: CORS for `PUT` from the web app's address, and a lifecycle rule that removes `uploads/` after one day. On a developer's computer the `storage` service of `infra/compose.local.yaml` stands in for R2. An `apps/api/.env` or `apps/worker/.env` made before this needs the four `R2_` lines of its `.env.example`.
+
+## Academic sessions
+
+`academic_sessions` holds the periods of an institute. One is current, their dates never overlap, and none is ever removed. A table that belongs to a period (batches, fees, results) points to (`tenant_id`, `id`) of its session, so its rows stay with that session when another one becomes current.
+
+## Institute settings
+
+`tenant_settings` has one row for each institute. A trigger on `tenants` adds it with the defaults of the institute's type and the approved fee defaults, and the same values are in `DEFAULT_SETTINGS` in `packages/contracts`. Change both together; a test compares them.
+
+The fee settings are for invoices made from now on. An invoice copies the dates, amounts and percentages that it uses when it is made, and is never recalculated from the settings.
+
+`tenant_features` says which features are on, with one row for each feature. A trigger adds the defaults of the type (`DEFAULT_FEATURES`). `findFeatures` also leaves out what the institute's plan does not include (`PLAN_FEATURES`). Change a feature only with `setFeature`, which writes the audit log. A new feature needs the list in `packages/contracts` and a migration that changes the check and the function and adds the row to every existing institute.
+
+## Staff invitations
+
+`invitations` holds a link for one new staff member, with the role and the branches. The membership is made when the link is accepted. Only the hash of the token is stored, and one invitation for a person can be open at a time. Before anybody is logged in, `findInvitingInstitute` finds the institute of a link as `ims_auth`, which sees only the row with that hash. Somebody who was removed and is invited again gets the old membership back.
+
+## Applications
+
+`applications` holds every request for admission, from the public form (`online`) and from the office. The public form has no login: `findInstituteBySlug` finds the active institute of a web name as `ims_auth`. A row cannot be stored without the version and language of the consent text that was accepted. The texts are in `CONSENT_TEXTS` in `packages/contracts`; never change one that was in use, add a new version. A B-Form or CNIC number is encrypted with a key from `AUTH_SECRET`, with a keyed hash to compare and the last 4 digits to show, so changing `AUTH_SECRET` needs these columns to be written again.
+
+## Students and guardians
+
+`students`, `guardians` and `student_guardians` hold the people. `nextStudentNo` gives the student number from a counter in `tenant_settings`, which stays locked until the transaction ends and can only go up. The letters before it (`student_no_prefix`) can change for later students. A guardian with several children has one row and a link for each child.
+
 ## Audit log
 
 Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only the fields that differ, removes passwords, tokens and keys, and keeps only the last 4 digits of CNIC, B-Form, passport and phone numbers. It finds them by the field name (see `packages/db/src/audit-mask.ts`), so name a new private field to match, or add it there. The application can add and read entries, never change or remove them.

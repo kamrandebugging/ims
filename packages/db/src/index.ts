@@ -11,9 +11,12 @@ export type {
 } from './generated/prisma/client.js';
 export { recordAudit } from './audit.js';
 export { findAccess, type MembershipAccess } from './access.js';
-export { withInstitute } from './institute.js';
+export { findFeatures, setFeature, type InstituteFeatures } from './features.js';
+export { lockInstitute, withInstitute } from './institute.js';
+export { findInstituteBySlug, findInvitingInstitute } from './link.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
+export { nextStudentNo } from './student-no.js';
 export { findOwnMemberships, type OwnMembership } from './person.js';
 export { PrismaClient };
 

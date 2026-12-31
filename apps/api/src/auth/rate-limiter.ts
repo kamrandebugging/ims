@@ -23,6 +23,22 @@ export const LIMITS = {
   codeRequestAddress: { name: 'code-request:address', max: 30, minutes: 15 },
   codeVerifyPhone: { name: 'code-verify:phone', max: 5, minutes: 15 },
   codeVerifyAddress: { name: 'code-verify:address', max: 30, minutes: 15 },
+  signupCodePhone: { name: 'signup-code:phone', max: 3, minutes: 15 },
+  // We pay for these messages, and anybody can ask for one.
+  signupCodeAddress: { name: 'signup-code:address', max: 10, minutes: 60 },
+  signupPhone: { name: 'signup:phone', max: 5, minutes: 15 },
+  signupAddress: { name: 'signup:address', max: 20, minutes: 60 },
+  // Counted only after a correct code.
+  signupDay: { name: 'signup:day', max: 10, minutes: 24 * 60 },
+  // Each invitation sends a message that we pay for.
+  inviteContact: { name: 'invite:contact', max: 5, minutes: 60 },
+  inviteInstitute: { name: 'invite:institute', max: 100, minutes: 24 * 60 },
+  acceptAddress: { name: 'accept:address', max: 20, minutes: 15 },
+  // A link of somebody with an account also checks a password.
+  acceptLink: { name: 'accept:link', max: 5, minutes: 15 },
+  // The public admission form.
+  applicationAddress: { name: 'application:address', max: 10, minutes: 60 },
+  documentAddress: { name: 'document:address', max: 30, minutes: 60 },
   reauthenticate: { name: 'reauthenticate', max: 5, minutes: 15 },
 } satisfies Record<string, Limit>;
 

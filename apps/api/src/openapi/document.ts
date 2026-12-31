@@ -9,6 +9,14 @@ export const DOCS_PATH = 'api/v1/docs';
 
 const METHODS = ['get', 'put', 'post', 'patch', 'delete'] as const;
 
+/** An answer may gain fields later, so the document must not promise that it never does. */
+function allowNewFields(value: unknown): void {
+  if (typeof value !== 'object' || value === null) return;
+  const schema = value as Record<string, unknown>;
+  if (schema['additionalProperties'] === false) delete schema['additionalProperties'];
+  Object.values(schema).forEach(allowNewFields);
+}
+
 /**
  * Describes the API from the code: routes from the controllers, requests from the schemas
  * on their decorators, and one error shape for every endpoint.
@@ -30,10 +38,12 @@ export function buildDocument(app: INestApplication): OpenAPIObject {
     ...document.components,
     schemas: { ...document.components?.schemas, Problem: problem as object },
   };
+  allowNewFields(problem);
   for (const path of Object.values(document.paths)) {
     for (const method of METHODS) {
       const operation = path[method];
       if (!operation) continue;
+      allowNewFields(operation.responses);
       operation.responses['default'] = {
         description: 'Any error',
         content: {
