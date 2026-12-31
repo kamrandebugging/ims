@@ -3,7 +3,8 @@ import { seedDemoData, seedInstituteId, SEED_USERS } from '../prisma/seed-data.j
 import { createPrismaClient, type PrismaClient, recordAudit, withInstitute } from '../src/index.js';
 
 const url = process.env['DATABASE_URL'];
-if (!url) throw new Error('Start the local services first: pnpm services:up');
+const migrationUrl = process.env['MIGRATION_DATABASE_URL'] ?? '';
+if (!url || !migrationUrl) throw new Error('Start the local services first: pnpm services:up');
 
 let db: PrismaClient;
 beforeAll(async () => {
@@ -88,5 +89,40 @@ describe('the audit entry of a change', () => {
       tx.auditLog.count({ where: { recordId } }),
     );
     expect(left).toBe(0);
+  });
+});
+
+describe('an entry that is written', () => {
+  const write = (tx: Parameters<Parameters<typeof withInstitute>[2]>[0]) =>
+    recordAudit(tx, { ...entry, action: 'branch.view', recordId: academy });
+
+  it.each(['UPDATE audit_logs SET reason = reason', 'DELETE FROM audit_logs'])(
+    'cannot be changed by the application: %s',
+    async (statement) => {
+      const run = withInstitute(db, academy, async (tx) => {
+        await write(tx);
+        await tx.$executeRawUnsafe(statement);
+      });
+
+      await expect(run).rejects.toThrow(/permission denied/);
+    },
+  );
+
+  it.each([
+    'UPDATE audit_logs SET reason = reason',
+    'DELETE FROM audit_logs',
+    'TRUNCATE audit_logs',
+  ])('is refused by the database even with the right to do it: %s', async (statement) => {
+    // The migration user owns the table. Row-Level Security is lifted so that it has a
+    // row to touch, and the rollback puts everything back.
+    const migrator = createPrismaClient(migrationUrl);
+    const run = migrator.$transaction(async (tx) => {
+      await tx.$executeRaw`ALTER TABLE audit_logs NO FORCE ROW LEVEL SECURITY`;
+      await write(tx);
+      await tx.$executeRawUnsafe(statement);
+    });
+
+    await expect(run).rejects.toThrow(/cannot be changed or removed/);
+    await migrator.$disconnect();
   });
 });
