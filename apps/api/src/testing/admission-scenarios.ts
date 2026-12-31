@@ -295,3 +295,43 @@ export function consentScenarios(world: InstituteWorld): void {
     });
   });
 }
+
+export function repeatedFormScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { apply, owner, upload, stored } = admissionClient(world);
+
+  describe('a form that is sent again', () => {
+    it('by a double tap makes one application, with its documents', async () => {
+      const { id, slug, branchId } = await owner();
+      const { fileId } = await upload(slug, pdf(), 'application/pdf');
+      const body = form(branchId, { documents: [{ fileId, kind: 'photo' }] });
+      const answers = await Promise.all([apply(slug, body), apply(slug, body), apply(slug, body)]);
+      expect(answers.map(({ status }) => status)).toEqual([201, 201, 201]);
+      expect(new Set(answers.map((answer) => answer.body['reference'])).size).toBe(1);
+      expect(await stored(id)).toHaveLength(1);
+    });
+
+    it('for another child, or by another institute, is a new application', async () => {
+      const [one, two] = [await owner(), await owner()];
+      const first = form(one.branchId);
+      const sibling = { ...first, student: { ...first.student, name: 'Bilal Test' } };
+      await apply(one.slug, first);
+      await apply(one.slug, sibling);
+      await apply(two.slug, { ...first, branchId: two.branchId });
+      expect([(await stored(one.id)).length, (await stored(two.id)).length]).toEqual([2, 1]);
+    });
+
+    it('is limited to ten in an hour from one address', async () => {
+      const { id, slug, branchId } = await owner();
+      for (let sent = 0; sent < 10; sent += 1) {
+        expect((await apply(slug, form(branchId))).status).toBe(201);
+      }
+      const { status, body } = await apply(slug, form(branchId));
+      expect({ status, body }).toMatchObject({ status: 429, body: { code: 'TOO_MANY_REQUESTS' } });
+      expect(body['detail']).toMatch(/^Please try again in \d+ minutes\.$/);
+      expect(await stored(id)).toHaveLength(10);
+    });
+  });
+}

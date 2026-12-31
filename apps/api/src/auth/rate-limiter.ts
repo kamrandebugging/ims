@@ -36,6 +36,8 @@ export const LIMITS = {
   acceptAddress: { name: 'accept:address', max: 20, minutes: 15 },
   // A link of somebody with an account also checks a password.
   acceptLink: { name: 'accept:link', max: 5, minutes: 15 },
+  // The public admission form.
+  applicationAddress: { name: 'application:address', max: 10, minutes: 60 },
   documentAddress: { name: 'document:address', max: 30, minutes: 60 },
   reauthenticate: { name: 'reauthenticate', max: 5, minutes: 15 },
 } satisfies Record<string, Limit>;

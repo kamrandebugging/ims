@@ -11,12 +11,22 @@ import {
   type PublicFormQuery,
   type UploadLink,
 } from '@ims/contracts';
-import { findFeatures, findInstituteBySlug, PrismaClient, withInstitute } from '@ims/db';
+import {
+  findFeatures,
+  findInstituteBySlug,
+  lockInstitute,
+  PrismaClient,
+  withInstitute,
+} from '@ims/db';
+import { keyedHash } from '@ims/server';
 import { notFound } from '../auth/errors.js';
 import { Keys } from '../auth/keys.js';
 import { LIMITS, RateLimiter } from '../auth/rate-limiter.js';
 import { FilesService } from '../files/files.service.js';
 import { assertOpenBranch, attachDocuments, storedApplication } from './new-application.js';
+
+/** The same form again in this time is a double tap or a page that was sent again. */
+const SAME_FORM_HOURS = 24;
 
 /** The admission form of one institute, for anybody with its web address. */
 @Injectable()
@@ -47,13 +57,27 @@ export class PublicFormService {
     });
   }
 
-  async submit(slug: string, form: PublicApplication): Promise<ApplicationReceived> {
+  async submit(
+    slug: string,
+    form: PublicApplication,
+    address: string,
+  ): Promise<ApplicationReceived> {
+    await this.limiter.attempt(LIMITS.applicationAddress, address);
     const tenantId = await this.instituteOf(slug);
     const data = storedApplication(form, this.keys.identity);
+    const formHash = keyedHash(this.keys.identity, JSON.stringify(form));
     return withInstitute(this.db, tenantId, async (tx) => {
+      // The second of two taps waits here, and then finds the first.
+      await lockInstitute(tx, tenantId);
+      const since = new Date(Date.now() - SAME_FORM_HOURS * 3_600_000);
+      const same = await tx.application.findFirst({
+        where: { tenantId, formHash, createdAt: { gt: since } },
+      });
+      if (same) return { status: 'received', reference: same.reference };
+
       await assertOpenBranch(tx, tenantId, form.branchId);
       const { id, reference } = await tx.application.create({
-        data: { ...data, tenantId, source: 'online' },
+        data: { ...data, tenantId, formHash, source: 'online' },
       });
       await attachDocuments(tx, tenantId, id, form.documents);
       return { status: 'received', reference };

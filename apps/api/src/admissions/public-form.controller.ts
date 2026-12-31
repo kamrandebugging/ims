@@ -72,7 +72,8 @@ export class PublicFormController {
   submit(
     @Param('slug', { schema: slugSchema }) slug: string,
     @Body({ schema: publicApplicationSchema }) body: PublicApplication,
+    @Req() request: { ip?: string },
   ) {
-    return this.forms.submit(slug, body);
+    return this.forms.submit(slug, body, request.ip ?? 'unknown');
   }
 }

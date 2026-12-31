@@ -167,6 +167,8 @@ model Application {
   status    ApplicationStatus @default(new)
   // online or office.
   source    String
+  // A keyed hash of the whole form, to notice the same one sent twice.
+  formHash  String?           @map("form_hash")
   // The course, class or program in the words of the form.
   course    String
 
@@ -199,6 +201,7 @@ model Application {
   @@unique([tenantId, id])
   @@unique([tenantId, reference])
   @@index([tenantId, status, id])
+  @@index([tenantId, formHash])
   @@map("applications")
 }
 
