@@ -10,7 +10,7 @@ export const MIN_LENGTH = 8;
 
 /** Widely used and leaked passwords, plus the obvious ones of this product and country. */
 const COMMON = new Set([
-  ...(dictionary['passwords-common']),
+  ...dictionary['passwords-common'],
   'pakistan123',
   'pakistan1234',
   'academy123',
