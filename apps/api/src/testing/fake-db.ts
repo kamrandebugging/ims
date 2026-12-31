@@ -36,9 +36,11 @@ function matches(row: Row, where: Where): boolean {
   return Object.entries(where).every(([field, wanted]) => {
     // The name of a key of several columns, with their values inside.
     if (field.includes('_')) return matches(row, wanted as Where);
+    if (field === 'AND') return (wanted as Where[]).every((part) => matches(row, part));
     if (field === 'OR') return (wanted as Where[]).some((part) => matches(row, part));
     const value = row[field] ?? null;
     if (!isPlainObject(wanted)) return value === wanted;
+    if (Array.isArray(value)) return matchesList(value as Row[], wanted);
     return Object.entries(wanted).every(([test, limit]) => {
       if (test === 'in') return (limit as unknown[]).includes(value);
       if (test === 'gt') return (value as Date) > (limit as Date);
@@ -47,8 +49,17 @@ function matches(row: Row, where: Where): boolean {
   });
 }
 
+/** Rows of another table inside this one, such as the branches of a person. */
+const matchesList = (rows: Row[], { some, every }: { some?: Where; every?: Where }) =>
+  (!some || rows.some((row) => matches(row, some))) &&
+  (!every || rows.every((row) => matches(row, every)));
+
 function change(row: Row, data: Row): void {
   for (const [field, value] of Object.entries(data)) {
+    if (isPlainObject(value) && 'create' in value) {
+      row[field] = value['create'];
+      continue;
+    }
     row[field] =
       isPlainObject(value) && 'increment' in value
         ? (row[field] as number) + (value['increment'] as number)
@@ -119,12 +130,11 @@ class Table {
 
 class RoleTable extends Table {
   override create({ data }: { data: Row }) {
-    const { permissions, ...role } = data as Row & { permissions: { create: Row[] } };
     const taken = this.rows.some(
-      (row) => row['tenantId'] === role['tenantId'] && row['name'] === role['name'],
+      (row) => row['tenantId'] === data['tenantId'] && row['name'] === data['name'],
     );
     if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
-    return super.create({ data: { ...role, permissions: permissions.create } });
+    return super.create({ data });
   }
 }
 
@@ -177,7 +187,6 @@ export class FakeDb {
   readonly outboxEvent = new Table();
   readonly authSession = new Table({ revokedAt: null, reauthenticatedAt: null });
   readonly refreshToken = new Table({ usedAt: null });
-  readonly memberships: FakeMembership[] = [];
   readonly auditLog = new Table();
   readonly role = new RoleTable({ isSystem: false });
   readonly branch = new BranchTable();
@@ -186,23 +195,19 @@ export class FakeDb {
   readonly academicSession = new Table({ isCurrent: false });
   readonly tenantFeature = new Table();
   readonly tenant = new TenantTable((id, type) => this.addDefaults(id, type));
-  readonly membership = {
-    create: ({ data }: { data: FakeMembership }) => {
-      this.memberships.push({ ...data });
-      return Promise.resolve(data);
-    },
-    findFirst: ({ where }: { where: Where }) => {
-      const found = this.memberships.find((m) => matches(m as unknown as Row, where));
-      return Promise.resolve(
-        found ? { roleId: null, allBranches: false, branches: [], ...found } : null,
-      );
-    },
-  };
+  readonly membership = new Table({ roleId: null, allBranches: false, branches: [] });
+  readonly memberships = this.membership.rows as unknown as FakeMembership[];
+  readonly staffInvitation = new Table({
+    phone: null,
+    email: null,
+    acceptedAt: null,
+    cancelledAt: null,
+  });
   private person = '';
 
   /** A person joins a new institute, which gets its roles and features as the database would. */
   async addMembership(userId: string, tenantId: string, role: string) {
-    this.memberships.push({ userId, tenantId, role, status: 'active' });
+    await this.membership.create({ data: { userId, tenantId, role, status: 'active' } });
     await this.tenant.create({ data: { id: tenantId, slug: `test-${tenantId}`, type: 'academy' } });
   }
 
@@ -219,16 +224,23 @@ export class FakeDb {
     }
   }
 
-  async $transaction<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
+  private last: Promise<unknown> = Promise.resolve();
+
+  /** One after the other, which is what the locks do to requests that meet. */
+  $transaction<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
+    const result = this.last.then(() => this.inTurn(work));
+    this.last = result.catch(() => undefined);
+    return result;
+  }
+
+  private async inTurn<T>(work: (tx: FakeDb) => Promise<T>): Promise<T> {
     const undo = Object.values(this)
       .filter((value) => value instanceof Table)
       .map((table) => table.snapshot());
-    const members = this.memberships.length;
     try {
       return await work(this);
     } catch (error) {
       for (const restore of undo) restore();
-      this.memberships.splice(members);
       throw error;
     }
   }
@@ -239,8 +251,11 @@ export class FakeDb {
     return Promise.resolve(1);
   }
 
-  /** Only the list of a person's institutes comes here. */
-  $queryRaw() {
+  /** The institutes of a person, or the one of a link. */
+  $queryRaw(strings: TemplateStringsArray) {
+    if (strings.join('').includes('invitations')) {
+      return this.staffInvitation.findMany({ where: { tokenHash: this.person } });
+    }
     return Promise.resolve(
       this.memberships
         .filter((m) => m.userId === this.person && m.status === 'active')

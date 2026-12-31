@@ -38,6 +38,8 @@ describe('every endpoint of the app', () => {
     expect(checked).toBeGreaterThan(withoutPermission.length);
     // Adding a line here opens an endpoint to the public or to every member. Think twice.
     expect(withoutPermission.sort()).toEqual([
+      // The secret link is the proof. An invited person has no account yet.
+      'AcceptInvitationController.accept',
       'AuthController.forgot',
       'AuthController.login',
       'AuthController.requestCode',

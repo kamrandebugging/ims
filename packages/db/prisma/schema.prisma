@@ -64,6 +64,7 @@ model Tenant {
   features         TenantFeature[]
   files            File[]
   academicSessions AcademicSession[]
+  staffInvitations StaffInvitation[]
 
   @@map("tenants")
 }
@@ -164,6 +165,8 @@ model Branch {
   memberships MembershipBranch[]
 
   // Other tables point here with both columns, so a row cannot name another institute's branch.
+  invitations StaffInvitationBranch[]
+
   @@unique([tenantId, id])
   @@map("branches")
 }
@@ -201,6 +204,7 @@ model User {
   passwordResets PasswordReset[]
   sessions       AuthSession[]
   files          File[]
+  invitedStaff   StaffInvitation[]
 
   @@map("users")
 }
@@ -251,6 +255,46 @@ model Membership {
   @@map("memberships")
 }
 
+// A link for one new staff member. The membership is made when it is accepted. Only the hash
+// of the token is stored.
+model StaffInvitation {
+  id          String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String         @map("tenant_id") @db.Uuid
+  tenant      Tenant         @relation(fields: [tenantId], references: [id])
+  name        String
+  // One of the two: the link goes there.
+  phone       String?
+  email       String?
+  role        MembershipRole
+  roleId      String?        @map("role_id") @db.Uuid
+  customRole  Role?          @relation(fields: [tenantId, roleId, role], references: [tenantId, id, base])
+  allBranches Boolean        @default(false) @map("all_branches")
+  tokenHash   String         @unique @map("token_hash")
+  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime?      @map("accepted_at") @db.Timestamptz(3)
+  cancelledAt DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  invitedBy   String         @map("invited_by") @db.Uuid
+  inviter     User           @relation(fields: [invitedBy], references: [id])
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  branches StaffInvitationBranch[]
+
+  @@unique([tenantId, id])
+  @@map("invitations")
+}
+
+model StaffInvitationBranch {
+  tenantId     String          @map("tenant_id") @db.Uuid
+  invitationId String          @map("invitation_id") @db.Uuid
+  branchId     String          @map("branch_id") @db.Uuid
+  invitation   StaffInvitation @relation(fields: [tenantId, invitationId], references: [tenantId, id])
+  branch       Branch          @relation(fields: [tenantId, branchId], references: [tenantId, id])
+
+  @@id([tenantId, invitationId, branchId])
+  @@map("invitation_branches")
+}
+
 model MembershipBranch {
   tenantId     String     @map("tenant_id") @db.Uuid
   membershipId String     @map("membership_id") @db.Uuid
@@ -286,6 +330,7 @@ model Role {
 
   permissions RolePermission[]
   memberships Membership[]
+  invitations StaffInvitation[]
 
   @@unique([tenantId, name])
   @@unique([tenantId, id])

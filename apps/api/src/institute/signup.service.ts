@@ -4,11 +4,11 @@ import type { SignedUp, Signup, SignupCode } from '@ims/contracts';
 import { type Prisma, PrismaClient, recordAudit, withInstitute } from '@ims/db';
 import { LogContext } from '@ims/server';
 import { invalidCode } from '../auth/errors.js';
-import { phoneOf } from '../auth/identifier.js';
 import { LoginCodes } from '../auth/login-codes.js';
 import { checkPassword, hashPassword, requireGoodPassword } from '../auth/password.js';
 import { LIMITS, RateLimiter } from '../auth/rate-limiter.js';
-import { accountExists, invalidPhone, slugTaken } from './errors.js';
+import { accountExists, slugTaken } from './errors.js';
+import { storedPhone } from './phone.js';
 
 /** A new owner proves the phone number, then gets a complete institute or nothing. */
 @Injectable()
@@ -98,11 +98,4 @@ export class SignupService {
       throw error;
     }
   }
-}
-
-/** Refused here, so that a wrong number is an input error and not a database error. */
-function storedPhone(text: string): string {
-  const number = phoneOf(text);
-  if (!/^\+92\d{9,10}$/.test(number)) throw invalidPhone();
-  return number;
 }

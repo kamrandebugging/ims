@@ -73,13 +73,15 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
     app: () => app,
     async addMember(tenantId, role, branches) {
       const person = await world.addPerson(null, null);
-      db.memberships.push({
-        userId: person.id,
-        tenantId,
-        role,
-        status: 'active',
-        allBranches: branches === 'all',
-        branches: branches === 'all' ? [] : branches.map((branchId) => ({ branchId })),
+      await db.membership.create({
+        data: {
+          userId: person.id,
+          tenantId,
+          role,
+          status: 'active',
+          allBranches: branches === 'all',
+          branches: branches === 'all' ? [] : branches.map((branchId) => ({ branchId })),
+        },
       });
       return person;
     },
@@ -143,9 +145,9 @@ export function createFakeWorld(controllers: Type[] = []): World & { db: FakeDb 
       const all = db.outboxEvent.rows.map(messageOf);
       return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === recipient));
     },
-    signupMessages(phone) {
+    linkMessages(contact) {
       const all = db.outboxEvent.rows.map(messageOf);
-      return Promise.resolve(all.filter(({ to }) => 'phone' in to && to.phone === phone));
+      return Promise.resolve(all.filter(({ to }) => Object.values(to)[0] === contact));
     },
     account(phone) {
       const row = db.user.rows.find((user) => user['phone'] === phone);

@@ -8,8 +8,8 @@ import { SessionService } from '../session/session.service.js';
 import type { World } from './login-scenarios.js';
 
 export interface SignupWorld extends World {
-  /** The sign-up messages for one number, oldest first. They belong to no institute. */
-  signupMessages(phone: string): Promise<Message[]>;
+  /** Messages to a number or address that may have no account yet, oldest first. */
+  linkMessages(contact: string): Promise<Message[]>;
   /** What is stored about a person with this number. */
   account(phone: string): Promise<{ id: string; passwordHash: string | null } | null>;
   /** The audit actions of one institute. */
@@ -18,7 +18,9 @@ export interface SignupWorld extends World {
 }
 
 // Made up.
-const PASSWORD = 'market-candle-58-چراغ';
+export const SIGNUP_PASSWORD = 'market-candle-58-چراغ';
+
+const PASSWORD = SIGNUP_PASSWORD;
 
 // Never a real number: nothing in Pakistan starts with +920.
 const newPhone = () => `+9200${String(randomInt(10_000_000)).padStart(7, '0')}`;
@@ -47,7 +49,7 @@ export function signupClient(world: SignupWorld) {
 
   async function codeFor(phone: string): Promise<string> {
     expect((await post('signup/code', { phone })).status).toBe(202);
-    return (await world.signupMessages(phone)).at(-1)!.values['code']!;
+    return (await world.linkMessages(phone)).at(-1)!.values['code']!;
   }
 
   /** Signs in as staff without the login steps, which have their own tests. */

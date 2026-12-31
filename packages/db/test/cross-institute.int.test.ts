@@ -44,13 +44,21 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   academic_sessions: () =>
     `INSERT INTO academic_sessions (tenant_id, name, start_date, end_date)
      VALUES ('${school}', 'Other', '1901-01-01', '1901-12-31')`,
+  invitations: () =>
+    `INSERT INTO invitations
+       (tenant_id, name, phone, role, token_hash, expires_at, invited_by)
+     VALUES ('${school}', 'Other', '+920000000000', 'teacher', '${randomUUID()}', now(),
+       '${SEED_USERS[0]!.id}')`,
+  invitation_branches: () =>
+    `INSERT INTO invitation_branches (tenant_id, invitation_id, branch_id)
+     SELECT '${school}', i.id, b.id FROM invitations i, branches b LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
 };
 
 /** Tables that the demo data leaves empty. Each institute gets a row of its own. */
-const ONE_EACH = ['files', 'academic_sessions'];
+const ONE_EACH = ['files', 'academic_sessions', 'invitations', 'invitation_branches'];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);
 
