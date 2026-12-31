@@ -11,7 +11,7 @@ import { MessageWorker } from '../src/messages/message.worker.js';
 
 const env = readEnv({ ...process.env, MESSAGE_PROVIDER: 'mock' });
 // Its own database number, so the test never touches the jobs of a running app.
-const redis = new Redis(env.QUEUE_REDIS_URL, { maxRetriesPerRequest: null, db: 14 });
+const redis = new Redis(env.QUEUE_REDIS_URL, { maxRetriesPerRequest: null, db: 11 });
 const queue = new Queue('messages', { connection: redis });
 let db: PrismaClient;
 let worker: MessageWorker;
