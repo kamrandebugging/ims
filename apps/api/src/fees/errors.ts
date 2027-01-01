@@ -27,6 +27,12 @@ export const discountDecided = refusal(
   'Already decided',
   'Somebody has approved or rejected this discount already. Load the page again.',
 );
+export const discountNotRunning = refusal(
+  409,
+  'DISCOUNT_NOT_RUNNING',
+  'The discount is not running',
+  'Only an approved discount that has not ended yet can be ended.',
+);
 
 export const notForMonthly = refusal(
   422,

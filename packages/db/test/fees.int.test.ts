@@ -77,6 +77,9 @@ describe('fee rules in the database', () => {
       });
       await refused(tx, 'UPDATE discounts SET percent = 90', /permission denied/);
       await refused(tx, 'DELETE FROM discounts', /permission denied/);
+      await refused(tx, `UPDATE discounts SET ends_on = '2026-05-02'`, /only end earlier/);
+      await refused(tx, `UPDATE discounts SET ends_on = '2026-03-30'`, /discounts_dates_check/);
+      await tx.$executeRawUnsafe(`UPDATE discounts SET ends_on = '2026-03-31'`);
       // An approval always names the person.
       await refused(tx, `UPDATE discounts SET status = 'approved'`, /discounts_decided_check/);
       const columns = `INSERT INTO discounts (tenant_id, branch_id, enrollment_id, requested_by,

@@ -102,6 +102,7 @@ describe('OpenAPI document', () => {
         '/api/v1/students/{id}/balance',
         '/api/v1/discounts',
         '/api/v1/discounts/{id}/approve',
+        '/api/v1/discounts/{id}/end',
         '/api/v1/discounts/{id}/reject',
         '/api/v1/batches',
         '/api/v1/batches/{id}',

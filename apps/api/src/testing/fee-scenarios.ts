@@ -213,7 +213,7 @@ export function discountScenarios(world: InstituteWorld): void {
   beforeEach(async () => {
     await world.resetLimits();
   });
-  const { classroom, addPlan, feeOf, parentOf, person, post, get } = feeClient(world);
+  const { classroom, addBatch, addPlan, feeOf, parentOf, person, post, get } = feeClient(world);
 
   /** A student who pays Rs 5,000, and an accountant. */
   const withFee = async () => {
@@ -302,6 +302,56 @@ export function discountScenarios(world: InstituteWorld): void {
       expect((await decide(cookie, body.id, 'approve')).body.code).toBe('DISCOUNT_DECIDED');
       expect((await feeOf(cookie, enrollmentId)).body.netPaisa).toBe(500_000);
       expect((await world.auditRows(id)).at(-1)).toMatchObject({ action: 'discount.reject' });
+    });
+
+    it('go on with the student after a transfer, until the office ends them', async () => {
+      const at = await withFee();
+      const { id, cookie, enrollmentId, accountant } = at;
+      const ended = { startsOn: daysFromNow(-20), endsOn: daysFromNow(-10) };
+      await give(cookie, enrollmentId, ended);
+      await give(cookie, enrollmentId);
+      await give(cookie, enrollmentId, { percent: 5, startsOn: daysFromNow(9) });
+      const asked = await give(accountant.cookie, enrollmentId, fixed(50_000));
+      const { body: evening } = await addBatch(at, { name: 'Evening' });
+      const moved = await post(
+        `enrollments/${enrollmentId}/transfer`,
+        { batchId: evening.id, reason: 'Better time' },
+        cookie,
+      );
+      const now = moved.body['id'] as string;
+      const { data } = await list(cookie, `?enrollment_id=${now}`);
+      expect(data.reverse()).toMatchObject([
+        { percent: 20, status: 'approved', startsOn: daysFromNow(0), endsOn: daysFromNow(200) },
+        { percent: 5, status: 'approved', startsOn: daysFromNow(9) },
+        { amountPaisa: 50_000, status: 'pending', requestedBy: asked.body.requestedBy },
+      ]);
+      expect((await feeOf(cookie, now)).body.netPaisa).toBe(400_000);
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'enrollment.transfer',
+        newValue: { discounts: data.map((one) => one.id) },
+      });
+      // The request goes on with the new batch only.
+      expect((await decide(cookie, asked.body.id, 'approve')).body.code).toBe('DISCOUNT_DECIDED');
+      const [running, later, waiting] = data;
+      expect((await decide(cookie, waiting!.id, 'end')).body.code).toBe('DISCOUNT_NOT_RUNNING');
+      expect((await decide(cookie, waiting!.id, 'approve')).status).toBe(200);
+      expect((await feeOf(cookie, now)).body.netPaisa).toBe(350_000);
+
+      expect((await decide(accountant.cookie, running!.id, 'end')).status).toBe(403);
+      const other = await withFee();
+      expect((await decide(other.cookie, running!.id, 'end')).status).toBe(404);
+      expect(await decide(cookie, running!.id, 'end')).toMatchObject({
+        status: 200,
+        body: { status: 'approved', endsOn: daysFromNow(-1) },
+      });
+      expect((await decide(cookie, later!.id, 'end')).body.endsOn).toBe(daysFromNow(8));
+      expect((await feeOf(cookie, now)).body.netPaisa).toBe(450_000);
+      expect((await feeOf(cookie, now, daysFromNow(9))).body.netPaisa).toBe(450_000);
+      expect((await decide(cookie, running!.id, 'end')).body.code).toBe('DISCOUNT_NOT_RUNNING');
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({
+        action: 'discount.end',
+        oldValue: { endsOn: daysFromNow(200) },
+      });
     });
 
     it('count from the first day to the last day', async () => {

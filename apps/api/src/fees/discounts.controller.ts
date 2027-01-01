@@ -90,4 +90,18 @@ export class DiscountsController {
   ) {
     return this.discounts.decide(principal, access, id, 'rejected', note);
   }
+
+  /** The discount stops today, for example after a transfer. A new one needs an approval. */
+  @Post(':id/end')
+  @RequirePermission('discount.create')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: discountSchema })
+  end(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    return this.discounts.end(principal, access, id);
+  }
 }
