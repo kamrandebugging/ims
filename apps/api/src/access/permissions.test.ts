@@ -47,6 +47,8 @@ describe('every endpoint of the app', () => {
       'AuthController.secondFactor',
       'AuthController.setUpAuthenticator',
       'AuthController.verifyCode',
+      // A payment gateway. Its signature is the proof.
+      'CallbacksController.receive',
       'HealthController.live',
       'HealthController.ready',
       'MeController.me',

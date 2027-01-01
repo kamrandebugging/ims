@@ -3,46 +3,9 @@ import type { Prisma } from './generated/prisma/client.js';
 import { postEntries } from './ledger.js';
 import { checkMoney } from './money-check.js';
 import { lockPayment, payBack, refundableOf } from './refunds.js';
+import { type Row, setUp } from './testing/tables.js';
 
-type Row = Record<string, unknown>;
 const tenantId = '01900000-0000-7000-8000-000000000001';
-
-/** The tables that a refund reads and writes, in memory. */
-function setUp(tables: Record<string, Row[]>) {
-  const holds = (value: unknown, wanted: unknown): boolean => {
-    if (typeof wanted !== 'object' || wanted === null) return value === wanted;
-    if ('in' in wanted) return (wanted.in as unknown[]).includes(value);
-    return 'not' in wanted && (value ?? null) !== wanted.not;
-  };
-  const table = (rows: Row[]) => {
-    const find = (where: Row) =>
-      rows.filter((row) => Object.entries(where).every(([name, one]) => holds(row[name], one)));
-    const create = ({ data }: { data: Row }) => {
-      const row = { id: `new-${rows.length}`, invoiceId: null, ...data };
-      rows.push(row);
-      return Promise.resolve(row);
-    };
-    return {
-      create,
-      createMany: ({ data }: { data: Row[] }) =>
-        Promise.all(data.map((one) => create({ data: one }))),
-      findMany: ({ where }: { where: Row }) => Promise.resolve(find(where)),
-      updateMany: ({ where, data }: { where: Row; data: Row }) =>
-        Promise.resolve(find(where).forEach((row) => Object.assign(row, data))),
-    };
-  };
-  const locked: unknown[] = [];
-  const names = ['account', 'ledgerEntry', 'installment', 'outboxEvent', 'refund'];
-  const all: Record<string, Row[]> = {
-    ...Object.fromEntries(names.map((name) => [name, [] as Row[]])),
-    ...tables,
-  };
-  const tx = {
-    ...Object.fromEntries(Object.entries(all).map(([name, rows]) => [name, table(rows)])),
-    $queryRaw: (_: unknown, id: unknown) => Promise.resolve(void locked.push(id)),
-  };
-  return { all, locked, tx: tx as unknown as Prisma.TransactionClient };
-}
 
 const payment = {
   id: '01900000-0000-7000-8000-000000000002',

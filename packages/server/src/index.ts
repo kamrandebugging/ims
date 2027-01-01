@@ -3,6 +3,22 @@ export { REQUEST_ID_HEADER } from './http/request-id.js';
 export { cleanText } from './logging/clean.js';
 export { LogContext, type LogBindings } from './logging/log-context.js';
 export type { LoggerOptions, LogLevel, Service } from './logging/logger.js';
+export { MerchantKeys } from './payments/merchant-keys.js';
+export { MockGateway } from './payments/mock-gateway.js';
+export { createProviders } from './payments/mock-provider.js';
+export {
+  type Callback,
+  GATEWAY_STATUSES,
+  GatewayError,
+  type GatewayEvent,
+  type GatewayResult,
+  type GatewayStatus,
+  type Merchant,
+  type PaymentProvider,
+  PaymentProviders,
+  type PaymentRequest,
+  type RefundRequest,
+} from './payments/provider.js';
 export {
   deriveKey,
   isUsableSecret,

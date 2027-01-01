@@ -16,6 +16,8 @@ const schema = z
     AUTH_SECRET: z.string(),
     /** Encrypts the content of messages on their way to the worker. */
     MESSAGE_SECRET: z.string(),
+    /** Encrypts the gateway keys of the institutes. The worker needs the same value. */
+    PAYMENT_SECRET: z.string(),
     /** Cloudflare R2, through its S3 API. On a developer's computer: the storage service. */
     R2_ENDPOINT: z.url({ protocol: /^https?$/ }),
     R2_BUCKET: z.string().min(3),
@@ -23,9 +25,19 @@ const schema = z
     R2_SECRET_ACCESS_KEY: z.string(),
     /** The address of the web app, for links in messages. */
     WEB_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
+    /**
+     * The mock payment gateway, at /api/v1/mock-gateway of the API. Unset: it does not exist.
+     * The same value in the API and the worker. Never in production.
+     */
+    MOCK_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
   })
   .superRefine((env, context) => {
-    for (const name of ['AUTH_SECRET', 'MESSAGE_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {
+    for (const name of [
+      'AUTH_SECRET',
+      'MESSAGE_SECRET',
+      'PAYMENT_SECRET',
+      'R2_SECRET_ACCESS_KEY',
+    ] as const) {
       if (!isUsableSecret(env[name], env.NODE_ENV)) {
         context.addIssue({
           code: 'custom',
@@ -36,6 +48,13 @@ const schema = z
     }
     if (env.NODE_ENV === 'production' && !env.R2_ENDPOINT.startsWith('https:')) {
       context.addIssue({ code: 'custom', path: ['R2_ENDPOINT'], message: 'Use https.' });
+    }
+    if (env.MOCK_GATEWAY_URL && env.NODE_ENV === 'production') {
+      context.addIssue({
+        code: 'custom',
+        path: ['MOCK_GATEWAY_URL'],
+        message: 'The mock payment gateway is not allowed in production.',
+      });
     }
   });
 

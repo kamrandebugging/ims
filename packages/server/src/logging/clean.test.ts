@@ -84,6 +84,7 @@ describe('secrets', () => {
     ['Body {"password":"hunter2","code":482913}', '482913'],
     ['POST /api/v1/invitations/s3cr3t-value/accept', 's3cr3t-value'],
     ['GET /api/v1/calendar/abcdef.ics', 'abcdef'],
+    ['POST /api/v1/pay/s3cr3t-value/attempts', 's3cr3t-value'],
   ])('removes the secret from "%s"', (text, secret) => {
     expect(cleanText(text)).not.toContain(secret);
     expect(cleanText(text)).toContain('[removed]');
@@ -94,4 +95,15 @@ it('keeps a log line valid JSON', () => {
   const line = cleanLine(JSON.stringify({ level: 30, msg: 'Called 03001234567', n: [1, null] }));
   expect(JSON.parse(line)).toEqual({ level: 30, msg: 'Called [phone ***567]', n: [1, null] });
   expect(line.endsWith('\n')).toBe(true);
+});
+
+describe('the keys of a payment gateway', () => {
+  it('are never written, whatever their names are', () => {
+    const line = clean({
+      keys: { salt: 'abc', store: 'def' },
+      hashKey: 'ghi',
+      merchantKeys: 'jkl',
+    });
+    expect(JSON.stringify(line)).not.toMatch(/abc|def|ghi|jkl/);
+  });
 });

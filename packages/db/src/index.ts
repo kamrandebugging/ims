@@ -13,7 +13,13 @@ export { findAccess, type MembershipAccess } from './access.js';
 export { findFeatures, setFeature, type InstituteFeatures } from './features.js';
 export { lockInstitute, withInstitute } from './institute.js';
 export { planClasses, PLANNED_DAYS } from './class-sessions.js';
-export { findActiveInstitutes, findInstituteBySlug, findInvitingInstitute } from './link.js';
+export {
+  findActiveInstitutes,
+  findInstituteBySlug,
+  findInvitingInstitute,
+  findLinkedInstitute,
+  findMerchantInstitute,
+} from './link.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
 export { placesLeft } from './enroll.js';
@@ -31,12 +37,20 @@ export {
 } from './invoices.js';
 export {
   lockStudents,
+  OPEN_INVOICE,
   type OpenInvoice,
   openInvoices,
+  remainingOf,
   savePayment,
   sharePayment,
   type Shared,
 } from './payments.js';
+export {
+  createAttempt,
+  type GatewayAnswer,
+  settleAttempt,
+  type Settled,
+} from './online-payments.js';
 export { ACCOUNTS, type AccountCode, entriesOf, postEntries } from './ledger.js';
 export { checkMoney, type MoneyCheckResult } from './money-check.js';
 export { lockPayment, payBack, refundableOf } from './refunds.js';

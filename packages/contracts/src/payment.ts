@@ -51,10 +51,18 @@ export const cashPreviewSchema = z.object({
 export const paymentSchema = z.object({
   id: z.uuid(),
   receiptNo: z.string(),
-  method: z.enum(['cash']),
+  source: z.enum(['cash', 'online']).meta({ description: 'How the money came.' }),
+  /** A new value here would break older clients, so it stays as it was. */
+  method: z.literal('cash').meta({
+    deprecated: true,
+    description: 'Says nothing: it is always cash, also for an online payment. Read source.',
+  }),
+  /** The payment gateway and its transaction number. Null for cash. */
+  gateway: z.string().nullable(),
+  transactionId: z.string().nullable(),
   amountPaisa: z.number().int(),
   paidOn: z.iso.date(),
-  /** The person who took the money. */
+  /** The person who took the money. For an online payment: "Online payment". */
   receivedBy: z.string(),
   branchId: z.uuid(),
   students: z.array(student),

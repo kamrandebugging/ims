@@ -172,11 +172,9 @@ export async function savePayment(
     tenantId: string;
     branchId: string;
     studentId: string;
-    provider: 'cash';
     amountPaisa: bigint;
     paidOn: string;
-    receivedBy: string;
-  },
+  } & ({ provider: 'cash'; receivedBy: string } | { provider: string; providerTxnId: string }),
   { parts, advancePaisa }: Shared,
 ) {
   const { tenantId, studentId, paidOn } = payment;
