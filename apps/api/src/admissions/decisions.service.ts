@@ -1,5 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ApproveApplication, ApprovedApplication, RejectApplication } from '@ims/contracts';
+import type {
+  ApproveApplication,
+  ApprovedApplication,
+  RejectApplication,
+  ReopenApplication,
+} from '@ims/contracts';
 import {
   admitStudent,
   nextStudentNo,
@@ -12,12 +17,12 @@ import { LogContext } from '@ims/server';
 import { assertInBranch } from '../access/branch-scope.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { findDuplicates } from './duplicates.js';
-import { alreadyDecided, possibleDuplicate } from './errors.js';
+import { alreadyDecided, notRejected, possibleDuplicate } from './errors.js';
 
 type Transaction = Prisma.TransactionClient;
 type Row = Prisma.ApplicationGetPayload<object>;
 
-/** Approves or rejects an application, once. */
+/** Approves or rejects an application, once. Only a rejection can be taken back. */
 @Injectable()
 export class DecisionsService {
   constructor(
@@ -105,6 +110,26 @@ export class DecisionsService {
     });
   }
 
+  /** Makes a rejected application new again. The audit log keeps the rejection. */
+  async reopen(
+    { tenantId, userId }: Principal,
+    access: RequestAccess,
+    id: string,
+    { reason }: ReopenApplication,
+  ): Promise<void> {
+    await withInstitute(this.db, tenantId, async (tx) => {
+      const row = await this.find(tx, tenantId, access, id);
+      const before = { status: 'rejected', reason: row.rejectionReason };
+      const { count } = await tx.application.updateMany({
+        where: { tenantId, id, status: 'rejected' },
+        data: { status: 'new', decidedBy: null, decidedAt: null, rejectionReason: null },
+      });
+      // Also for the second of two people who press the button at the same moment.
+      if (count === 0) throw notRejected();
+      await this.audit(tx, row, 'application.reopen', userId, { status: 'new', reason }, before);
+    });
+  }
+
   private async find(tx: Transaction, tenantId: string, access: RequestAccess, id: string) {
     return assertInBranch(access, await tx.application.findFirst({ where: { tenantId, id } }));
   }
@@ -128,6 +153,7 @@ export class DecisionsService {
     action: string,
     userId: string,
     after: Record<string, unknown>,
+    before: Record<string, unknown> = { status: 'new' },
   ) {
     return recordAudit(tx, {
       tenantId: row.tenantId,
@@ -135,7 +161,7 @@ export class DecisionsService {
       action,
       recordType: 'application',
       recordId: row.id,
-      before: { status: 'new' },
+      before,
       after,
       requestId: this.logs.requestId(),
     });

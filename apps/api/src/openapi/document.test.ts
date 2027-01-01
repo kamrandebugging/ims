@@ -123,6 +123,7 @@ describe('OpenAPI document', () => {
         '/api/v1/applications/{id}',
         '/api/v1/applications/{id}/approve',
         '/api/v1/applications/{id}/reject',
+        '/api/v1/applications/{id}/reopen',
         '/api/v1/applications/documents/upload-url',
         '/api/v1/applications/documents/{id}/complete',
         '/api/v1/public/{slug}/application-form',

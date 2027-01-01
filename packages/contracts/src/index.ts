@@ -52,6 +52,9 @@ export {
   type UpdateAcademicSession,
 } from './academic-session.js';
 export {
+  reopenApplicationSchema,
+  type ReopenApplication,
+  reopenedApplicationSchema,
   changeableFields,
   guardianFields,
   APPLICATION_SOURCES,

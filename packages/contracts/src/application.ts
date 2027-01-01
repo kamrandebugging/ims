@@ -224,12 +224,19 @@ export const rejectApplicationSchema = z.strictObject({
   reason: z.string().trim().min(3).max(500),
 });
 
+/** Why the rejection is taken back. */
+export const reopenApplicationSchema = z.strictObject({
+  reason: z.string().trim().min(3).max(500),
+});
+
 export const approvedApplicationSchema = z.object({
   status: z.literal('approved'),
   student: z.object({ id: z.uuid(), studentNo: z.string() }),
 });
 
 export const rejectedApplicationSchema = z.object({ status: z.literal('rejected') });
+
+export const reopenedApplicationSchema = z.object({ status: z.literal('new') });
 
 export const slugSchema = z
   .string()
@@ -243,6 +250,7 @@ export type OfficeApplication = z.infer<typeof officeApplicationSchema>;
 export type ApplicationList = z.infer<typeof applicationListSchema>;
 export type ApplicationListQuery = z.infer<typeof applicationListQuerySchema>;
 export type ApprovedApplication = z.infer<typeof approvedApplicationSchema>;
+export type ReopenApplication = z.infer<typeof reopenApplicationSchema>;
 export type RejectApplication = z.infer<typeof rejectApplicationSchema>;
 export type PossibleDuplicate = z.infer<typeof possibleDuplicateSchema>;
 export type ApproveApplication = z.infer<typeof approveApplicationSchema>;
