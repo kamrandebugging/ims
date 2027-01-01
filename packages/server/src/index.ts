@@ -4,6 +4,8 @@ export { cleanText } from './logging/clean.js';
 export { LogContext, type LogBindings } from './logging/log-context.js';
 export type { LoggerOptions, LogLevel, Service } from './logging/logger.js';
 export { MerchantKeys } from './payments/merchant-keys.js';
+export { MockGateway } from './payments/mock-gateway.js';
+export { createProviders } from './payments/mock-provider.js';
 export {
   type Callback,
   GATEWAY_STATUSES,

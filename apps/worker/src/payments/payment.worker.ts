@@ -7,7 +7,7 @@ import {
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { PrismaClient } from '@ims/db';
-import { MerchantKeys, PaymentProviders } from '@ims/server';
+import { createProviders, MerchantKeys, PaymentProviders } from '@ims/server';
 import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { ENV, type Env } from '../env.js';
@@ -45,7 +45,7 @@ export class PaymentWorker implements OnApplicationBootstrap, BeforeApplicationS
 @Module({
   providers: [
     PaymentWorker,
-    { provide: PaymentProviders, useFactory: () => new PaymentProviders([]) },
+    { provide: PaymentProviders, inject: [ENV], useFactory: (env: Env) => createProviders(env) },
   ],
 })
 export class PaymentsModule {}

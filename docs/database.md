@@ -144,6 +144,8 @@ Three rules are checked at the end of each transaction by deferred triggers: the
 
 A gateway calls `POST /webhooks/payments/{provider}`. The merchant number in the callback finds the institute (`findMerchantInstitute`, as `ims_auth`), and the keys of that institute check the signature on the original bytes. A correct callback is kept once in `gateway_events`, exactly as it came, and starts a `payment.callback` job. It never makes an invoice paid by itself: the worker asks the gateway with `inquireStatus`, and `settleAttempt` saves only that answer. It is the one place that saves an online payment. Too little leaves the invoice partly open, and too much goes to the advance. While a payment waits, the queue looks again every 15 minutes for 24 hours. One transaction of a gateway is one payment: `payments` has a unique key on `provider` and `provider_txn_id`.
 
+A developer's computer has a mock gateway: set `MOCK_GATEWAY_URL` in the API and the worker, and save a merchant account for the gateway `mock` in test mode, with any merchant number and any secret. Its page lets you choose how the payment goes: paid, failed, slow, five callbacks, too little, too much, or no callback. It signs its callbacks and answers the worker as a real gateway does. Both apps refuse to start with it when `NODE_ENV` is `production`. A real gateway is added in `createProviders` and must pass `providerScenarios`.
+
 If money comes a second time for a paid attempt, its event gets the outcome `other_payment` and an error goes to the log, because a person has to return it. Story 60 compares our records with the gateway every day.
 
 ## Import from Excel

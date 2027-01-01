@@ -24,6 +24,11 @@ const schema = z
     R2_SECRET_ACCESS_KEY: z.string(),
     /** Makes the PDFs. Unset: the Chrome that is installed on this computer. */
     CHROME_PATH: z.string().min(1).optional(),
+    /**
+     * The mock payment gateway, at /api/v1/mock-gateway of the API. Unset: it does not exist.
+     * The same value in the API and the worker. Never in production.
+     */
+    MOCK_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
   })
   .superRefine((env, context) => {
     for (const name of ['MESSAGE_SECRET', 'PAYMENT_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {
@@ -42,6 +47,13 @@ const schema = z
         code: 'custom',
         path: ['MESSAGE_PROVIDER'],
         message: 'The mock provider is not allowed in production.',
+      });
+    }
+    if (env.MOCK_GATEWAY_URL && env.NODE_ENV === 'production') {
+      context.addIssue({
+        code: 'custom',
+        path: ['MOCK_GATEWAY_URL'],
+        message: 'The mock payment gateway is not allowed in production.',
       });
     }
   });
