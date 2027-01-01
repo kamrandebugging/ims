@@ -103,3 +103,18 @@ export const sameTeacher = refusal(
   'This is the teacher of the class',
   'Choose another teacher as the substitute.',
 );
+
+/** Names the batches, so that a person can say if it is a combined lecture. */
+export const teacherBusy = (batches: (string | null)[]) =>
+  new AppError({
+    status: 409,
+    code: 'TEACHER_BUSY',
+    title: 'Is this a combined lecture?',
+    detail:
+      'The teacher has another batch at this time. Confirm a combined lecture, or choose another teacher or time.',
+    errors: batches.map((name) => ({
+      field: 'times',
+      code: 'teacher_busy',
+      message: name ? `The teacher has "${name}" at this time.` : 'A batch in another branch.',
+    })),
+  });

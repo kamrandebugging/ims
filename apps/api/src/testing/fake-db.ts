@@ -281,12 +281,10 @@ export class FakeDb {
   readonly course = new UniqueTable({ status: 'active' }, ['name']);
   readonly subject = new UniqueTable({ status: 'active' }, ['name']);
   readonly courseSubject = new Table();
-  readonly batch = new UniqueTable({ status: 'active', teacherId: null, room: null }, [
-    'branchId',
-    'academicSessionId',
-    'courseId',
-    'name',
-  ]);
+  readonly batch = new UniqueTable(
+    { status: 'active', teacherId: null, room: null, combined: false },
+    ['branchId', 'academicSessionId', 'courseId', 'name'],
+  );
   readonly batchTime = new Table();
   readonly leaveRequest = new Table({
     status: 'pending',

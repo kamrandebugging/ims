@@ -19,7 +19,13 @@ import { assertOpenBranch } from '../admissions/new-application.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import { AuditTrail } from './audit-trail.js';
-import { capacityTooSmall, courseUnknown, nameTaken, sessionUnknown } from './errors.js';
+import {
+  capacityTooSmall,
+  courseUnknown,
+  nameTaken,
+  sessionUnknown,
+  teacherBusy,
+} from './errors.js';
 import { assertTeaches, namesOf } from './teachers.js';
 import { visibleBatches } from './visible-batches.js';
 
@@ -74,7 +80,7 @@ export class BatchesService {
 
   create(principal: Principal, access: RequestAccess, input: CreateBatch): Promise<Batch> {
     const { tenantId } = principal;
-    const { times, kind, ...data } = input;
+    const { times, kind, combined = false, ...data } = input;
     return this.write(tenantId, async (tx) => {
       assertInBranch(access, input);
       await assertOpenBranch(tx, tenantId, input.branchId);
@@ -89,8 +95,16 @@ export class BatchesService {
       if (input.teacherId) await assertTeaches(tx, tenantId, input.teacherId, input.branchId);
       const settings = await tx.tenantSettings.findUniqueOrThrow({ where: { tenantId } });
 
+      const busy = await this.otherBatches(tx, access, { ...data, tenantId }, times);
+      if (busy.length > 0 && !combined) throw teacherBusy(busy);
+
       const row = await tx.batch.create({
-        data: { ...data, tenantId, kind: kind ?? KINDS[settings.grouping]! },
+        data: {
+          ...data,
+          combined: busy.length > 0,
+          tenantId,
+          kind: kind ?? KINDS[settings.grouping]!,
+        },
       });
       await this.setTimes(tx, row, times);
       await planClasses(tx, tenantId, today(), row.id);
@@ -104,7 +118,7 @@ export class BatchesService {
     principal: Principal,
     access: RequestAccess,
     id: string,
-    { times, ...data }: UpdateBatch,
+    { times, combined, ...data }: UpdateBatch,
   ): Promise<Batch> {
     const { tenantId } = principal;
     return this.write(tenantId, async (tx) => {
@@ -113,8 +127,23 @@ export class BatchesService {
       if (data.teacherId && data.teacherId !== found.teacherId) {
         await assertTeaches(tx, tenantId, data.teacherId, found.branchId);
       }
+      const after = { ...found, ...data };
+      const busy =
+        after.status === 'active'
+          ? await this.otherBatches(tx, access, after, times ?? before.times)
+          : [];
+      // A change of something else does not ask again about what was there before.
+      const moved =
+        after.teacherId !== found.teacherId ||
+        after.status !== found.status ||
+        (times !== undefined && !sameTimes(times, before.times));
+      if (moved && busy.length > 0 && !combined) throw teacherBusy(busy);
+      const together = busy.length > 0 && (combined ?? (!moved && found.combined));
       // The update locks the row, so nobody takes a place before the count.
-      const row = await tx.batch.update({ where: { tenantId_id: { tenantId, id } }, data });
+      const row = await tx.batch.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { ...data, combined: together },
+      });
       if (times) await this.setTimes(tx, row, times);
       // Today stays as it is: a class may be going on.
       const tomorrow = today(new Date(Date.now() + 86_400_000));
@@ -136,6 +165,32 @@ export class BatchesService {
       await this.audit.record(tx, principal, 'batch.update', id, recorded(batch), recorded(before));
       return batch;
     });
+  }
+
+  /** The names of the teacher's other batches at these times. Null: in a hidden branch. */
+  private async otherBatches(
+    tx: Transaction,
+    access: RequestAccess,
+    batch: Pick<Row, 'tenantId' | 'teacherId' | 'academicSessionId'> & { id?: string },
+    times: BatchTime[],
+  ): Promise<(string | null)[]> {
+    const { tenantId, teacherId, academicSessionId, id } = batch;
+    if (!teacherId) return [];
+    const theirs = await tx.batch.findMany({
+      where: { tenantId, status: 'active', teacherId, academicSessionId },
+      orderBy: { id: 'asc' },
+    });
+    const others = theirs.filter((other) => other.id !== id);
+    const taken = await tx.batchTime.findMany({
+      where: { tenantId, batchId: { in: others.map((other) => other.id) } },
+    });
+    return others
+      .filter((other) =>
+        taken.some(
+          (busy) => busy.batchId === other.id && times.some((time) => timesOverlap(time, busy)),
+        ),
+      )
+      .map(({ branchId, name }) => (canSee(access, branchId) ? name : null));
   }
 
   private async setTimes(tx: Transaction, { tenantId, id: batchId }: Row, times: BatchTime[]) {
@@ -195,6 +250,7 @@ export class BatchesService {
               code: 'TEACHER_BUSY',
               batch: canSee(access, other.branchId) ? { id: other.id, name: other.name } : null,
               time,
+              combined: row.combined || other.combined,
             })),
         );
     return rows.map((row) => {
@@ -224,13 +280,26 @@ export class BatchesService {
   }
 }
 
+const sameTimes = (one: BatchTime[], two: BatchTime[]) => {
+  const key = (times: BatchTime[]) =>
+    times
+      .map(({ weekday, startsAt, endsAt }) => `${weekday} ${startsAt} ${endsAt}`)
+      .sort()
+      .join();
+  return key(one) === key(two);
+};
+
 /** What the audit log keeps: not the counts and warnings, which change by themselves. */
 function recorded({ name, status, branchId, course, academicSession, teacher, ...rest }: Batch) {
-  const { room, capacity, times, kind } = rest;
+  const { room, capacity, times, kind, warnings } = rest;
+  const combinedWith = warnings
+    .filter((one) => one.combined)
+    .map(({ batch }) => batch?.name ?? null);
   const names = {
     course: course.name,
     academicSession: academicSession.name,
     teacher: teacher?.name ?? null,
   };
-  return { name, kind, status, branchId, ...names, room, capacity, times };
+  const together = combinedWith.length > 0 ? { combinedWith } : {};
+  return { name, kind, status, branchId, ...names, room, capacity, times, ...together };
 }
