@@ -1063,7 +1063,7 @@ model Discount {
   percent      Int?
   reason       String
   startsOn     DateTime      @map("starts_on") @db.Date
-  // The last day.
+  // The last day. The day before the first one: it never counts.
   endsOn       DateTime      @map("ends_on") @db.Date
   // pending, approved or rejected.
   status       String        @default("pending")

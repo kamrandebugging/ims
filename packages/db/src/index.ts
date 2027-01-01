@@ -17,7 +17,7 @@ export { findActiveInstitutes, findInstituteBySlug, findInvitingInstitute } from
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
 export { placesLeft } from './enroll.js';
-export { discountFits, discountsOn, lockEnrollment } from './discounts.js';
+export { discountFits, discountsOn, lockEnrollment, moveDiscounts } from './discounts.js';
 export { splitEvenly } from './installments.js';
 export { addLateFee, findLateInvoices, lateFeeTerms } from './late-fees.js';
 export {

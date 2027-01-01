@@ -88,6 +88,61 @@ export async function discountFits(
   return 'fits';
 }
 
+/**
+ * Gives a new enrolment the discounts of the one that a transfer closed, from the day of the
+ * transfer to their own last day. What the owner approved stays approved. A request that waits
+ * goes on as a new one. They are not compared with the new fee: an invoice never takes more
+ * than the fee. Returns the new ids.
+ */
+export async function moveDiscounts(
+  tx: Transaction,
+  tenantId: string,
+  { from, to, day, movedBy }: Move,
+): Promise<string[]> {
+  const date = new Date(day);
+  const found = await tx.discount.findMany({
+    where: {
+      tenantId,
+      enrollmentId: from,
+      status: { in: ['approved', 'pending'] },
+      endsOn: { gte: date },
+    },
+    orderBy: { id: 'asc' },
+  });
+  const moved: string[] = [];
+  for (const { id, kind, amountPaisa, percent, reason, status, ...old } of found) {
+    const { requestedBy, decidedBy, decidedAt, note, startsOn, endsOn } = old;
+    const row = await tx.discount.create({
+      data: {
+        ...{ tenantId, branchId: to.branchId, enrollmentId: to.id },
+        ...{ kind, amountPaisa, percent, reason, status, requestedBy, decidedBy, decidedAt, note },
+        startsOn: startsOn > date ? startsOn : date,
+        endsOn,
+      },
+    });
+    moved.push(row.id);
+    if (status === 'pending') {
+      await tx.discount.updateMany({
+        where: { tenantId, id, status },
+        data: {
+          ...{ status: 'rejected', decidedBy: movedBy, decidedAt: new Date() },
+          note: 'The student moved. The request goes on with the new batch.',
+        },
+      });
+    }
+  }
+  return moved;
+}
+
+interface Move {
+  /** The enrolment that the transfer closed. */
+  from: string;
+  /** The new one, with the branch of its batch. */
+  to: { id: string; branchId: string };
+  day: string;
+  movedBy: string;
+}
+
 /** Makes changes to the fees of one enrolment wait for each other. */
 export async function lockEnrollment(tx: Transaction, enrollmentId: string): Promise<void> {
   await tx.$queryRaw`SELECT 1 FROM enrollments WHERE id = ${enrollmentId}::uuid FOR NO KEY UPDATE`;

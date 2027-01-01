@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  addDays,
   type CreateDiscount,
   dayOf,
   type Discount,
@@ -15,7 +16,13 @@ import { notActive } from '../academics/errors.js';
 import { assertInBranch, branchScope } from '../access/branch-scope.js';
 import { notPermitted } from '../access/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
-import { discountDates, discountDecided, discountTooLarge, noFeePlan } from './errors.js';
+import {
+  discountDates,
+  discountDecided,
+  discountNotRunning,
+  discountTooLarge,
+  noFeePlan,
+} from './errors.js';
 import { visibleEnrollment } from './visible-enrollment.js';
 
 type Transaction = Prisma.TransactionClient;
@@ -126,6 +133,27 @@ export class DiscountsService {
       const verb = status === 'approved' ? 'approve' : 'reject';
       const before = { status: 'pending' };
       await this.audit.record(tx, principal, `discount.${verb}`, id, { status, note }, before);
+      const row = await tx.discount.findFirst({ where });
+      return (await this.shown(tx, tenantId, [row!]))[0]!;
+    });
+  }
+
+  /** From today on it does not count any more. Invoices that were made keep it. */
+  end(principal: Principal, access: RequestAccess, id: string): Promise<Discount> {
+    const { tenantId } = principal;
+    return withInstitute(this.db, tenantId, async (tx) => {
+      const where = { tenantId, id };
+      const { enrollmentId } = assertInBranch(access, await tx.discount.findFirst({ where }));
+      await lockEnrollment(tx, enrollmentId);
+      const found = (await tx.discount.findFirst({ where }))!;
+      if (found.status !== 'approved' || dayOf(found.endsOn) < today()) throw discountNotRunning();
+      const before = { endsOn: dayOf(found.endsOn) };
+      const beforeFirst = addDays(dayOf(found.startsOn), -1);
+      const yesterday = addDays(today(), -1);
+      // One that starts later, or today, never counts.
+      const endsOn = beforeFirst > yesterday ? beforeFirst : yesterday;
+      await tx.discount.updateMany({ where, data: { endsOn: new Date(endsOn) } });
+      await this.audit.record(tx, principal, 'discount.end', id, { endsOn }, before);
       const row = await tx.discount.findFirst({ where });
       return (await this.shown(tx, tenantId, [row!]))[0]!;
     });

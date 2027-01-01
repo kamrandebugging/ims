@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyDiscounts, reductionOf } from './discounts.js';
+import { applyDiscounts, moveDiscounts, reductionOf } from './discounts.js';
+import type { Prisma } from './generated/prisma/client.js';
 
 const fixed = (id: string, amountPaisa: bigint) => ({ id, amountPaisa, percent: null });
 const percent = (id: string, value: number) => ({ id, amountPaisa: null, percent: value });
@@ -23,4 +24,34 @@ describe('a discount', () => {
     ]);
     expect(applyDiscounts(100n, [])).toEqual([]);
   });
+});
+
+it('a transfer gives the discounts to the new enrolment, and closes an open request', async () => {
+  const day = (text: string) => new Date(text);
+  const one = { kind: 'percent', percent: 20, requestedBy: 'u1', endsOn: day('2027-03-31') };
+  const found = [
+    { ...one, id: 'a', status: 'approved', decidedBy: 'u2', startsOn: day('2026-04-01') },
+    { ...one, id: 'b', status: 'pending', decidedBy: null, startsOn: day('2027-02-01') },
+  ];
+  const made: Record<string, unknown>[] = [];
+  const closed: unknown[] = [];
+  const tx = {
+    discount: {
+      findMany: () => Promise.resolve(found),
+      create: ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({ id: `new-${made.push(data)}` }),
+      updateMany: (change: unknown) => Promise.resolve(closed.push(change)),
+    },
+  } as unknown as Prisma.TransactionClient;
+  const to = { id: 'e2', branchId: 'b2' };
+  const move = { from: 'e1', to, day: '2027-01-15', movedBy: 'u3' };
+  expect(await moveDiscounts(tx, 't1', move)).toEqual(['new-1', 'new-2']);
+  const moved = { enrollmentId: 'e2', branchId: 'b2', percent: 20, endsOn: one.endsOn };
+  expect(made).toMatchObject([
+    { ...moved, status: 'approved', decidedBy: 'u2', startsOn: day('2027-01-15') },
+    { ...moved, status: 'pending', decidedBy: null, startsOn: day('2027-02-01') },
+  ]);
+  expect(closed).toMatchObject([
+    { where: { id: 'b' }, data: { status: 'rejected', decidedBy: 'u3' } },
+  ]);
 });
