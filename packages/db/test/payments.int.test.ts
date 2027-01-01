@@ -12,7 +12,8 @@ import { type Classroom, classroom, refused } from './support/classroom.js';
 import { inRollback } from './support/institute.js';
 
 const url = process.env['DATABASE_URL'];
-if (!url) throw new Error('Start the local services first: pnpm services:up');
+const migrationUrl = process.env['MIGRATION_DATABASE_URL'];
+if (!url || !migrationUrl) throw new Error('Start the local services first: pnpm services:up');
 
 let db: PrismaClient;
 beforeAll(() => void (db = createPrismaClient(url)));
@@ -86,6 +87,16 @@ describe('a payment in the database', () => {
       }
       expect(await tx.payment.count({ where: { amountPaisa: 600_000n } })).toBe(1);
     });
+  });
+
+  it('cannot be emptied by the migration user either', async () => {
+    const migrator = createPrismaClient(migrationUrl);
+    for (const table of ['payments', 'payment_allocations', 'advance_entries']) {
+      await expect(migrator.$executeRawUnsafe(`TRUNCATE ${table} CASCADE`)).rejects.toThrow(
+        /cannot be changed or deleted/,
+      );
+    }
+    await migrator.$disconnect();
   });
 
   it('gets its PDF once', async () => {

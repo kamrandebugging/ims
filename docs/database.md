@@ -112,7 +112,7 @@ The worker looks every 10 minutes and starts one job for each institute and day 
 
 A row in `payments` is money that was received, and its `receipt_no` is unique in the institute. `payment_allocations` says how much went to each invoice, and the rest is a positive row in `advance_entries` with the `payment_id`. The parts and the advance are together exactly the payment. What is left to pay is always calculated from the lines, the advance and the allocations, and never stored.
 
-Nobody can edit or delete a payment: the application has no right to it in the database. Only `receipt_file_id`, the PDF, is filled in once by the worker.
+Nobody can edit or delete a payment, its allocations or an advance entry: the application has no right to it, and triggers stop every other database user. A mistake gets a reversal beside it. Only `receipt_file_id`, the PDF, is filled in once by the worker.
 
 Everything that moves money locks in one order: first the students (`lockStudents`), then invoices, then the numbers in `tenant_settings`.
 
