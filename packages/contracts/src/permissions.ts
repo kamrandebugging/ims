@@ -21,6 +21,7 @@ export const PERMISSIONS = [
   'discount.request',
   'refund.approve',
   'refund.request',
+  'fine.manage',
   'profit.view',
   'share.view_own',
   'message.send',
@@ -70,7 +71,7 @@ const OFFICE: Permission[] = [
 export const DEFAULT_ROLES: Record<RoleBase, { name: string; grants: Grant[] }> = {
   owner: {
     name: 'Owner',
-    grants: grants([...OFFICE, 'refund.approve', 'profit.view'], ['share.view_own']),
+    grants: grants([...OFFICE, 'refund.approve', 'fine.manage', 'profit.view'], ['share.view_own']),
   },
   admin: { name: 'Admin', grants: grants([...OFFICE, 'refund.request'], ['share.view_own']) },
   teacher: {

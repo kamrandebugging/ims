@@ -401,6 +401,8 @@ export {
 } from './installment.js';
 export {
   generateInvoicesSchema,
+  type SetFine,
+  setFineSchema,
   INVOICE_LINES,
   INVOICE_STATUSES,
   invoiceDetailSchema,

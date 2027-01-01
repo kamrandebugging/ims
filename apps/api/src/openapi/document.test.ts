@@ -86,6 +86,7 @@ describe('OpenAPI document', () => {
         '/api/v1/fee-plans',
         '/api/v1/invoices',
         '/api/v1/invoices/{id}',
+        '/api/v1/invoices/{id}/fine',
         '/api/v1/invoices/generate',
         '/api/v1/invoices/jobs/{id}',
         '/api/v1/payments',

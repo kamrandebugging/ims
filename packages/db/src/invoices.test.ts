@@ -168,8 +168,6 @@ describe('the lines of an invoice', () => {
       status: 'unpaid',
       period: date('2026-05-01'),
       dueDate: date('2026-05-10'),
-      lateFeePaisa: 20_000n,
-      lateFeeFrom: date('2026-05-16'),
     });
     await at.make('2026-06');
     expect(at.lines()).toEqual([

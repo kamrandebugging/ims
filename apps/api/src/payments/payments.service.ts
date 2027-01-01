@@ -57,8 +57,7 @@ export class PaymentsService {
   ) {}
 
   /**
-   * What the payment would do, by the same calculation as the saving. Only a late fee that
-   * is due by today is added, as on every invoice that somebody is about to pay.
+   * What the payment would do, by the same calculation as the saving. It changes nothing.
    */
   preview(principal: Principal, access: RequestAccess, wanted: CashPayment): Promise<CashPreview> {
     return withInstitute(this.db, principal.tenantId, async (tx) => {
@@ -193,7 +192,7 @@ export class PaymentsService {
     const students = await this.students(tx, principal, access, studentIds);
     await this.assertFamily(tx, tenantId, studentIds);
     await lockStudents(tx, studentIds);
-    const open = await openInvoices(tx, tenantId, studentIds, now);
+    const open = await openInvoices(tx, tenantId, studentIds);
     if (invoiceIds.some((id) => !open.some((one) => one.id === id))) throw invoiceNotOpen();
     if (invoiceIds.length === 0 && open.length > 1) {
       const settings = await tx.tenantSettings.findFirst({ where: { tenantId } });

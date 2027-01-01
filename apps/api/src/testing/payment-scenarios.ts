@@ -24,16 +24,10 @@ export function paymentClient(world: InstituteWorld) {
   const client = feeClient(world);
   const { classroom, addPlan, post, get, inDatabase, add } = client;
 
-  /** A student who pays Rs 5,000 each month, without late fees. */
+  /** A student who pays Rs 5,000 each month. */
   const paying = async () => {
     const at = await classroom();
     await addPlan(at.cookie, { courseId: at.courseId, frequency: 'monthly' });
-    await inDatabase(at.id, (tx) =>
-      tx.tenantSettings.updateMany({
-        where: { tenantId: at.id },
-        data: { lateFeePaisa: null },
-      }),
-    );
     return at;
   };
   type Place = Awaited<ReturnType<typeof paying>>;
@@ -362,7 +356,7 @@ export function paymentScenarios(world: InstituteWorld): void {
       });
     });
 
-    it('includes a late fee that is due today', async () => {
+    it('includes the fine of the owner, and never one of the system', async () => {
       const at = await paying();
       await inDatabase(at.id, (tx) =>
         tx.tenantSettings.updateMany({
@@ -372,12 +366,22 @@ export function paymentScenarios(world: InstituteWorld): void {
       );
       const id = await bill(at, at.enrollmentId, last);
       const { body } = await pay(at.cookie, [at.studentId], 500_000);
+      // Weeks late, and the old settings are still there.
       expect(body.invoices[0]!.paidPaisa).toBe(500_000);
-      expect(await invoice(at.cookie, id)).toMatchObject({
-        totalPaisa: 520_000,
-        status: 'partial',
-        remainingPaisa: 20_000,
-      });
+      expect(await invoice(at.cookie, id)).toMatchObject({ totalPaisa: 500_000, status: 'paid' });
+
+      const fined = await bill(at);
+      const set = (amountPaisa: number) =>
+        client.put(`invoices/${fined}/fine`, { amountPaisa }, at.cookie);
+      await set(20_000);
+      await pay(at.cookie, [at.studentId], 500_000);
+      const open = { totalPaisa: 520_000, status: 'partial', remainingPaisa: 20_000 };
+      expect(await invoice(at.cookie, fined)).toMatchObject(open);
+      await pay(at.cookie, [at.studentId], 5_000);
+      // Not below what the parent has paid. Exactly that makes the invoice paid.
+      expect((await set(4_999)).body['code']).toBe('FINE_BELOW_PAID');
+      expect((await set(5_000)).body).toMatchObject({ totalPaisa: 505_000, status: 'paid' });
+      expect((await set(0)).body['code']).toBe('INVOICE_CLOSED');
     });
   });
 

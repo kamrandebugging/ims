@@ -34,6 +34,19 @@ export const discountNotRunning = refusal(
   'Only an approved discount that has not ended yet can be ended.',
 );
 
+export const invoiceClosed = refusal(
+  409,
+  'INVOICE_CLOSED',
+  'The invoice is paid or cancelled',
+  'A fine can be added to an invoice that still has something to pay.',
+);
+export const fineBelowPaid = refusal(
+  409,
+  'FINE_BELOW_PAID',
+  'A part of the fine is paid',
+  'The invoice cannot be less than what is paid already. Refund the payment first.',
+);
+
 export const notForMonthly = refusal(
   422,
   'NOT_FOR_MONTHLY',

@@ -19,7 +19,7 @@ export { addOutboxEvent } from './outbox.js';
 export { placesLeft } from './enroll.js';
 export { discountFits, discountsOn, lockEnrollment, moveDiscounts } from './discounts.js';
 export { splitEvenly } from './installments.js';
-export { addLateFee, findLateInvoices, lateFeeTerms } from './late-fees.js';
+export { type FineResult, setFine } from './fines.js';
 export {
   advanceOf,
   type BillingRun,

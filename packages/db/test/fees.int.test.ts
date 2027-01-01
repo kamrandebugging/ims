@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  addLateFee,
   createPrismaClient,
   feeOn,
-  findLateInvoices,
-  lateFeeTerms,
   type Prisma,
   type PrismaClient,
+  setFine,
   withInstitute,
 } from '../src/index.js';
 import { type Classroom, classroom, refused } from './support/classroom.js';
@@ -25,14 +23,13 @@ const inClassroom = (work: (tx: Prisma.TransactionClient, at: Classroom) => unkn
   return inRollback(db, tenantId, async (tx) => work(tx, await classroom(tx, tenantId)));
 };
 
-/** An invoice of Rs 5,000 for May that is due on the 10th, by the settings of now. */
+/** An invoice of Rs 5,000 for May that is due on the 10th. */
 async function invoice(
   tx: Prisma.TransactionClient,
   { tenantId, branchId, enrollmentId }: Classroom,
   status = 'unpaid',
   period = '2026-05-01',
 ) {
-  const settings = await tx.tenantSettings.findUniqueOrThrow({ where: { tenantId } });
   const { id } = await tx.invoice.create({
     data: {
       tenantId,
@@ -42,7 +39,6 @@ async function invoice(
       invoiceNo: randomUUID(),
       period: new Date(period),
       dueDate: new Date('2026-05-10'),
-      ...lateFeeTerms(settings, '2026-05-10'),
     },
   });
   await tx.invoiceItem.create({
@@ -50,8 +46,6 @@ async function invoice(
   });
   return id;
 }
-const setLateFee = (tx: Prisma.TransactionClient, tenantId: string, paisa: bigint | null) =>
-  tx.tenantSettings.update({ where: { tenantId }, data: { lateFeePaisa: paisa } });
 const linesOf = async (tx: Prisma.TransactionClient, invoiceId: string) =>
   (await tx.invoiceItem.findMany({ where: { invoiceId }, orderBy: { id: 'asc' } })).map(
     ({ kind, amountPaisa }) => [kind, amountPaisa],
@@ -135,84 +129,64 @@ describe('fee rules in the database', () => {
   });
 });
 
-describe('a late fee', () => {
-  it('is added once, on the 16th for an invoice that is due on the 10th', async () => {
+describe('a fine', () => {
+  it('is what the owner set last, and its lines are only added', async () => {
     await inClassroom(async (tx, at) => {
       const { tenantId } = at;
-      await setLateFee(tx, tenantId, 20_000n);
       const id = await invoice(tx, at);
-      // A later change is for new invoices.
-      await setLateFee(tx, tenantId, 90_000n);
-      for (const day of ['2026-05-10', '2026-05-11', '2026-05-15']) {
-        expect(await findLateInvoices(tx, tenantId, day)).toEqual([]);
-        expect(await addLateFee(tx, tenantId, id, day)).toBe(false);
-      }
-      expect(await findLateInvoices(tx, tenantId, '2026-05-16')).toEqual([id]);
-      expect(await addLateFee(tx, tenantId, id, '2026-05-16')).toBe(true);
-      // The worker again, and a payment link that is opened later.
-      expect(await findLateInvoices(tx, tenantId, '2026-05-17')).toEqual([]);
-      expect(await addLateFee(tx, tenantId, id, '2026-06-20')).toBe(false);
-      const lines = [
+      const set = (paisa: bigint) => setFine(tx, tenantId, id, paisa);
+      expect(await set(20_000n)).toEqual({ outcome: 'set', beforePaisa: 0n });
+      expect(await set(20_000n)).toEqual({ outcome: 'set', beforePaisa: 20_000n });
+      expect(await set(5_000n)).toEqual({ outcome: 'set', beforePaisa: 20_000n });
+      expect(await set(0n)).toEqual({ outcome: 'set', beforePaisa: 5_000n });
+      expect(await linesOf(tx, id)).toEqual([
         ['fee', 500_000n],
         ['late_fee', 20_000n],
-      ];
-      expect(await linesOf(tx, id)).toEqual(lines);
-      await refused(
-        tx,
-        `INSERT INTO invoice_items (tenant_id, invoice_id, kind, amount_paisa)
-         VALUES ('${tenantId}', '${id}', 'late_fee', 5)`,
-        /invoice_items_one_late_fee|already exists/,
-      );
-      expect(await tx.auditLog.findMany({ where: { recordId: id } })).toMatchObject([
-        { action: 'invoice.add_late_fee', actorType: 'worker' },
+        ['late_fee', -15_000n],
+        ['late_fee', -5_000n],
       ]);
-    });
-  });
-
-  it('is never added when the setting is off', async () => {
-    await inClassroom(async (tx, at) => {
-      // A new institute has no amount.
-      const id = await invoice(tx, at);
-      await setLateFee(tx, at.tenantId, 20_000n);
-      expect(await findLateInvoices(tx, at.tenantId, '2030-01-01')).toEqual([]);
-      expect(await addLateFee(tx, at.tenantId, id, '2030-01-01')).toBe(false);
-      expect(await linesOf(tx, id)).toEqual([['fee', 500_000n]]);
+      for (const [kind, paisa] of [
+        ['late_fee', 0],
+        ['fee', -5],
+        ['discount', 5],
+      ]) {
+        await refused(
+          tx,
+          `INSERT INTO invoice_items (tenant_id, invoice_id, kind, amount_paisa)
+           VALUES ('${tenantId}', '${id}', '${kind}', ${paisa})`,
+          /invoice_items_amount_check/,
+        );
+      }
     });
   });
 
   it('is for open invoices only', async () => {
     await inClassroom(async (tx, at) => {
-      await setLateFee(tx, at.tenantId, 20_000n);
-      const added: Record<string, boolean> = {};
+      const outcomes: Record<string, string> = {};
       const all = ['unpaid', 'partial', 'overdue', 'paid', 'cancelled'];
       for (const [i, status] of all.entries()) {
         const id = await invoice(tx, at, status, `2026-0${i + 1}-01`);
-        added[status] = await addLateFee(tx, at.tenantId, id, '2026-06-01');
+        outcomes[status] = (await setFine(tx, at.tenantId, id, 20_000n)).outcome;
       }
-      expect(added).toEqual({
-        unpaid: true,
-        partial: true,
-        overdue: true,
-        paid: false,
-        cancelled: false,
+      expect(outcomes).toEqual({
+        ...{ unpaid: 'set', partial: 'set', overdue: 'set' },
+        ...{ paid: 'closed', cancelled: 'closed' },
       });
     });
   });
 
-  it('is added once when two callers meet', async () => {
+  it('is set once when the button is pressed five times', async () => {
     // Separate transactions need rows that stay, in an institute of their own.
     const tenantId = randomUUID();
-    const id = await withInstitute(db, tenantId, async (tx) => {
-      const at = await classroom(tx, tenantId);
-      await setLateFee(tx, tenantId, 20_000n);
-      return invoice(tx, at);
-    });
+    const id = await withInstitute(db, tenantId, async (tx) =>
+      invoice(tx, await classroom(tx, tenantId)),
+    );
     const answers = await Promise.all(
       Array.from({ length: 5 }, () =>
-        withInstitute(db, tenantId, (tx) => addLateFee(tx, tenantId, id, '2026-05-16')),
+        withInstitute(db, tenantId, (tx) => setFine(tx, tenantId, id, 20_000n)),
       ),
     );
-    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(answers.filter((one) => 'beforePaisa' in one && one.beforePaisa === 0n)).toHaveLength(1);
     expect(await withInstitute(db, tenantId, (tx) => linesOf(tx, id))).toHaveLength(2);
   });
 });

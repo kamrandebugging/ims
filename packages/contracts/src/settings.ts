@@ -9,8 +9,8 @@ export interface InstituteSettings {
   /** Days of the month. */
   invoiceDay: number;
   dueDay: number;
+  /** Both are not used any more. Only the owner adds a fine, to one invoice. */
   graceDays: number;
-  /** Null: no late fee until the institute sets the amount. */
   lateFeePaisa: bigint | null;
   /** A student who joins up to this day pays the full month. */
   fullFeeUntilDay: number;

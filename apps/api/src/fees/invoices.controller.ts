@@ -7,6 +7,7 @@ import {
   Inject,
   Param,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiAcceptedResponse, ApiCookieAuth, ApiOkResponse } from '@nestjs/swagger';
@@ -19,6 +20,8 @@ import {
   invoiceListQuerySchema,
   invoiceListSchema,
   jobStartedSchema,
+  type SetFine,
+  setFineSchema,
 } from '@ims/contracts';
 import { z } from 'zod';
 import {
@@ -84,5 +87,19 @@ export class InvoicesController {
     @CurrentAccess() access: RequestAccess,
   ) {
     return this.invoices.get(principal, access, id);
+  }
+
+  /** Only the owner. The system never adds a fine, however late the payment is. */
+  @Put(':id/fine')
+  @RequirePermission('fine.manage')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: invoiceDetailSchema })
+  setFine(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: setFineSchema }) { amountPaisa }: SetFine,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    return this.invoices.setFine(principal, access, id, amountPaisa);
   }
 }

@@ -43,6 +43,7 @@ export const PERMISSION_TABLE: Row[] = [
   { action: 'Cash entry', permission: 'cash.create', cells: ['Yes', 'Yes', 'No', 'Yes', 'No', 'No'] },
   { action: 'Discounts', permission: 'discount.create', lesser: 'discount.request', cells: ['Yes', 'Yes', 'No', 'Request', 'No', 'No'] },
   { action: 'Refunds', permission: 'refund.approve', lesser: 'refund.request', cells: ['Approve', 'Request', 'No', 'Request', 'No', 'No'] },
+  { action: 'Fines', permission: 'fine.manage', cells: ['Yes', 'No', 'No', 'No', 'No', 'No'] },
   { action: 'Profit and partner shares', permission: 'profit.view', cells: ['Yes', 'No', 'No', 'Yes', 'No', 'No'] },
   { action: 'View own share', permission: 'share.view_own', ownOnly: true, cells: ['Yes', 'Yes', 'Yes', 'Yes', 'No', 'No'] },
   { action: 'Bulk WhatsApp', permission: 'message.send', lesser: 'message.send_fee', cells: ['Yes', 'Yes', 'No', 'Fee messages', 'No', 'No'] },

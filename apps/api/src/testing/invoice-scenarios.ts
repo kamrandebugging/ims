@@ -79,6 +79,48 @@ export function invoiceScenarios(world: InstituteWorld): void {
       expect((await read(parent.cookie, id)).body.lines[1]).toMatchObject({ reason: 'Discount.' });
     });
 
+    it('get a fine only from the owner, with the amount that the owner types', async () => {
+      const at = await paying();
+      const id = await bill(at.id, at.enrollmentId, last);
+      const set = async (cookie: string, amountPaisa: unknown) => {
+        const answer = await put(`invoices/${id}/fine`, { amountPaisa }, cookie);
+        return { status: answer.status, body: answer.body as unknown as InvoiceDetail };
+      };
+      for (const role of ['admin', 'accountant', 'parent'] as const) {
+        expect((await set((await person(at.id, role)).cookie, 20_000)).status).toBe(403);
+      }
+      expect((await set((await paying()).cookie, 20_000)).status).toBe(404);
+      for (const wrong of [-1, 0.5, 10_000_001, '5', null]) {
+        expect((await set(at.cookie, wrong)).status).toBe(400);
+      }
+      expect((await read(at.cookie, id)).body.totalPaisa).toBe(500_000);
+
+      const fee = { kind: 'fee', amountPaisa: 500_000, reason: null };
+      const fine = (amountPaisa: number) => ({ kind: 'late_fee', amountPaisa, reason: null });
+      for (const [amount, lines] of [
+        [20_000, [fee, fine(20_000)]],
+        [20_000, [fee, fine(20_000)]],
+        [15_000, [fee, fine(15_000)]],
+        [0, [fee]],
+        [30_000, [fee, fine(30_000)]],
+      ] as const) {
+        const { status, body } = await set(at.cookie, amount);
+        expect(status).toBe(200);
+        expect(body).toMatchObject({ lines, totalPaisa: 500_000 + amount, status: 'unpaid' });
+      }
+      const parent = await parentOf(at.id, at.studentId);
+      expect((await read(parent.cookie, id)).body.lines).toEqual([fee, fine(30_000)]);
+      // The same amount again is no change.
+      const fines = (await world.auditRows(at.id)).filter((r) => r.action === 'invoice.set_fine');
+      expect(fines.map(({ oldValue, newValue }) => [oldValue, newValue])).toEqual([
+        [{ finePaisa: 0 }, { finePaisa: 20_000 }],
+        [{ finePaisa: 20_000 }, { finePaisa: 15_000 }],
+        [{ finePaisa: 15_000 }, { finePaisa: 0 }],
+        [{ finePaisa: 0 }, { finePaisa: 30_000 }],
+      ]);
+      expect(fines[0]).toMatchObject({ actorType: 'user', recordId: id });
+    });
+
     it('without an approved discount are for the full fee', async () => {
       const at = await paying();
       const accountant = await person(at.id, 'accountant');
