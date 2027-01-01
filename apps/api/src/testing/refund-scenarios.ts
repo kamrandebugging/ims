@@ -89,7 +89,10 @@ export function refundScenarios(world: InstituteWorld): void {
       await pay(at.cookie, [at.studentId], 620_000);
       const invoiceId = await bill(at);
       const entries = await inDatabase(at.id, (tx) =>
-        tx.ledgerEntry.findMany({ where: { tenantId: at.id, invoiceId } }),
+        tx.ledgerEntry.findMany({
+          where: { tenantId: at.id, invoiceId },
+          orderBy: { debitPaisa: 'desc' },
+        }),
       );
       expect(entries.map((e) => [e.debitPaisa, e.creditPaisa])).toEqual([
         [500_000n, 0n],
