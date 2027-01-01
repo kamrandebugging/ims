@@ -26,6 +26,7 @@ describe('the settings of an institute', () => {
         studentNoPrefix: 'A',
         lastStudentNo: 0,
         lastInvoiceNo: 0,
+        lastReceiptNo: 0,
         ...DEFAULT_SETTINGS[type],
       });
     });

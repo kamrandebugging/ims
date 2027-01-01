@@ -129,6 +129,17 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   advance_entries: () =>
     `INSERT INTO advance_entries (tenant_id, student_id, amount_paisa)
      SELECT '${school}', s.id, 100 FROM students s LIMIT 1`,
+  payments: () =>
+    `INSERT INTO payments (tenant_id, branch_id, student_id, provider, receipt_no, amount_paisa,
+       paid_on, received_by)
+     SELECT '${school}', b.id, s.id, 'cash', gen_random_uuid()::text, 100, '2026-05-01', m.user_id
+     FROM branches b, students s, memberships m LIMIT 1`,
+  payment_allocations: () =>
+    `INSERT INTO payment_allocations (tenant_id, payment_id, invoice_id, amount_paisa)
+     SELECT '${school}', p.id, i.id, 100 FROM payments p, invoices i LIMIT 1`,
+  idempotency_keys: () =>
+    `INSERT INTO idempotency_keys (tenant_id, user_id, key, operation, request_hash)
+     SELECT '${school}', m.user_id, gen_random_uuid()::text, 'test', 'x' FROM memberships m LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -163,6 +174,9 @@ const ONE_EACH = [
   'invoices',
   'invoice_items',
   'advance_entries',
+  'payments',
+  'payment_allocations',
+  'idempotency_keys',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

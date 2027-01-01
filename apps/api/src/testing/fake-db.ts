@@ -70,7 +70,11 @@ function matches(row: Row, where: Where): boolean {
 }
 
 /** Rows of another table inside this one, such as the branches of a person. */
-const matchesList = (rows: Row[], { some, every }: { some?: Where; every?: Where }) =>
+const matchesList = (
+  rows: Row[],
+  { some, every, none }: { some?: Where; every?: Where; none?: Where },
+) =>
+  (!none || !rows.some((row) => matches(row, none))) &&
   (!some || rows.some((row) => matches(row, some))) &&
   (!every || rows.every((row) => matches(row, every)));
 
@@ -170,6 +174,30 @@ class RoleTable extends Table {
     );
     if (taken) return Promise.reject(Object.assign(new Error('unique'), { code: 'P2002' }));
     return super.create({ data });
+  }
+}
+
+/** The lines of an invoice, which are also seen from the invoice. */
+class LineTable extends Table {
+  constructor(private readonly invoices: Table) {
+    super({ percent: null, discountId: null, installmentId: null });
+  }
+
+  override async create({ data }: { data: Row }) {
+    const row = await super.create({ data });
+    const invoice = this.invoices.rows.find(({ id }) => id === data['invoiceId']);
+    if (invoice) invoice['items'] = [...((invoice['items'] as Row[] | undefined) ?? []), row];
+    return row;
+  }
+}
+
+/** Skips a key that the person has used, like ON CONFLICT DO NOTHING. */
+class KeyTable extends Table {
+  override createMany({ data }: { data: Row[] }) {
+    const [row] = data as [Row];
+    const same = { tenantId: row['tenantId'], userId: row['userId'], key: row['key'] };
+    if (this.rows.some((one) => matches(one, same))) return Promise.resolve({ count: 0 });
+    return super.createMany({ data });
   }
 }
 
@@ -279,6 +307,7 @@ export class FakeDb {
     studentNoPrefix: 'A',
     lastStudentNo: 0,
     lastInvoiceNo: 0,
+    lastReceiptNo: 0,
   });
   readonly course = new UniqueTable({ status: 'active' }, ['name']);
   readonly subject = new UniqueTable({ status: 'active' }, ['name']);
@@ -306,8 +335,11 @@ export class FakeDb {
   });
   readonly installment = new Table({ paidAt: null });
   readonly invoice = new Table();
-  readonly invoiceItem = new Table({ percent: null, discountId: null, installmentId: null });
-  readonly advanceEntry = new Table({ invoiceId: null });
+  readonly invoiceItem = new LineTable(this.invoice);
+  readonly advanceEntry = new Table({ invoiceId: null, paymentId: null });
+  readonly payment = new Table({ receiptFileId: null });
+  readonly paymentAllocation = new Table();
+  readonly idempotencyKey = new KeyTable();
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',
     'enrollmentId',

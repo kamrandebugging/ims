@@ -417,3 +417,20 @@ export {
   type InvoiceList,
   type InvoiceListQuery,
 } from './invoice.js';
+export {
+  cashPaymentSchema,
+  cashPreviewSchema,
+  idempotencyKeySchema,
+  paymentListQuerySchema,
+  paymentListSchema,
+  paymentSchema,
+  receiptLinkSchema,
+  studentBalanceSchema,
+  type CashPayment,
+  type CashPreview,
+  type Payment,
+  type PaymentList,
+  type PaymentListQuery,
+  type ReceiptLink,
+  type StudentBalance,
+} from './payment.js';
