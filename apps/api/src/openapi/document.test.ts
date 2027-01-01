@@ -90,6 +90,7 @@ describe('OpenAPI document', () => {
         '/api/v1/students/import',
         '/api/v1/jobs/{id}',
         '/api/v1/students/import/template',
+        '/api/v1/students/import/{id}/students',
         '/api/v1/students/import/upload-url',
         '/api/v1/students/import/check',
         '/api/v1/students/documents/upload-url',

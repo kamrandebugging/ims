@@ -6,8 +6,8 @@ import { GENDERS, GUARDIAN_RELATIONS } from './application.js';
 export const EXCEL_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const IMPORT_LIMITS = { maxBytes: 1024 * 1024, maxRows: 2000 } as const;
 
-/** The columns of the template. The names also say which column has a problem. */
-export const IMPORT_COLUMNS = [
+/** The columns that can have a problem. */
+const DATA_COLUMNS = [
   'student_name',
   'date_of_birth',
   'gender',
@@ -20,6 +20,8 @@ export const IMPORT_COLUMNS = [
   'course',
   'batch',
 ] as const;
+/** The columns of the template. */
+export const IMPORT_COLUMNS = ['admission_number', ...DATA_COLUMNS] as const;
 
 export const IMPORT_PROBLEMS = [
   'required',
@@ -33,9 +35,14 @@ export const IMPORT_PROBLEMS = [
   'twice_in_file',
   'already_here',
 ] as const;
+/**
+ * Says more than the code. It is a field of its own, because a new code would break apps
+ * that know the old codes.
+ */
+export const IMPORT_REASONS = ['number_unknown', 'maybe_here'] as const;
 
 export const IMPORT_MESSAGES: Record<
-  Exclude<(typeof IMPORT_PROBLEMS)[number], 'not_valid'>,
+  Exclude<(typeof IMPORT_PROBLEMS)[number], 'not_valid'> | (typeof IMPORT_REASONS)[number],
   string
 > = {
   required: 'Fill in this field.',
@@ -47,6 +54,9 @@ export const IMPORT_MESSAGES: Record<
   batch_full: 'The batch has no free place for this student.',
   twice_in_file: 'The same student is in an earlier row.',
   already_here: 'This student is here already.',
+  number_unknown: 'No student has this number. Leave it empty for a new student.',
+  maybe_here:
+    'A student with this birth date and guardian phone is here already. Is it the same child?',
 };
 
 export const importUploadSchema = z.strictObject({
@@ -59,16 +69,25 @@ export const importRequestSchema = z.strictObject({
   fileId: z.uuid(),
   /** All the students of one file join this branch. */
   branchId: z.uuid(),
+  /** What a person says about each row with the reason maybe_here. */
+  answers: z
+    .array(z.strictObject({ row: z.number().int(), sameChild: z.boolean() }))
+    .max(IMPORT_LIMITS.maxRows)
+    .optional(),
 });
 
 export const importProblemSchema = z.object({
   /** The row number in Excel. */
   row: z.number().int(),
   /** Null when the problem is the whole row. */
-  column: z.enum(IMPORT_COLUMNS).nullable(),
+  column: z.enum(DATA_COLUMNS).nullable(),
   code: z.enum(IMPORT_PROBLEMS),
+  /** number_unknown with not_valid, and maybe_here with already_here. */
+  reason: z.enum(IMPORT_REASONS).optional(),
   /** In English. Screens translate the code. */
   message: z.string(),
+  /** With maybe_here: the student to compare. Missing when it is in a branch you do not see. */
+  match: z.object({ studentNo: z.string(), name: z.string() }).optional(),
 });
 
 export const importCheckSchema = z.object({
@@ -79,6 +98,8 @@ export const importCheckSchema = z.object({
   invalid: z.number().int(),
   /** Rows of students who are here already, or twice in the file. An import skips them. */
   duplicates: z.number().int(),
+  /** Rows with the reason maybe_here. An import needs an answer for each. */
+  doubtful: z.number().int(),
   problems: z.array(importProblemSchema),
 });
 
@@ -100,6 +121,8 @@ export const importDataSchema = z.object({
     email: z.string().nullable(),
   }),
   batchId: z.uuid().nullable(),
+  /** A person said that this is not the student with the same birth date and phone. */
+  otherChild: z.boolean().optional(),
 });
 
 export const JOB_STATUSES = ['waiting', 'running', 'done', 'failed'] as const;

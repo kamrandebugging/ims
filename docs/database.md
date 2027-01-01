@@ -94,6 +94,8 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.
 
+The system gives every student the number. A row with an admission number is a student who is here already, and an empty one is a new student. A row without a number, with the birth date and guardian phone of a student but another name, is a question: the name can be in Urdu, or it is a twin. `POST /students/import` refuses the file until `answers` says for each such row if it is the same child. `GET /students/import/{id}/students` gives the added students back as Excel with their numbers, in the form of the template.
+
 A student counts as here already with a similar name and the same birth date, or with the same identity number. Such a row is skipped and listed. An Excel file is unpacked with a limit of 30 MB before it is read.
 
 ## Audit log

@@ -20,6 +20,13 @@ const list = (values: readonly string[]) => values.join(', ');
 
 /** The template, in its order. */
 export const COLUMNS: Column[] = [
+  column(
+    'admission_number',
+    'Admission number',
+    false,
+    '',
+    'Leave it empty for a new student, and IMS gives the number. A row with a number is a student who is here already.',
+  ),
   column('student_name', 'Student name', true, 'Ayesha Khan', 'The full name.'),
   column(
     'date_of_birth',

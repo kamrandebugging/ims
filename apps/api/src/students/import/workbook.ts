@@ -1,5 +1,5 @@
 import { inflateRawSync } from 'node:zlib';
-import { IMPORT_LIMITS } from '@ims/contracts';
+import { IMPORT_LIMITS, type ImportColumn } from '@ims/contracts';
 import { readSheet } from 'read-excel-file/node';
 import writeExcel from 'write-excel-file/node';
 import { fileNotReadable } from './errors.js';
@@ -60,13 +60,23 @@ export async function readRows(file: Buffer): Promise<{ headings: string[]; rows
   return { headings: (first ?? []).map((cell) => String(cell ?? '').trim()), rows };
 }
 
+const bold = (value: string) => ({ value, fontWeight: 'bold' as const });
+const headings = COLUMNS.map(({ heading, required }) => bold(required ? `${heading} *` : heading));
+const widths = COLUMNS.map(() => ({ width: 22 }));
+
+/** The cells of one student. Identity numbers are never given out. */
+export type ListedStudent = Partial<Record<ImportColumn, string | null>>;
+
+/** Students with their numbers, in the form of the template, so it can be sent again. */
+export function studentList(students: ListedStudent[]): Promise<Buffer> {
+  // As text, so a name that starts with "=" is never a formula.
+  const rows = students.map((one) => COLUMNS.map(({ name }) => one[name] ?? null));
+  const data = [headings, ...rows];
+  return writeExcel([{ sheet: 'Students', columns: widths, data, stickyRowsCount: 1 }]).toBuffer();
+}
+
 /** The file that the office fills in. */
 export function template(): Promise<Buffer> {
-  const bold = (value: string) => ({ value, fontWeight: 'bold' as const });
-  const headings = COLUMNS.map(({ heading, required }) =>
-    bold(required ? `${heading} *` : heading),
-  );
-  const widths = COLUMNS.map(() => ({ width: 22 }));
   return writeExcel([
     // Text, so Excel does not drop the first zero of a phone number.
     { sheet: 'Students', columns: widths, data: [headings], stickyRowsCount: 1 },

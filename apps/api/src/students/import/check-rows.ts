@@ -18,8 +18,10 @@ export interface KnownStudent {
   name: string;
   dateOfBirth: string;
   identityHash: string | null;
-  /** Null when this person may not see that branch. */
-  studentNo: string | null;
+  studentNo: string;
+  /** False when this person may not see that branch. */
+  visible: boolean;
+  guardianPhones: string[];
 }
 export interface KnownBatch {
   id: string;
@@ -42,16 +44,22 @@ export interface GoodRow {
   course?: string;
   batch?: string;
   batchId?: string;
+  otherChild?: boolean;
 }
 export interface CheckedRow {
   row: number;
   good: GoodRow | null;
   problems: ImportProblem[];
   duplicate: boolean;
+  /** Waits for a person to say if it is the same child. */
+  doubtful: boolean;
+  admissionNumber: string | null;
 }
 
 const lower = z.string().toLowerCase();
 const RULES: Record<ImportColumn, { schema: z.ZodType; message: string }> = {
+  // Any text: markDuplicates looks for the student with it.
+  admission_number: { schema: z.string(), message: IMPORT_MESSAGES.number_unknown },
   student_name: { schema: changeableFields.name, message: 'Write the full name.' },
   date_of_birth: { schema: changeableFields.dateOfBirth, message: IMPORT_MESSAGES.date_not_valid },
   gender: { schema: lower.pipe(z.enum(GENDERS)), message: `Write ${GENDERS.join(' or ')}.` },
@@ -68,7 +76,8 @@ const RULES: Record<ImportColumn, { schema: z.ZodType; message: string }> = {
   batch: { schema: z.string().max(200), message: 'The name is too long.' },
 };
 
-const KEYS: Record<ImportColumn, keyof GoodRow> = {
+const KEYS: Record<ImportColumn, keyof GoodRow | 'admissionNumber'> = {
+  admission_number: 'admissionNumber',
   student_name: 'studentName',
   date_of_birth: 'dateOfBirth',
   gender: 'gender',
@@ -92,14 +101,17 @@ export function checkFields(
 ): CheckedRow[] {
   const found = headings.map(plain);
   const at = COLUMNS.map(({ heading }) => found.indexOf(plain(heading)));
-  if (at.includes(-1)) throw wrongColumns();
+  // Templates from before the admission number still work.
+  if (COLUMNS.some(({ name }, index) => at[index] === -1 && name !== 'admission_number')) {
+    throw wrongColumns();
+  }
   return rows.map(({ row, cells }) => {
     const problems: ImportProblem[] = [];
     const good: Record<string, unknown> = { row };
     COLUMNS.forEach(({ name, required }, index) => {
       const text = textOf(name, cells[at[index]!] ?? null);
       const report = (code: ImportProblem['code'], message: string) =>
-        problems.push({ row, column: name, code, message });
+        problems.push({ row, column: name as ImportProblem['column'], code, message });
       if (!text) {
         if (required) report('required', IMPORT_MESSAGES.required);
         return;
@@ -118,6 +130,8 @@ export function checkFields(
       good: problems.length > 0 ? null : (good as unknown as GoodRow),
       problems,
       duplicate: false,
+      doubtful: false,
+      admissionNumber: (good['admissionNumber'] as string | undefined)?.toUpperCase() ?? null,
     };
   });
 }
@@ -142,18 +156,32 @@ function textOf(name: ImportColumn, cell: Cell): string {
   return name === 'identity_number' ? text.padStart(13, '0') : text;
 }
 
-/** Finds students who are here already, or twice in the file. Changes the rows. */
+/**
+ * Finds students who are here already, or twice in the file. Changes the rows. A name can
+ * be written in Urdu or in English, so a row with the birth date and guardian phone of a
+ * student is a question. It could also be a twin.
+ */
 export function markDuplicates(
   rows: CheckedRow[],
   known: KnownStudent[],
   hashOf: (identityNumber: string) => string,
+  answers: Map<number, boolean>,
 ): void {
   const here = Map.groupBy(known, ({ dateOfBirth }) => dateOfBirth);
   const numbers = new Map(known.map((one) => [one.identityHash, one]));
+  const byNumber = new Map(known.map((one) => [one.studentNo, one]));
   const earlier = new Map<string, GoodRow[]>();
   const earlierNumbers = new Set<string>();
   for (const checked of rows) {
-    const { good } = checked;
+    const { good, admissionNumber } = checked;
+    if (admissionNumber) {
+      // The number decides. Whatever else is in the row does not matter any more.
+      checked.problems = [];
+      const one = byNumber.get(admissionNumber);
+      if (one) alreadyHere(checked, one);
+      else refuse(checked, null, 'not_valid', IMPORT_MESSAGES.number_unknown, 'number_unknown');
+      continue;
+    }
     if (!good) continue;
     const { studentName, dateOfBirth, identityNumber } = good;
     const hash = identityNumber ? hashOf(identityNumber) : null;
@@ -163,16 +191,42 @@ export function markDuplicates(
     const twice =
       (hash !== null && earlierNumbers.has(hash)) ||
       earlier.get(dateOfBirth)?.some((one) => same({ name: one.studentName }));
-    if (match || twice) {
-      const code = match ? 'already_here' : 'twice_in_file';
-      const number = match?.studentNo ? ` The number is ${match.studentNo}.` : '';
-      refuse(checked, null, code, IMPORT_MESSAGES[code] + number);
+    if (match) {
+      alreadyHere(checked, match);
+      continue;
+    }
+    if (twice) {
+      refuse(checked, null, 'twice_in_file', IMPORT_MESSAGES.twice_in_file);
       checked.duplicate = true;
       continue;
+    }
+    const maybe = here
+      .get(dateOfBirth)
+      ?.find(({ guardianPhones }) => guardianPhones.includes(good.guardianPhone));
+    if (maybe) {
+      const same = answers.get(checked.row);
+      if (same === undefined) {
+        refuse(checked, null, 'already_here', IMPORT_MESSAGES.maybe_here, 'maybe_here');
+        const { studentNo, name, visible } = maybe;
+        if (visible) checked.problems[0]!.match = { studentNo, name };
+        checked.doubtful = true;
+        continue;
+      }
+      if (same) {
+        alreadyHere(checked, maybe);
+        continue;
+      }
+      good.otherChild = true;
     }
     if (hash) earlierNumbers.add(hash);
     earlier.set(dateOfBirth, [...(earlier.get(dateOfBirth) ?? []), good]);
   }
+}
+
+function alreadyHere(checked: CheckedRow, { studentNo, visible }: KnownStudent): void {
+  const number = visible ? ` The number is ${studentNo}.` : '';
+  refuse(checked, null, 'already_here', IMPORT_MESSAGES.already_here + number);
+  checked.duplicate = true;
 }
 
 /** Finds the batch of each row and counts its free places. Changes the rows. */
@@ -199,10 +253,11 @@ export function findBatches(rows: CheckedRow[], batches: KnownBatch[]): void {
 
 function refuse(
   checked: CheckedRow,
-  column: ImportColumn | null,
+  column: ImportProblem['column'],
   code: ImportProblem['code'],
   message: string,
+  reason?: ImportProblem['reason'],
 ): void {
   checked.good = null;
-  checked.problems.push({ row: checked.row, column, code, message });
+  checked.problems.push({ row: checked.row, column, code, ...(reason && { reason }), message });
 }
