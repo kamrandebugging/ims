@@ -47,9 +47,14 @@ class ProbeController {
 
 const world = createFakeWorld([ProbeController]);
 
-/** Every endpoint of the app that can change something. */
+/** Other companies call it without a cookie. It answers only to a correct signature. */
+const WEBHOOK = '/api/v1/webhooks/payments/{provider}';
+
+/** Every other endpoint of the app that can change something. */
 function changingEndpoints() {
   const { paths } = buildDocument(world.app());
+  expect(Object.keys(paths)).toContain(WEBHOOK);
+  delete paths[WEBHOOK];
   return Object.entries(paths).flatMap(([path, operations]) =>
     (['post', 'put', 'patch', 'delete'] as const)
       .filter((method) => operations[method])
