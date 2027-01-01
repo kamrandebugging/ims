@@ -10,7 +10,7 @@ import {
   today,
   type Transfer,
 } from '@ims/contracts';
-import { placesLeft, type Prisma, PrismaClient, withInstitute } from '@ims/db';
+import { moveDiscounts, placesLeft, type Prisma, PrismaClient, withInstitute } from '@ims/db';
 import { assertInBranch } from '../access/branch-scope.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
@@ -93,7 +93,10 @@ export class EnrollmentsService {
     });
   }
 
-  /** Closes this enrolment and opens another. Attendance and fees stay with the old one. */
+  /**
+   * Closes this enrolment and opens another. Attendance and invoices stay with the old one,
+   * and the discounts go on with the student.
+   */
   transfer(
     principal: Principal,
     access: RequestAccess,
@@ -114,12 +117,25 @@ export class EnrollmentsService {
       }
       const day = await this.end(tx, old, 'transferred', reason, date);
       if (day < batch.firstDay || day > batch.lastDay) throw wrongDay();
-      const row = await this.join(tx, batch, student, day);
+      const row = await this.join(tx, batch, student, day, id);
+      const discounts = await moveDiscounts(tx, tenantId, {
+        from: id,
+        to: { id: row.id, branchId: batch.branchId },
+        day,
+        movedBy: principal.userId,
+      });
       if (batch.branchId !== student.branchId) {
         const { branchId } = batch;
         await tx.student.updateMany({ where: { tenantId, id: student.id }, data: { branchId } });
       }
-      const after = { studentId: student.id, batchId, enrollmentId: row.id, date: day, reason };
+      const after = {
+        studentId: student.id,
+        batchId,
+        enrollmentId: row.id,
+        date: day,
+        reason,
+        ...(discounts.length > 0 && { discounts }),
+      };
       const before = { batchId: old.batchId };
       await this.audit.record(tx, principal, 'enrollment.transfer', id, after, before);
       return shown(row, student);
@@ -149,13 +165,14 @@ export class EnrollmentsService {
     { tenantId, id: batchId }: BatchRow,
     { id: studentId }: StudentRow,
     day: string,
+    previousId: string | null = null,
   ): Promise<Row> {
     const free = await placesLeft(tx, tenantId, batchId);
     const where = { tenantId, batchId, studentId, status: 'active' };
     if (await tx.enrollment.findFirst({ where })) throw alreadyEnrolled();
     if (free < 1) throw batchFull();
     const startedOn = new Date(day);
-    return tx.enrollment.create({ data: { tenantId, batchId, studentId, startedOn } });
+    return tx.enrollment.create({ data: { tenantId, batchId, studentId, startedOn, previousId } });
   }
 
   private async end(

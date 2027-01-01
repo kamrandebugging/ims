@@ -17,6 +17,31 @@ export { findActiveInstitutes, findInstituteBySlug, findInvitingInstitute } from
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
 export { placesLeft } from './enroll.js';
+export { discountFits, discountsOn, lockEnrollment, moveDiscounts } from './discounts.js';
+export { splitEvenly } from './installments.js';
+export { type FineResult, setFine } from './fines.js';
+export {
+  advanceOf,
+  type BillingRun,
+  createInvoice,
+  findUnbilled,
+  type InvoiceResult,
+  monthBefore,
+  monthOf,
+} from './invoices.js';
+export {
+  lockStudents,
+  type OpenInvoice,
+  openInvoices,
+  savePayment,
+  sharePayment,
+  type Shared,
+} from './payments.js';
+export { ACCOUNTS, type AccountCode, entriesOf, postEntries } from './ledger.js';
+export { checkMoney, type MoneyCheckResult } from './money-check.js';
+export { lockPayment, payBack, refundableOf } from './refunds.js';
+export { INVOICE_JOB, runsOf, startDailyInvoices, startInvoices } from './invoice-jobs.js';
+export { type Fee, feeOn } from './fees.js';
 export { nextStudentNo } from './student-no.js';
 export { admitStudent, type NewGuardian, type NewStudent, reuseGuardian } from './admit-student.js';
 export { findOwnMemberships, type OwnMembership } from './person.js';

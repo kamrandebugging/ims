@@ -102,6 +102,56 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
     `INSERT INTO leave_requests (tenant_id, student_id, from_date, to_date, reason, requested_by)
      SELECT '${school}', s.id, d, d, 'Test', m.user_id
      FROM (SELECT date '2026-01-01' + (random() * 100000)::int AS d) x, students s, memberships m LIMIT 1`,
+  fee_plans: () =>
+    `INSERT INTO fee_plans (tenant_id, course_id, frequency, amount_paisa, starts_on, created_by)
+     SELECT '${school}', c.id, 'monthly', 250000, '2026-01-01', m.user_id
+     FROM courses c, memberships m LIMIT 1`,
+  fee_plan_items: () =>
+    `INSERT INTO fee_plan_items (tenant_id, fee_plan_id, kind, amount_paisa)
+     SELECT '${school}', p.id, 'books', 100 FROM fee_plans p LIMIT 1`,
+  discounts: () =>
+    `INSERT INTO discounts (tenant_id, branch_id, enrollment_id, kind, percent, reason, starts_on,
+       ends_on, requested_by)
+     SELECT '${school}', b.id, e.id, 'percent', 10, 'Test', '2026-01-01', '2026-12-31', m.user_id
+     FROM branches b, enrollments e, memberships m LIMIT 1`,
+  installments: () =>
+    `INSERT INTO installments (tenant_id, enrollment_id, due_date, amount_paisa)
+     SELECT '${school}', e.id, date '2026-01-01' + (random() * 100000)::int, 100
+     FROM enrollments e LIMIT 1`,
+  invoices: () =>
+    `INSERT INTO invoices (tenant_id, branch_id, enrollment_id, invoice_no, period, due_date)
+     SELECT '${school}', b.id, e.id, gen_random_uuid()::text,
+       date '2026-05-01' + (floor(random() * 9000) || ' months')::interval, '2026-05-10'
+     FROM branches b, enrollments e LIMIT 1`,
+  invoice_items: () =>
+    `INSERT INTO invoice_items (tenant_id, invoice_id, kind, amount_paisa)
+     SELECT '${school}', i.id, 'fee', 100 FROM invoices i LIMIT 1`,
+  advance_entries: () =>
+    `INSERT INTO advance_entries (tenant_id, student_id, amount_paisa)
+     SELECT '${school}', s.id, 100 FROM students s LIMIT 1`,
+  payments: () =>
+    `INSERT INTO payments (tenant_id, branch_id, student_id, provider, receipt_no, amount_paisa,
+       paid_on, received_by)
+     SELECT '${school}', b.id, s.id, 'cash', gen_random_uuid()::text, 100, '2026-05-01', m.user_id
+     FROM branches b, students s, memberships m LIMIT 1`,
+  payment_allocations: () =>
+    `INSERT INTO payment_allocations (tenant_id, payment_id, invoice_id, amount_paisa)
+     SELECT '${school}', p.id, i.id, 100 FROM payments p, invoices i LIMIT 1`,
+  idempotency_keys: () =>
+    `INSERT INTO idempotency_keys (tenant_id, user_id, key, operation, request_hash)
+     SELECT '${school}', m.user_id, gen_random_uuid()::text, 'test', 'x' FROM memberships m LIMIT 1`,
+  accounts: () =>
+    `INSERT INTO accounts (tenant_id, code, name) VALUES ('${school}', 'cash', 'Cash')`,
+  ledger_entries: () =>
+    `INSERT INTO ledger_entries (tenant_id, branch_id, account_id, debit_paisa, credit_paisa, payment_id)
+     SELECT '${school}', p.branch_id, a.id, 1, 0, p.id FROM payments p, accounts a LIMIT 1`,
+  refunds: () =>
+    `INSERT INTO refunds (tenant_id, branch_id, payment_id, amount_paisa, reason, requested_by)
+     SELECT '${school}', branch_id, id, 1, 'Test', received_by FROM payments LIMIT 1`,
+  money_checks: () =>
+    `INSERT INTO money_checks (tenant_id, branch_id, day, payments_paisa, refunds_paisa,
+       allocated_paisa, advance_paisa, ledger_paisa, difference_count, differences)
+     SELECT '${school}', id, '2026-05-01', 0, 0, 0, 0, 0, 0, '[]' FROM branches LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -129,6 +179,20 @@ const ONE_EACH = [
   'class_sessions',
   'attendance_records',
   'leave_requests',
+  'fee_plans',
+  'fee_plan_items',
+  'discounts',
+  'installments',
+  'invoices',
+  'invoice_items',
+  'advance_entries',
+  'payments',
+  'payment_allocations',
+  'idempotency_keys',
+  'accounts',
+  'ledger_entries',
+  'refunds',
+  'money_checks',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

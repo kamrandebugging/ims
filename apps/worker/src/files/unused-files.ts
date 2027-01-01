@@ -14,6 +14,8 @@ import { z } from 'zod';
 import { ENV, type Env } from '../env.js';
 import { closeWorker } from '../queue/close-worker.js';
 import { instituteProcessor } from '../queue/institute-processor.js';
+import { PdfPrinter } from '../receipts/pdf-printer.js';
+import { RECEIPT_CREATE, receiptProcessor } from '../receipts/receipt-job.js';
 import { importGivenUp, STUDENT_IMPORT, studentImportProcessor } from './student-import.js';
 
 const payloadSchema = z.object({ fileId: z.uuid() });
@@ -43,11 +45,20 @@ export const unusedFileProcessor = (db: PrismaClient, storage: Pick<Storage, 're
   });
 
 /** Each kind of job in the "documents" queue has its own processor. */
-export function documentProcessor(db: PrismaClient, storage: Pick<Storage, 'remove'>) {
+export function documentProcessor(
+  db: PrismaClient,
+  storage: Pick<Storage, 'read' | 'remove' | 'write'>,
+  printer: Pick<PdfPrinter, 'print'>,
+) {
   const remove = unusedFileProcessor(db, storage);
   const addStudents = studentImportProcessor(db);
-  return (job: Pick<Job, 'data'>) =>
-    (job.data as { type?: string }).type === STUDENT_IMPORT ? addStudents(job) : remove(job);
+  const makeReceipt = receiptProcessor(db, storage, printer);
+  return (job: Pick<Job, 'data'>) => {
+    const { type } = job.data as { type?: string };
+    if (type === STUDENT_IMPORT) return addStudents(job);
+    if (type === RECEIPT_CREATE) return makeReceipt(job);
+    return remove(job);
+  };
 }
 
 /** Takes the jobs of the "documents" queue. */
@@ -60,10 +71,11 @@ export class DocumentWorker implements OnApplicationBootstrap, BeforeApplication
     @Inject(PrismaClient) private readonly db: PrismaClient,
     @Inject(Redis) private readonly redis: Redis,
     @Inject(ENV) private readonly env: Env,
+    @Inject(PdfPrinter) private readonly printer: PdfPrinter,
   ) {}
 
   onApplicationBootstrap(): void {
-    const process = documentProcessor(this.db, new Storage(this.env));
+    const process = documentProcessor(this.db, new Storage(this.env), this.printer);
     this.worker = new Worker('documents', process, { connection: this.redis, concurrency: 5 });
     this.worker.on('failed', (job, error) => {
       this.logger.warn(`Document job ${job?.id ?? 'unknown'} failed: ${error.message}`);
@@ -77,8 +89,10 @@ export class DocumentWorker implements OnApplicationBootstrap, BeforeApplication
 
   async beforeApplicationShutdown(): Promise<void> {
     await closeWorker(this.worker, this.redis);
+    // After the last job.
+    await this.printer.close();
   }
 }
 
-@Module({ providers: [DocumentWorker] })
+@Module({ providers: [DocumentWorker, PdfPrinter] })
 export class DocumentsModule {}

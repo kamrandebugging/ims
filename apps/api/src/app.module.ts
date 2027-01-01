@@ -11,6 +11,8 @@ import { JobsModule } from './jobs/jobs.module.js';
 import { StudentsModule } from './students/students.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { AcademicsModule } from './academics/academics.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
+import { FeesModule } from './fees/fees.module.js';
 import { HealthController } from './health/health.controller.js';
 
 @Global()
@@ -30,6 +32,8 @@ export class AppModule {
         StudentsModule,
         AcademicsModule,
         AttendanceModule,
+        FeesModule,
+        PaymentsModule,
         JobsModule,
       ],
       controllers: [HealthController],

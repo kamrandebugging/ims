@@ -20,6 +20,8 @@ const schema = z
     R2_BUCKET: z.string().min(3),
     R2_ACCESS_KEY_ID: z.string().min(1),
     R2_SECRET_ACCESS_KEY: z.string(),
+    /** Makes the PDFs. Unset: the Chrome that is installed on this computer. */
+    CHROME_PATH: z.string().min(1).optional(),
   })
   .superRefine((env, context) => {
     for (const name of ['MESSAGE_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {

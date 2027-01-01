@@ -90,6 +90,50 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected. An approved request makes "leave" of "absent" on its days, in lists that are saved later and in lists that are saved already, and no alert goes out. A student who was present or late stays so. The main guardian is told about a yes and a no (`leave.decided`), with consent for WhatsApp.
 
+## Fees
+
+`fee_plans` says what a course costs from a day on, and `fee_plan_items` what is charged once beside it (admission, exam, books). A plan is never changed: a new price is a new row with its own start, and the application has no right to change or remove one. A plan of a batch counts before the one of its course, then the latest start counts, then the one that was added last. `feeOn` in `packages/db` answers what an enrolment pays on a day. Use it for everything that charges a fee.
+
+`discounts` lowers the fee of one enrolment by an amount or a percentage, from its first to its last day. It does not touch admission, exam or books. Only an `approved` one counts: an owner's or admin's is approved at once, and an accountant's waits as `pending`. The application can write the decision and an earlier last day, and nothing else of a discount. A transfer gives the new enrolment the same discounts from that day on (`moveDiscounts`), and `POST /discounts/:id/end` ends one from today. `discountFits` refuses one that is more than the fee, together with the other approved ones, on any of its days. It needs the enrolment locked (`lockEnrollment`). If the fee falls later, `discountsOn` still never takes more than the fee.
+
+`installments` holds the parts of a course or semester fee, for one enrolment. They always add up to the whole fee before discounts, and `splitEvenly` gives the paisa that are left over to the first parts. A discount is taken off when the invoice of a part is made. Once a fee is split, its total stays, also when the price changes. Removing the split is possible while no part is paid. A part with `paid_at` can never be changed or removed; a trigger refuses it.
+
+`invoices` and `invoice_items` hold what is owed. The application can add lines and change the status of an invoice, and nothing else. The system never adds a fine or a late fee, however late the payment is. Only the owner (`fine.manage`) sets one on an invoice that is not paid, with `PUT /invoices/:id/fine` and the amount that the owner types. It is a line of the kind `late_fee`. `setFine` adds a line with the difference for every change, and the API shows their sum as one line. The columns `late_fee_paisa`, `late_fee_from` and `grace_days` are not used any more, and a later release removes them.
+
+### Monthly invoices
+
+`createInvoice` makes the invoice of one enrolment for one month, with its lines: the fee, its discounts, and admission, exam and books once. The database allows one invoice for each enrolment and month (`tenant_id, enrollment_id, period`), and the enrolment is locked, so runs at the same time make one. The price and the discounts are those of the first day of the month, or of joining. Each line keeps its reason: `percent` for joining late in the month, `discount_id`, or `installment_id`. A course or semester fee is charged once, or by its installments in the month of their due date. `enrollments.previous_id` names the enrolment that a transfer closed, so nobody pays the same month, course or admission twice after a transfer. The number (`INV-0001`) comes from `tenant_settings.last_invoice_no`.
+
+`advance_entries` holds money that no invoice has used. The balance of a student is the sum. A new invoice uses it at once, unless the institute has switched that off. Entries are only added.
+
+The worker looks every 10 minutes and starts one job for each institute and day (`jobs`, kind `invoice.generate`), from the invoice day on, when somebody needs an invoice. A unique index allows one a day. Students who join later in the month get their invoice in the first run of the next day, so the office has the day for discounts and installments. The run of the 1st also covers those who were added in the month before after its last run. Each invoice has its own transaction. If some fail, the queue tries the missing ones again. `jobs.result` says how many were made, skipped and failed. `POST /invoices/generate` starts a job at once, and `GET /invoices/jobs/:id` shows its progress.
+
+### Payments and receipts
+
+A row in `payments` is money that was received, and its `receipt_no` is unique in the institute. `payment_allocations` says how much went to each invoice, and the rest is a positive row in `advance_entries` with the `payment_id`. The parts and the advance are together exactly the payment. What is left to pay is always calculated from the lines, the advance and the allocations, and never stored.
+
+Nobody can edit or delete a payment, its allocations or an advance entry: the application has no right to it, and triggers stop every other database user. A mistake gets a reversal beside it. Only `receipt_file_id`, the PDF, is filled in once by the worker.
+
+Everything that moves money locks in one order: first the students (`lockStudents`), then invoices, then the numbers in `tenant_settings`.
+
+`idempotency_keys` holds the answer to each request with an `Idempotency-Key`. It is saved in the same transaction as the work, so a repeated request gets the same answer, and a failed one can be tried again.
+
+### Ledger, refunds and the daily check
+
+`ledger_entries` has both sides of every movement, in the same transaction as its source: a payment, a refund, or an invoice that uses the advance. The accounts are `cash`, `fees` (what is really paid, not what is invoiced) and `advance` (what the institute owes to students).
+
+| Movement                 | Debit             | Credit                          |
+| ------------------------ | ----------------- | ------------------------------- |
+| Payment                  | cash              | fees, and advance for the extra |
+| Invoice uses the advance | advance           | fees                            |
+| Refund                   | fees, and advance | cash                            |
+
+A refund is asked for by the office and counts only after the owner approved it. It adds rows with its `refund_id` and the opposite amount to `payment_allocations`, `advance_entries` and `ledger_entries`, and `reverses_id` names the original entry. It takes the unused advance first, then the newest invoices of the payment, and then later invoices that had used the advance. A receipt that was written by mistake is corrected in the same way.
+
+Three rules are checked at the end of each transaction by deferred triggers: the two sides of a source are equal, a payment has its parts and its entries, and so has an approved refund, within the payment. In a test that rolls back, run `SET CONSTRAINTS ALL IMMEDIATE` to check them.
+
+`money_checks` has one row for each branch and day. The worker compares the payments, their parts, the refunds and the ledger over all time, stores every difference with its source, and tells the owners and accountants of the branch.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.
