@@ -484,7 +484,7 @@ export function installmentScenarios(world: InstituteWorld): void {
           { ...due(30)[0], amountPaisa: 600_000 },
         ],
       ]) {
-        expect((await split(cookie, enrollmentId, parts)).body.code).toBe('INSTALLMENT_PAID');
+        expect((await split(cookie, enrollmentId, parts)).body.code).toBe('INSTALLMENT_FIXED');
       }
       // The rest can be split again, and the sum stays.
       const again = await split(cookie, enrollmentId, [paid, ...due(20, 40, 50, 70)]);

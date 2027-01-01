@@ -9,6 +9,7 @@ import { AppModule } from '../app.module.js';
 import { configureApp } from '../configure-app.js';
 import { readEnv } from '../env.js';
 import { DocumentWorker } from '../files/unused-files.js';
+import { InvoiceWorker } from '../invoices/invoice.worker.js';
 import { testEnv } from '../test-env.js';
 
 describe('health', () => {
@@ -46,6 +47,8 @@ describe('readiness', () => {
       .useValue({ $queryRaw: query, $disconnect: () => Promise.resolve() })
       // It would wait for ever for this Redis, which only answers a ping.
       .overrideProvider(DocumentWorker)
+      .useValue({})
+      .overrideProvider(InvoiceWorker)
       .useValue({})
       .overrideProvider(Redis)
       .useValue({ status: 'ready', ping: () => Promise.resolve('PONG'), disconnect: () => {} })

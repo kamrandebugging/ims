@@ -10,7 +10,8 @@ import {
   type PrismaClient,
   withInstitute,
 } from '../src/index.js';
-import { createBranch, createInstitute, createUser, inRollback } from './support/institute.js';
+import { type Classroom, classroom, refused } from './support/classroom.js';
+import { inRollback } from './support/institute.js';
 
 const url = process.env['DATABASE_URL'];
 if (!url) throw new Error('Start the local services first: pnpm services:up');
@@ -19,52 +20,17 @@ let db: PrismaClient;
 beforeAll(() => void (db = createPrismaClient(url)));
 afterAll(() => db.$disconnect());
 
-/** An institute with one student in one batch. */
-async function classroom(tx: Prisma.TransactionClient, tenantId: string) {
-  await createInstitute(tx, tenantId);
-  const { id: branchId } = await createBranch(tx, tenantId);
-  const { id: userId } = await createUser(tx);
-  const { id: courseId } = await tx.course.create({ data: { tenantId, name: 'Physics' } });
-  const dates = { startDate: new Date('2026-04-01'), endDate: new Date('2027-03-31') };
-  const session = await tx.academicSession.create({ data: { tenantId, name: 'Now', ...dates } });
-  const batch = await tx.batch.create({
-    data: {
-      tenantId,
-      branchId,
-      courseId,
-      academicSessionId: session.id,
-      kind: 'batch',
-      name: 'Morning',
-      capacity: 30,
-    },
-  });
-  const student = await tx.student.create({
-    data: { tenantId, branchId, studentNo: 'A-1', name: 'Ali', dateOfBirth: dates.startDate },
-  });
-  const enrollment = await tx.enrollment.create({
-    data: { tenantId, studentId: student.id, batchId: batch.id, startedOn: dates.startDate },
-  });
-  return { tenantId, branchId, userId, courseId, batchId: batch.id, enrollmentId: enrollment.id };
-}
-type Classroom = Awaited<ReturnType<typeof classroom>>;
-
 const inClassroom = (work: (tx: Prisma.TransactionClient, at: Classroom) => unknown) => {
   const tenantId = randomUUID();
   return inRollback(db, tenantId, async (tx) => work(tx, await classroom(tx, tenantId)));
 };
-
-/** Each refused statement in its own savepoint, so that the transaction goes on. */
-async function refused(tx: Prisma.TransactionClient, statement: string, why: RegExp) {
-  await tx.$executeRawUnsafe('SAVEPOINT attempt');
-  await expect(tx.$executeRawUnsafe(statement)).rejects.toThrow(why);
-  await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT attempt');
-}
 
 /** An invoice of Rs 5,000 for May that is due on the 10th, by the settings of now. */
 async function invoice(
   tx: Prisma.TransactionClient,
   { tenantId, branchId, enrollmentId }: Classroom,
   status = 'unpaid',
+  period = '2026-05-01',
 ) {
   const settings = await tx.tenantSettings.findUniqueOrThrow({ where: { tenantId } });
   const { id } = await tx.invoice.create({
@@ -73,7 +39,8 @@ async function invoice(
       branchId,
       enrollmentId,
       status,
-      period: new Date('2026-05-01'),
+      invoiceNo: randomUUID(),
+      period: new Date(period),
       dueDate: new Date('2026-05-10'),
       ...lateFeeTerms(settings, '2026-05-10'),
     },
@@ -214,8 +181,9 @@ describe('a late fee', () => {
     await inClassroom(async (tx, at) => {
       await setLateFee(tx, at.tenantId, 20_000n);
       const added: Record<string, boolean> = {};
-      for (const status of ['unpaid', 'partial', 'overdue', 'paid', 'cancelled']) {
-        const id = await invoice(tx, at, status);
+      const all = ['unpaid', 'partial', 'overdue', 'paid', 'cancelled'];
+      for (const [i, status] of all.entries()) {
+        const id = await invoice(tx, at, status, `2026-0${i + 1}-01`);
         added[status] = await addLateFee(tx, at.tenantId, id, '2026-06-01');
       }
       expect(added).toEqual({

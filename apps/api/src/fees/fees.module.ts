@@ -8,6 +8,8 @@ import { FeePlansController } from './fee-plans.controller.js';
 import { FeePlansService } from './fee-plans.service.js';
 import { InstallmentsController } from './installments.controller.js';
 import { InstallmentsService } from './installments.service.js';
+import { InvoicesController } from './invoices.controller.js';
+import { InvoicesService } from './invoices.service.js';
 import { StudentFeesController } from './student-fees.controller.js';
 import { StudentFeesService } from './student-fees.service.js';
 
@@ -18,12 +20,14 @@ import { StudentFeesService } from './student-fees.service.js';
     DiscountsController,
     FeePlansController,
     InstallmentsController,
+    InvoicesController,
     StudentFeesController,
   ],
   providers: [
     DiscountsService,
     FeePlansService,
     InstallmentsService,
+    InvoicesService,
     StudentFeesService,
     AuditTrail,
     LogContext,

@@ -20,6 +20,16 @@ export { placesLeft } from './enroll.js';
 export { discountFits, discountsOn, lockEnrollment } from './discounts.js';
 export { splitEvenly } from './installments.js';
 export { addLateFee, findLateInvoices, lateFeeTerms } from './late-fees.js';
+export {
+  advanceOf,
+  type BillingRun,
+  createInvoice,
+  findUnbilled,
+  type InvoiceResult,
+  monthBefore,
+  monthOf,
+} from './invoices.js';
+export { INVOICE_JOB, runsOf, startDailyInvoices, startInvoices } from './invoice-jobs.js';
 export { type Fee, feeOn } from './fees.js';
 export { nextStudentNo } from './student-no.js';
 export { admitStudent, type NewGuardian, type NewStudent, reuseGuardian } from './admit-student.js';
