@@ -146,6 +146,8 @@ A gateway calls `POST /webhooks/payments/{provider}`. The merchant number in the
 
 A developer's computer has a mock gateway: set `MOCK_GATEWAY_URL` in the API and the worker, and save a merchant account for the gateway `mock` in test mode, with any merchant number and any secret. Its page lets you choose how the payment goes: paid, failed, slow, five callbacks, too little, too much, or no callback. It signs its callbacks and answers the worker as a real gateway does. Both apps refuse to start with it when `NODE_ENV` is `production`. A real gateway is added in `createProviders` and must pass `providerScenarios`.
 
+A payment says in `source` how the money came. The older field `method` is always `cash` and only stays for clients that know it.
+
 If money comes a second time for a paid attempt, its event gets the outcome `other_payment` and an error goes to the log, because a person has to return it. Story 60 compares our records with the gateway every day.
 
 ## Import from Excel

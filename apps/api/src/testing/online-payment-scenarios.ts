@@ -133,7 +133,7 @@ export function onlinePaymentScenarios(world: InstituteWorld): void {
       const parent = await parentOf(at.id, at.studentId);
       const { body } = await read<Payment>(parent.cookie, `payments/${attempt!.paymentId}`);
       expect(body).toMatchObject({
-        ...{ method: 'online', gateway: GATEWAY, transactionId: 'T-77' },
+        ...{ source: 'online', gateway: GATEWAY, transactionId: 'T-77' },
         ...{ receivedBy: 'Online payment', amountPaisa: 620_000, advancePaisa: 120_000 },
         invoices: [{ id: at.invoiceId, paidPaisa: 500_000 }],
       });

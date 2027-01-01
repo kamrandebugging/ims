@@ -317,7 +317,8 @@ export class PaymentsService {
       const cash = row.provider === 'cash';
       return paymentSchema.parse({
         ...row,
-        method: cash ? 'cash' : 'online',
+        source: cash ? 'cash' : 'online',
+        method: 'cash',
         gateway: cash ? null : row.provider,
         transactionId: row.providerTxnId,
         amountPaisa: Number(row.amountPaisa),

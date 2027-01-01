@@ -16627,12 +16627,21 @@
                           "receiptNo": {
                             "type": "string"
                           },
-                          "method": {
+                          "source": {
                             "type": "string",
                             "enum": [
                               "cash",
                               "online"
-                            ]
+                            ],
+                            "description": "How the money came."
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "cash"
+                            ],
+                            "deprecated": true,
+                            "description": "Says nothing: it is always cash, also for an online payment. Read source."
                           },
                           "gateway": {
                             "nullable": true,
@@ -16739,6 +16748,7 @@
                         "required": [
                           "id",
                           "receiptNo",
+                          "source",
                           "method",
                           "gateway",
                           "transactionId",
@@ -17055,12 +17065,21 @@
                     "receiptNo": {
                       "type": "string"
                     },
-                    "method": {
+                    "source": {
                       "type": "string",
                       "enum": [
                         "cash",
                         "online"
-                      ]
+                      ],
+                      "description": "How the money came."
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "cash"
+                      ],
+                      "deprecated": true,
+                      "description": "Says nothing: it is always cash, also for an online payment. Read source."
                     },
                     "gateway": {
                       "nullable": true,
@@ -17167,6 +17186,7 @@
                   "required": [
                     "id",
                     "receiptNo",
+                    "source",
                     "method",
                     "gateway",
                     "transactionId",
@@ -17236,12 +17256,21 @@
                     "receiptNo": {
                       "type": "string"
                     },
-                    "method": {
+                    "source": {
                       "type": "string",
                       "enum": [
                         "cash",
                         "online"
-                      ]
+                      ],
+                      "description": "How the money came."
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "cash"
+                      ],
+                      "deprecated": true,
+                      "description": "Says nothing: it is always cash, also for an online payment. Read source."
                     },
                     "gateway": {
                       "nullable": true,
@@ -17348,6 +17377,7 @@
                   "required": [
                     "id",
                     "receiptNo",
+                    "source",
                     "method",
                     "gateway",
                     "transactionId",
