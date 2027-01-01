@@ -81,6 +81,7 @@ model Tenant {
   leaveRequests     LeaveRequest[]
   feePlans          FeePlan[]
   feePlanItems      FeePlanItem[]
+  discounts         Discount[]
 
   @@map("tenants")
 }
@@ -366,6 +367,7 @@ model Branch {
   students     Student[]
   batches      Batch[]
   jobs         Job[]
+  discounts    Discount[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -412,6 +414,8 @@ model User {
   leaveRequested      LeaveRequest[]    @relation("LeaveRequester")
   leaveDecided        LeaveRequest[]    @relation("LeaveDecider")
   feePlans            FeePlan[]
+  discountsRequested  Discount[]        @relation("DiscountRequester")
+  discountsDecided    Discount[]        @relation("DiscountDecider")
 
   @@map("users")
 }
@@ -775,6 +779,7 @@ model Enrollment {
   reason     String?
   createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   attendance AttendanceRecord[]
+  discounts  Discount[]
 
   @@unique([tenantId, id])
   @@index([tenantId, batchId, status])
@@ -1003,4 +1008,37 @@ model FeePlanItem {
 
   @@id([tenantId, feePlanId, kind])
   @@map("fee_plan_items")
+}
+
+// A lower fee for one enrolment. Only an approved one counts.
+model Discount {
+  id           String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  tenant       Tenant     @relation(fields: [tenantId], references: [id])
+  branchId     String     @map("branch_id") @db.Uuid
+  branch       Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  enrollmentId String     @map("enrollment_id") @db.Uuid
+  enrollment   Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id])
+  // fixed has an amount in paisa, and percent a whole number of percent.
+  kind         String
+  amountPaisa  BigInt?    @map("amount_paisa")
+  percent      Int?
+  reason       String
+  startsOn     DateTime   @map("starts_on") @db.Date
+  // The last day.
+  endsOn       DateTime   @map("ends_on") @db.Date
+  // pending, approved or rejected.
+  status       String     @default("pending")
+  requestedBy  String     @map("requested_by") @db.Uuid
+  requester    User       @relation("DiscountRequester", fields: [requestedBy], references: [id])
+  decidedBy    String?    @map("decided_by") @db.Uuid
+  decider      User?      @relation("DiscountDecider", fields: [decidedBy], references: [id], onDelete: Restrict)
+  decidedAt    DateTime?  @map("decided_at") @db.Timestamptz(3)
+  note         String?
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, enrollmentId])
+  @@index([tenantId, status, id])
+  @@map("discounts")
 }

@@ -109,6 +109,11 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   fee_plan_items: () =>
     `INSERT INTO fee_plan_items (tenant_id, fee_plan_id, kind, amount_paisa)
      SELECT '${school}', p.id, 'books', 100 FROM fee_plans p LIMIT 1`,
+  discounts: () =>
+    `INSERT INTO discounts (tenant_id, branch_id, enrollment_id, kind, percent, reason, starts_on,
+       ends_on, requested_by)
+     SELECT '${school}', b.id, e.id, 'percent', 10, 'Test', '2026-01-01', '2026-12-31', m.user_id
+     FROM branches b, enrollments e, memberships m LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -138,6 +143,7 @@ const ONE_EACH = [
   'leave_requests',
   'fee_plans',
   'fee_plan_items',
+  'discounts',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

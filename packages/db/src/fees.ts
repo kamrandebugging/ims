@@ -29,19 +29,16 @@ export function choosePlan<T extends Pick<PlanRow, 'id' | 'batchId' | 'startsOn'
   return first ?? null;
 }
 
-/**
- * The fee of an enrolment by the rules of a day. Every invoice, installment and discount
- * uses it. Null when no plan has started.
- */
-export async function feeOn(
+/** The plans that count for a batch and have started by a day, in no order. */
+export async function startedPlans(
   tx: Transaction,
   tenantId: string,
   { batchId }: { batchId: string },
   day: string,
-): Promise<Fee | null> {
+): Promise<PlanRow[]> {
   const batch = await tx.batch.findFirst({ where: { tenantId, id: batchId } });
-  if (!batch) return null;
-  const started = await tx.feePlan.findMany({
+  if (!batch) return [];
+  return tx.feePlan.findMany({
     where: {
       tenantId,
       courseId: batch.courseId,
@@ -49,7 +46,19 @@ export async function feeOn(
       OR: [{ batchId: null }, { batchId }],
     },
   });
-  const plan = choosePlan(started);
+}
+
+/**
+ * The fee of an enrolment by the rules of a day, before discounts. Every invoice, installment
+ * and discount uses it. Null when no plan has started.
+ */
+export async function feeOn(
+  tx: Transaction,
+  tenantId: string,
+  enrollment: { batchId: string },
+  day: string,
+): Promise<Fee | null> {
+  const plan = choosePlan(await startedPlans(tx, tenantId, enrollment, day));
   if (!plan) return null;
   const items = await tx.feePlanItem.findMany({ where: { tenantId, feePlanId: plan.id } });
   return {

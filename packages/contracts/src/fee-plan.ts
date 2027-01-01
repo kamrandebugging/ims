@@ -73,7 +73,12 @@ export const studentFeeSchema = z.object({
   feePlanId: z.uuid(),
   frequency: z.enum(FEE_FREQUENCIES),
   feePaisa: z.number().int(),
-  /** Charged once, with the first invoice. */
+  /** The approved discounts of this day, and what each takes off the fee. */
+  discounts: z.array(z.object({ id: z.uuid(), amountPaisa: z.number().int() })),
+  discountPaisa: z.number().int(),
+  /** The fee without the discounts. */
+  netPaisa: z.number().int(),
+  /** Charged once, with the first invoice. Discounts do not touch them. */
   items: feePlanSchema.shape.items,
 });
 

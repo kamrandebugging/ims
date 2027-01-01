@@ -376,3 +376,19 @@ export {
   type StudentFee,
   type StudentFeeQuery,
 } from './fee-plan.js';
+export {
+  approveDiscountSchema,
+  createDiscountSchema,
+  DISCOUNT_KINDS,
+  DISCOUNT_STATUSES,
+  discountListQuerySchema,
+  discountListSchema,
+  discountSchema,
+  rejectDiscountSchema,
+  type ApproveDiscount,
+  type CreateDiscount,
+  type Discount,
+  type DiscountList,
+  type DiscountListQuery,
+  type RejectDiscount,
+} from './discount.js';

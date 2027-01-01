@@ -94,6 +94,8 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `fee_plans` says what a course costs from a day on, and `fee_plan_items` what is charged once beside it (admission, exam, books). A plan is never changed: a new price is a new row with its own start, and the application has no right to change or remove one. A plan of a batch counts before the one of its course, then the latest start counts, then the one that was added last. `feeOn` in `packages/db` answers what an enrolment pays on a day. Use it for everything that charges a fee.
 
+`discounts` lowers the fee of one enrolment by an amount or a percentage, from its first to its last day. It does not touch admission, exam or books. Only an `approved` one counts: an owner's or admin's is approved at once, and an accountant's waits as `pending`. The application can write the decision and nothing else of a discount. `discountFits` refuses one that is more than the fee, together with the other approved ones, on any of its days. It needs the enrolment locked (`lockEnrollment`). If the fee falls later, `discountsOn` still never takes more than the fee.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.

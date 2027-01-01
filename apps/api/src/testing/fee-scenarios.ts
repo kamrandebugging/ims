@@ -1,4 +1,11 @@
-import type { Enrollment, FeePlan, FeePlanList, StudentFee } from '@ims/contracts';
+import type {
+  Discount,
+  DiscountList,
+  Enrollment,
+  FeePlan,
+  FeePlanList,
+  StudentFee,
+} from '@ims/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { academicClient, daysFromNow } from './academic-scenarios.js';
 import type { InstituteWorld } from './institute-scenarios.js';
@@ -197,6 +204,200 @@ export function feePlanScenarios(world: InstituteWorld): void {
         'FEATURE_DISABLED',
       );
       expect((await feeOf(at.cookie, at.enrollmentId)).status).toBe(403);
+    });
+  });
+}
+
+export function discountScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { classroom, addPlan, feeOf, parentOf, person, post, get } = feeClient(world);
+
+  /** A student who pays Rs 5,000, and an accountant. */
+  const withFee = async () => {
+    const at = await classroom();
+    await addPlan(at.cookie, { courseId: at.courseId, frequency: 'monthly' });
+    return { ...at, accountant: await person(at.id, 'accountant') };
+  };
+  const give = async (cookie: string, enrollmentId: string, more: object = {}) => {
+    const wanted = {
+      kind: 'percent',
+      percent: 20,
+      enrollmentId,
+      reason: 'Brother is here',
+      ...more,
+    };
+    const { status, body } = await post('discounts', wanted, cookie);
+    return { status, body: body as unknown as Discount & { code?: string } };
+  };
+  const fixed = (amountPaisa: number, more: object = {}) => ({
+    kind: 'fixed',
+    percent: undefined,
+    amountPaisa,
+    ...more,
+  });
+  const decide = async (cookie: string, id: string, verb: string, body: object = {}) => {
+    const answer = await post(`discounts/${id}/${verb}`, body, cookie);
+    return { status: answer.status, body: answer.body as unknown as Discount & { code?: string } };
+  };
+  const list = async (cookie: string, query = '') =>
+    (await get(`discounts${query}`, cookie)).body as DiscountList;
+
+  describe('discounts', () => {
+    it('asked for by an accountant count only after an approval', async () => {
+      const { id, cookie, enrollmentId, accountant } = await withFee();
+      const asked = await give(accountant.cookie, enrollmentId);
+      expect(asked).toMatchObject({ status: 201, body: { status: 'pending', decision: null } });
+      expect((await feeOf(cookie, enrollmentId)).body).toMatchObject({
+        discounts: [],
+        netPaisa: 500_000,
+      });
+      // Nobody approves the own request without the right.
+      for (const verb of ['approve', 'reject']) {
+        expect((await decide(accountant.cookie, asked.body.id, verb)).status).toBe(403);
+      }
+      expect((await feeOf(cookie, enrollmentId)).body.netPaisa).toBe(500_000);
+
+      const approved = await decide(cookie, asked.body.id, 'approve');
+      expect(approved).toMatchObject({ status: 200, body: { status: 'approved' } });
+      expect((await feeOf(cookie, enrollmentId)).body).toMatchObject({
+        feePaisa: 500_000,
+        discounts: [{ id: asked.body.id, amountPaisa: 100_000 }],
+        discountPaisa: 100_000,
+        netPaisa: 400_000,
+      });
+      expect((await decide(cookie, asked.body.id, 'approve')).body.code).toBe('DISCOUNT_DECIDED');
+      const actions = (await world.auditRows(id)).slice(-2);
+      expect(actions).toMatchObject([
+        { action: 'discount.request', actorUserId: accountant.userId, reason: 'Brother is here' },
+        { action: 'discount.approve', recordId: asked.body.id, newValue: { status: 'approved' } },
+      ]);
+    });
+
+    it('count at once from an owner or admin', async () => {
+      const at = await withFee();
+      const admin = await person(at.id, 'admin');
+      for (const [cookie, net] of [
+        [at.cookie, 450_000],
+        [admin.cookie, 400_000],
+      ] as const) {
+        const { status, body } = await give(cookie, at.enrollmentId, fixed(50_000));
+        expect({ status, now: body.status }).toEqual({ status: 201, now: 'approved' });
+        expect((await feeOf(at.cookie, at.enrollmentId)).body.netPaisa).toBe(net);
+      }
+      expect((await world.auditRows(at.id)).at(-1)).toMatchObject({ action: 'discount.create' });
+    });
+
+    it('have no effect when they are rejected, and the reason is kept', async () => {
+      const { id, cookie, enrollmentId, accountant } = await withFee();
+      const { body } = await give(accountant.cookie, enrollmentId);
+      expect((await decide(cookie, body.id, 'reject')).status).toBe(400);
+      const note = 'The brother has left';
+      expect((await decide(cookie, body.id, 'reject', { note })).body).toMatchObject({
+        status: 'rejected',
+        decision: { note },
+      });
+      expect((await decide(cookie, body.id, 'approve')).body.code).toBe('DISCOUNT_DECIDED');
+      expect((await feeOf(cookie, enrollmentId)).body.netPaisa).toBe(500_000);
+      expect((await world.auditRows(id)).at(-1)).toMatchObject({ action: 'discount.reject' });
+    });
+
+    it('count from the first day to the last day', async () => {
+      const { cookie, enrollmentId } = await withFee();
+      const dates = { startsOn: daysFromNow(2), endsOn: daysFromNow(4) };
+      expect((await give(cookie, enrollmentId, dates)).body).toMatchObject(dates);
+      const nets = [];
+      for (const day of [1, 2, 4, 5]) {
+        nets.push((await feeOf(cookie, enrollmentId, daysFromNow(day))).body.netPaisa);
+      }
+      expect(nets).toEqual([500_000, 400_000, 400_000, 500_000]);
+      // Without dates: from today to the end of the session.
+      expect((await give(cookie, enrollmentId)).body).toMatchObject({
+        startsOn: daysFromNow(0),
+        endsOn: daysFromNow(200),
+      });
+    });
+
+    it('are never larger than the fee, alone or together', async () => {
+      const { cookie, enrollmentId, accountant, courseId } = await withFee();
+      const code = async (more: object, by = cookie) =>
+        (await give(by, enrollmentId, more)).body.code;
+      expect(await code(fixed(500_001))).toBe('DISCOUNT_TOO_LARGE');
+      expect(await code(fixed(500_001), accountant.cookie)).toBe('DISCOUNT_TOO_LARGE');
+      const [one, two] = [
+        await give(accountant.cookie, enrollmentId, fixed(300_000)),
+        await give(accountant.cookie, enrollmentId, fixed(300_000)),
+      ];
+      const answers = await Promise.all(
+        [one, two].map(({ body }) => decide(cookie, body.id, 'approve')),
+      );
+      expect(answers.map(({ status }) => status).sort()).toEqual([200, 422]);
+      expect(await code({ percent: 41 })).toBe('DISCOUNT_TOO_LARGE');
+      expect(await code({ percent: 40 })).toBeUndefined();
+      // A later fee that is lower: the days with the lower fee count too.
+      await addPlan(cookie, { courseId, amountPaisa: 100_000, startsOn: daysFromNow(50) });
+      expect((await feeOf(cookie, enrollmentId, daysFromNow(50))).body.netPaisa).toBe(0);
+    });
+
+    it('look at a fee that falls later', async () => {
+      const { cookie, enrollmentId, courseId } = await withFee();
+      await addPlan(cookie, { courseId, amountPaisa: 100_000, startsOn: daysFromNow(50) });
+      expect((await give(cookie, enrollmentId, fixed(200_000))).body.code).toBe(
+        'DISCOUNT_TOO_LARGE',
+      );
+      const ends = { endsOn: daysFromNow(49) };
+      expect((await give(cookie, enrollmentId, fixed(200_000, ends))).status).toBe(201);
+    });
+
+    it('refuse wrong input, and a student without a fee or batch', async () => {
+      const at = await withFee();
+      const { cookie, enrollmentId } = at;
+      for (const wrong of [
+        { percent: 0 },
+        { percent: 101 },
+        { percent: 12.5 },
+        { amountPaisa: 5 },
+        { kind: 'fixed', percent: undefined },
+        { reason: '' },
+        { status: 'approved' },
+      ]) {
+        expect([wrong, (await give(cookie, enrollmentId, wrong)).status]).toEqual([wrong, 400]);
+      }
+      for (const dates of [{ startsOn: daysFromNow(-51) }, { endsOn: daysFromNow(-1) }]) {
+        expect((await give(cookie, enrollmentId, dates)).body.code).toBe('DISCOUNT_DATES');
+      }
+      const free = await classroom();
+      expect((await give(free.cookie, free.enrollmentId)).body.code).toBe('NO_FEE_PLAN');
+      await post(`enrollments/${enrollmentId}/leave`, { reason: 'Moved away' }, cookie);
+      expect((await give(cookie, enrollmentId)).body.code).toBe('ENROLLMENT_ENDED');
+    });
+
+    it('stay inside the institute, the branch and the office', async () => {
+      const at = await withFee();
+      const { body } = await give(at.accountant.cookie, at.enrollmentId);
+      const other = await withFee();
+      const branch = await post('branches', { name: 'North' }, at.cookie);
+      const northId = branch.body['id'] as string;
+      const north = await person(at.id, 'admin', [northId]);
+      for (const { cookie } of [other, north]) {
+        expect((await give(cookie, at.enrollmentId)).status).toBe(404);
+        expect((await decide(cookie, body.id, 'approve')).status).toBe(404);
+        expect((await list(cookie)).data).toEqual([]);
+      }
+      const teacher = await person(at.id, 'teacher');
+      const parent = await parentOf(at.id, at.studentId);
+      for (const { cookie } of [teacher, parent]) {
+        expect((await give(cookie, at.enrollmentId)).status).toBe(403);
+        expect((await decide(cookie, body.id, 'approve')).status).toBe(403);
+        expect(await list(cookie)).toMatchObject({ code: 'NOT_PERMITTED' });
+      }
+      expect((await list(at.accountant.cookie, '?status=pending')).data).toMatchObject([
+        { id: body.id, student: { name: 'Ali Raza' }, percent: 20 },
+      ]);
+      expect((await list(at.cookie, '?status=approved')).data).toEqual([]);
+      expect((await list(at.cookie, `?branch_id=${northId}`)).data).toEqual([]);
+      expect((await list(at.cookie, `?enrollment_id=${at.enrollmentId}`)).data).toHaveLength(1);
     });
   });
 }
