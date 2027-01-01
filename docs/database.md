@@ -90,6 +90,16 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected. An approved request makes "leave" of "absent" on its days, in lists that are saved later and in lists that are saved already, and no alert goes out. A student who was present or late stays so. The main guardian is told about a yes and a no (`leave.decided`), with consent for WhatsApp.
 
+## Fees
+
+`fee_plans` says what a course costs from a day on, and `fee_plan_items` what is charged once beside it (admission, exam, books). A plan is never changed: a new price is a new row with its own start, and the application has no right to change or remove one. A plan of a batch counts before the one of its course, then the latest start counts, then the one that was added last. `feeOn` in `packages/db` answers what an enrolment pays on a day. Use it for everything that charges a fee.
+
+`discounts` lowers the fee of one enrolment by an amount or a percentage, from its first to its last day. It does not touch admission, exam or books. Only an `approved` one counts: an owner's or admin's is approved at once, and an accountant's waits as `pending`. The application can write the decision and nothing else of a discount. `discountFits` refuses one that is more than the fee, together with the other approved ones, on any of its days. It needs the enrolment locked (`lockEnrollment`). If the fee falls later, `discountsOn` still never takes more than the fee.
+
+`installments` holds the parts of a course or semester fee, for one enrolment. They always add up to the whole fee before discounts, and `splitEvenly` gives the paisa that are left over to the first parts. A discount is taken off when the invoice of a part is made. Once a fee is split, its total stays, also when the price changes. Removing the split is possible while no part is paid. A part with `paid_at` can never be changed or removed; a trigger refuses it.
+
+`invoices` and `invoice_items` hold what is owed. Story 20 makes the invoices. An invoice copies the late fee and its first day from `lateFeeTerms` when it is made, so it has no late fee while the institute has no amount in its settings. The first day is the one after the due date and the grace days: due on the 10th with 5 grace days gives the 16th. `addLateFee` adds the line on or after that day, unless the invoice is paid or cancelled. The worker calls it every hour for the invoices of `findLateInvoices`, and a payment link must call it when it is opened. A unique index allows one late fee for each invoice, so calling it again adds nothing. The application can add lines and change the status of an invoice, and nothing else.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.

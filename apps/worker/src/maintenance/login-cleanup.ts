@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { deleteOldLoginData, PrismaClient } from '@ims/db';
 import { ClassPlanner } from './class-planner.js';
+import { LateFees } from './late-fees.js';
 
 const FIRST_RUN = 60_000;
 const EVERY = 60 * 60_000;
@@ -48,5 +49,5 @@ export class LoginCleanup implements OnApplicationBootstrap, BeforeApplicationSh
   }
 }
 
-@Module({ providers: [LoginCleanup, ClassPlanner] })
+@Module({ providers: [LoginCleanup, ClassPlanner, LateFees] })
 export class MaintenanceModule {}

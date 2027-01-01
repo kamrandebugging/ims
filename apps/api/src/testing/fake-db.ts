@@ -292,6 +292,17 @@ export class FakeDb {
     decidedAt: null,
     note: null,
   });
+  readonly feePlan = new Table({ batchId: null });
+  readonly feePlanItem = new Table();
+  readonly discount = new Table({
+    status: 'pending',
+    amountPaisa: null,
+    percent: null,
+    decidedBy: null,
+    decidedAt: null,
+    note: null,
+  });
+  readonly installment = new Table({ paidAt: null });
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',
     'enrollmentId',

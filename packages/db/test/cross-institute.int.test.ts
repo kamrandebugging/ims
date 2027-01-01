@@ -102,6 +102,29 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
     `INSERT INTO leave_requests (tenant_id, student_id, from_date, to_date, reason, requested_by)
      SELECT '${school}', s.id, d, d, 'Test', m.user_id
      FROM (SELECT date '2026-01-01' + (random() * 100000)::int AS d) x, students s, memberships m LIMIT 1`,
+  fee_plans: () =>
+    `INSERT INTO fee_plans (tenant_id, course_id, frequency, amount_paisa, starts_on, created_by)
+     SELECT '${school}', c.id, 'monthly', 250000, '2026-01-01', m.user_id
+     FROM courses c, memberships m LIMIT 1`,
+  fee_plan_items: () =>
+    `INSERT INTO fee_plan_items (tenant_id, fee_plan_id, kind, amount_paisa)
+     SELECT '${school}', p.id, 'books', 100 FROM fee_plans p LIMIT 1`,
+  discounts: () =>
+    `INSERT INTO discounts (tenant_id, branch_id, enrollment_id, kind, percent, reason, starts_on,
+       ends_on, requested_by)
+     SELECT '${school}', b.id, e.id, 'percent', 10, 'Test', '2026-01-01', '2026-12-31', m.user_id
+     FROM branches b, enrollments e, memberships m LIMIT 1`,
+  installments: () =>
+    `INSERT INTO installments (tenant_id, enrollment_id, due_date, amount_paisa)
+     SELECT '${school}', e.id, date '2026-01-01' + (random() * 100000)::int, 100
+     FROM enrollments e LIMIT 1`,
+  invoices: () =>
+    `INSERT INTO invoices (tenant_id, branch_id, enrollment_id, period, due_date)
+     SELECT '${school}', b.id, e.id, '2026-05-01', '2026-05-10'
+     FROM branches b, enrollments e LIMIT 1`,
+  invoice_items: () =>
+    `INSERT INTO invoice_items (tenant_id, invoice_id, kind, amount_paisa)
+     SELECT '${school}', i.id, 'fee', 100 FROM invoices i LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -129,6 +152,12 @@ const ONE_EACH = [
   'class_sessions',
   'attendance_records',
   'leave_requests',
+  'fee_plans',
+  'fee_plan_items',
+  'discounts',
+  'installments',
+  'invoices',
+  'invoice_items',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);
