@@ -4,7 +4,8 @@ import type { Prisma } from './generated/prisma/client.js';
 
 type Transaction = Prisma.TransactionClient;
 
-const OPEN = ['unpaid', 'partial', 'overdue'];
+/** The states of an invoice that still has something to pay. */
+export const OPEN_INVOICE = ['unpaid', 'partial', 'overdue'];
 
 /**
  * What a new invoice stores about its late fee. The fee counts after the due date and the
@@ -29,7 +30,7 @@ export async function findLateInvoices(
   const late = await tx.invoice.findMany({
     where: {
       tenantId,
-      status: { in: OPEN },
+      status: { in: OPEN_INVOICE },
       lateFeeFrom: { lte: new Date(day) },
       items: { none: { kind: 'late_fee' } },
     },
@@ -55,7 +56,7 @@ export async function addLateFee(
     where: {
       tenantId,
       id: invoiceId,
-      status: { in: OPEN },
+      status: { in: OPEN_INVOICE },
       lateFeeFrom: { lte: new Date(day) },
       items: { none: { kind: 'late_fee' } },
     },

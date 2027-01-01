@@ -108,6 +108,16 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 The worker looks every 10 minutes and starts one job for each institute and day (`jobs`, kind `invoice.generate`), from the invoice day on, when somebody needs an invoice. A unique index allows one a day. Students who join later in the month get their invoice in the first run of the next day, so the office has the day for discounts and installments. The run of the 1st also covers those who were added in the month before after its last run. Each invoice has its own transaction. If some fail, the queue tries the missing ones again. `jobs.result` says how many were made, skipped and failed. `POST /invoices/generate` starts a job at once, and `GET /invoices/jobs/:id` shows its progress.
 
+### Payments and receipts
+
+A row in `payments` is money that was received, and its `receipt_no` is unique in the institute. `payment_allocations` says how much went to each invoice, and the rest is a positive row in `advance_entries` with the `payment_id`. The parts and the advance are together exactly the payment. What is left to pay is always calculated from the lines, the advance and the allocations, and never stored.
+
+Nobody can edit or delete a payment, its allocations or an advance entry: the application has no right to it, and triggers stop every other database user. A mistake gets a reversal beside it. Only `receipt_file_id`, the PDF, is filled in once by the worker.
+
+Everything that moves money locks in one order: first the students (`lockStudents`), then invoices, then the numbers in `tenant_settings`.
+
+`idempotency_keys` holds the answer to each request with an `Idempotency-Key`. It is saved in the same transaction as the work, so a repeated request gets the same answer, and a failed one can be tried again.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.

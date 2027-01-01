@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { readEnv } from '../src/env.js';
 import { DocumentWorker } from '../src/files/unused-files.js';
 import { JobPublisher } from '../src/queue/job-publisher.js';
+import { PdfPrinter } from '../src/receipts/pdf-printer.js';
 
 const env = readEnv();
 // Its own database number, so the test never touches the jobs of a running app.
@@ -21,7 +22,7 @@ let worker: DocumentWorker;
 beforeAll(async () => {
   db = createPrismaClient(env.DATABASE_URL);
   await redis.flushdb();
-  worker = new DocumentWorker(db, redis, env);
+  worker = new DocumentWorker(db, redis, env, new PdfPrinter(env));
   worker.onApplicationBootstrap();
   await withInstitute(db, tenantId, (tx) =>
     tx.tenant.create({

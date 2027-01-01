@@ -29,6 +29,14 @@ export {
   monthBefore,
   monthOf,
 } from './invoices.js';
+export {
+  lockStudents,
+  type OpenInvoice,
+  openInvoices,
+  savePayment,
+  sharePayment,
+  type Shared,
+} from './payments.js';
 export { INVOICE_JOB, runsOf, startDailyInvoices, startInvoices } from './invoice-jobs.js';
 export { type Fee, feeOn } from './fees.js';
 export { nextStudentNo } from './student-no.js';

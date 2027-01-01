@@ -149,6 +149,7 @@ export class InvoicesService {
       orderBy: { id: 'asc' },
     });
     const advance = await tx.advanceEntry.findMany({ where: { tenantId, invoiceId: ids } });
+    const payments = await tx.paymentAllocation.findMany({ where: { tenantId, invoiceId: ids } });
     const enrollments = await tx.enrollment.findMany({
       where: { tenantId, id: { in: rows.map(({ enrollmentId }) => enrollmentId) } },
     });
@@ -163,6 +164,7 @@ export class InvoicesService {
       const own = items.filter(({ invoiceId }) => invoiceId === row.id);
       const total = sum(own);
       const used = -sum(advance.filter(({ invoiceId }) => invoiceId === row.id));
+      const paid = sum(payments.filter(({ invoiceId }) => invoiceId === row.id));
       return {
         items: own,
         invoice: {
@@ -173,7 +175,8 @@ export class InvoicesService {
           dueDate: dayOf(row.dueDate),
           totalPaisa: Number(total),
           advanceUsedPaisa: Number(used),
-          remainingPaisa: Number(total - used),
+          paidPaisa: Number(paid),
+          remainingPaisa: Number(total - used - paid),
           createdAt: row.createdAt.toISOString(),
         },
       };

@@ -1,0 +1,47 @@
+import { AppError, type ErrorStatus } from '@ims/server';
+
+const refusal = (status: ErrorStatus, code: string, title: string, detail: string) => () =>
+  new AppError({ status, code, title, detail });
+
+export const keyRequired = refusal(
+  400,
+  'IDEMPOTENCY_KEY_REQUIRED',
+  'Request not complete',
+  'Send an Idempotency-Key header with 8 to 100 letters, digits, dots, colons or dashes.',
+);
+export const keyReused = refusal(
+  422,
+  'IDEMPOTENCY_KEY_REUSED',
+  'This form was sent before',
+  'The same key was used for a different request. Open the form again.',
+);
+export const notOneFamily = refusal(
+  422,
+  'NOT_ONE_FAMILY',
+  'Not one family',
+  'One payment can be for children who have a guardian in common.',
+);
+export const invoiceNotOpen = refusal(
+  409,
+  'INVOICE_NOT_OPEN',
+  'Nothing to pay on this invoice',
+  'A chosen invoice is paid already or belongs to another student. Load the page again.',
+);
+export const chooseInvoice = refusal(
+  422,
+  'CHOOSE_INVOICE',
+  'Choose an invoice',
+  'Your institute wants staff to choose which invoice is paid first.',
+);
+export const paidOnRefused = refusal(
+  422,
+  'PAID_ON_REFUSED',
+  'Date not accepted',
+  'The money was taken today or in the last 31 days.',
+);
+export const receiptNotReady = refusal(
+  409,
+  'RECEIPT_NOT_READY',
+  'The receipt is being made',
+  'The PDF is ready in a few seconds. Please try again.',
+);

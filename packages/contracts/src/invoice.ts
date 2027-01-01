@@ -40,6 +40,8 @@ export const invoiceSchema = z.object({
   totalPaisa: z.number().int(),
   /** Paid from the advance balance of the student. */
   advanceUsedPaisa: z.number().int(),
+  /** Paid with payments. */
+  paidPaisa: z.number().int(),
   remainingPaisa: z.number().int(),
   createdAt: z.iso.datetime(),
 });
