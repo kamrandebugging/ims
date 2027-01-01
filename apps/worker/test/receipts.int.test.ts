@@ -40,7 +40,8 @@ afterAll(async () => {
   await queue.close();
   redis.disconnect();
   await db.$disconnect();
-});
+  // The browser also has to stop.
+}, 30_000);
 
 /** A student with an Urdu name owes Rs 5,000 and pays Rs 6,200.50. */
 const takeCash = () =>
