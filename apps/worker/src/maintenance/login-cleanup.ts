@@ -9,6 +9,7 @@ import {
 import { deleteOldLoginData, PrismaClient } from '@ims/db';
 import { ClassPlanner } from './class-planner.js';
 import { LateFees } from './late-fees.js';
+import { MoneyChecks } from './money-checks.js';
 import { MissingReceipts } from './missing-receipts.js';
 
 const FIRST_RUN = 60_000;
@@ -50,5 +51,5 @@ export class LoginCleanup implements OnApplicationBootstrap, BeforeApplicationSh
   }
 }
 
-@Module({ providers: [LoginCleanup, ClassPlanner, LateFees, MissingReceipts] })
+@Module({ providers: [LoginCleanup, ClassPlanner, LateFees, MissingReceipts, MoneyChecks] })
 export class MaintenanceModule {}
