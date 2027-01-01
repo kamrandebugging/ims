@@ -11,11 +11,20 @@ import {
   type JobStarted,
   today,
 } from '@ims/contracts';
-import { INVOICE_JOB, type Prisma, PrismaClient, startInvoices, withInstitute } from '@ims/db';
+import {
+  INVOICE_JOB,
+  lockStudents,
+  type Prisma,
+  PrismaClient,
+  setFine,
+  startInvoices,
+  withInstitute,
+} from '@ims/db';
 import { AuditTrail } from '../academics/audit-trail.js';
-import { assertAllBranches, branchScope, canSee } from '../access/branch-scope.js';
+import { assertAllBranches, assertInBranch, branchScope, canSee } from '../access/branch-scope.js';
 import { notFound } from '../auth/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
+import { fineBelowPaid, invoiceClosed } from './errors.js';
 import { visibleStudents } from '../students/own-students.js';
 
 type Transaction = Prisma.TransactionClient;
@@ -58,14 +67,46 @@ export class InvoicesService {
 
   get(principal: Principal, access: RequestAccess, id: string): Promise<InvoiceDetail> {
     const { tenantId } = principal;
+    return withInstitute(this.db, tenantId, (tx) => this.detail(tx, principal, access, id));
+  }
+
+  /** The fine is the amount that the owner typed. Zero takes it away. */
+  setFine(
+    principal: Principal,
+    access: RequestAccess,
+    id: string,
+    amountPaisa: number,
+  ): Promise<InvoiceDetail> {
+    const { tenantId } = principal;
     return withInstitute(this.db, tenantId, async (tx) => {
-      const visible = await this.visible(tx, principal, access, {});
-      const row = await tx.invoice.findFirst({ where: { ...visible, id } });
-      if (!row) throw notFound();
-      const [one] = await this.shown(tx, tenantId, [row]);
-      const lines = await this.explained(tx, tenantId, access, one!.items);
-      return invoiceDetailSchema.parse({ ...one!.invoice, lines });
+      const where = { tenantId, id };
+      const { enrollmentId } = assertInBranch(access, await tx.invoice.findFirst({ where }));
+      const enrollment = await tx.enrollment.findFirst({ where: { tenantId, id: enrollmentId } });
+      await lockStudents(tx, [enrollment!.studentId]);
+      const answer = await setFine(tx, tenantId, id, BigInt(amountPaisa));
+      if (answer.outcome !== 'set') {
+        throw answer.outcome === 'closed' ? invoiceClosed() : fineBelowPaid();
+      }
+      const before = { finePaisa: Number(answer.beforePaisa) };
+      const after = { finePaisa: amountPaisa };
+      await this.audit.record(tx, principal, 'invoice.set_fine', id, after, before);
+      return this.detail(tx, principal, access, id);
     });
+  }
+
+  private async detail(
+    tx: Transaction,
+    principal: Principal,
+    access: RequestAccess,
+    id: string,
+  ): Promise<InvoiceDetail> {
+    const { tenantId } = principal;
+    const visible = await this.visible(tx, principal, access, {});
+    const row = await tx.invoice.findFirst({ where: { ...visible, id } });
+    if (!row) throw notFound();
+    const [one] = await this.shown(tx, tenantId, [row]);
+    const lines = await this.explained(tx, tenantId, access, one!.items);
+    return invoiceDetailSchema.parse({ ...one!.invoice, lines });
   }
 
   generate(
@@ -197,7 +238,10 @@ export class InvoicesService {
     const parts = await tx.installment.findMany({
       where: { tenantId, id: { in: idsOf('installmentId') } },
     });
-    return items.map(({ kind, amountPaisa, percent, discountId, installmentId }) => {
+    const fines = items.filter(({ kind }) => kind === 'late_fee');
+    const fine = sum(fines);
+    const rest = items.filter(({ kind }) => kind !== 'late_fee');
+    const lines = rest.map(({ kind, amountPaisa, percent, discountId, installmentId }) => {
       const discount = discounts.find(({ id }) => id === discountId);
       const part = parts.find(({ id }) => id === installmentId);
       const reason =
@@ -208,5 +252,8 @@ export class InvoicesService {
         null;
       return { kind, amountPaisa: Number(amountPaisa), reason };
     });
+    // The owner can change a fine. Everybody sees one line with the amount of now.
+    if (fine === 0n) return lines;
+    return [...lines, { kind: 'late_fee', amountPaisa: Number(fine), reason: null }];
   }
 }

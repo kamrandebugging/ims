@@ -1,10 +1,12 @@
 import { dayOf } from '@ims/contracts';
-import { addLateFee, OPEN_INVOICE } from './late-fees.js';
 import { postEntries } from './ledger.js';
 import { addOutboxEvent } from './outbox.js';
 import type { Prisma } from './generated/prisma/client.js';
 
 type Transaction = Prisma.TransactionClient;
+
+/** The states of an invoice that still has something to pay. */
+export const OPEN_INVOICE = ['unpaid', 'partial', 'overdue'];
 
 /** An invoice that still has something to pay. In paisa. */
 export interface OpenInvoice {
@@ -48,15 +50,11 @@ export async function remainingOf(
   return left;
 }
 
-/**
- * The unpaid invoices of some students, the oldest due date first. With a day, the late fee
- * that is due by then is added first, so nobody pays too little. Lock the students for that.
- */
+/** The unpaid invoices of some students, the oldest due date first. */
 export async function openInvoices(
   tx: Transaction,
   tenantId: string,
   studentIds: readonly string[],
-  lateFeesUntil?: string,
 ): Promise<OpenInvoice[]> {
   const enrollments = await tx.enrollment.findMany({
     where: { tenantId, studentId: { in: [...studentIds] } },
@@ -69,11 +67,6 @@ export async function openInvoices(
       status: { in: OPEN_INVOICE },
     },
   });
-  if (lateFeesUntil) {
-    for (const { id } of [...rows].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-      await addLateFee(tx, tenantId, id, lateFeesUntil);
-    }
-  }
   const left = await remainingOf(
     tx,
     tenantId,

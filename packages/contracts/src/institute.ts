@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { INSTITUTE_TYPES } from './signup.js';
 
 /** Money is a whole number of paisa: Rs 200 is 20000. */
-const LATE_FEE_MAX_PAISA = 10_000_000;
+export const LATE_FEE_MAX_PAISA = 10_000_000;
 
 /** 28 at most, so that every month has the day. */
 const dayOfMonth = z.number().int().min(1).max(28);
@@ -12,9 +12,15 @@ const editableSettings = {
   invoiceDay: dayOfMonth,
   /** In the same month, so not before the invoice day. */
   dueDay: dayOfMonth,
-  graceDays: z.number().int().min(0).max(60),
-  /** One amount for each invoice after the grace days. Null: no late fee. */
-  lateFeePaisa: z.number().int().min(1).max(LATE_FEE_MAX_PAISA).nullable(),
+  /** Both have no effect any more: only the owner adds a fine, on PUT /invoices/:id/fine. */
+  graceDays: z.number().int().min(0).max(60).meta({ deprecated: true }),
+  lateFeePaisa: z
+    .number()
+    .int()
+    .min(1)
+    .max(LATE_FEE_MAX_PAISA)
+    .nullable()
+    .meta({ deprecated: true }),
   /** Someone who joins up to this day pays the full month. */
   fullFeeUntilDay: dayOfMonth,
   /** The part of the fee for joining later in the month. */

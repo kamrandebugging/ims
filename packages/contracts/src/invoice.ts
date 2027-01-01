@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LATE_FEE_MAX_PAISA } from './institute.js';
 import { listQuerySchema } from './list-query.js';
 import { branchQuerySchema } from './permissions.js';
 import { JOB_STATUSES } from './student-import.js';
@@ -6,12 +7,18 @@ import { JOB_STATUSES } from './student-import.js';
 /** Shapes of the invoice endpoints. Money is a whole number of paisa. */
 
 export const INVOICE_STATUSES = ['unpaid', 'partial', 'paid', 'overdue', 'cancelled'] as const;
+/** late_fee is a fine. Only the owner adds one, and never the system. */
 export const INVOICE_LINES = ['fee', 'admission', 'exam', 'books', 'discount', 'late_fee'] as const;
 
 /** Makes the invoices that are missing for the month of today. */
 export const generateInvoicesSchema = z.strictObject({
   /** Without it: every branch, for people who see all of them. */
   branchId: z.uuid().optional(),
+});
+
+/** The whole fine of an unpaid invoice. Zero takes it away. */
+export const setFineSchema = z.strictObject({
+  amountPaisa: z.number().int().min(0).max(LATE_FEE_MAX_PAISA),
 });
 
 export const invoiceListQuerySchema = listQuerySchema.extend({
@@ -95,6 +102,7 @@ export const invoiceJobSchema = z.object({
 });
 
 export type GenerateInvoices = z.infer<typeof generateInvoicesSchema>;
+export type SetFine = z.infer<typeof setFineSchema>;
 export type Invoice = z.infer<typeof invoiceSchema>;
 export type InvoiceDetail = z.infer<typeof invoiceDetailSchema>;
 export type InvoiceJob = z.infer<typeof invoiceJobSchema>;

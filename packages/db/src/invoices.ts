@@ -3,7 +3,6 @@ import { recordAudit } from './audit.js';
 import { discountsOn, lockEnrollment } from './discounts.js';
 import { feeOn } from './fees.js';
 import type { Prisma } from './generated/prisma/client.js';
-import { lateFeeTerms } from './late-fees.js';
 import { postEntries } from './ledger.js';
 
 type Transaction = Prisma.TransactionClient;
@@ -212,7 +211,6 @@ export async function createInvoice(
       dueDate: new Date(dueDate),
       status,
       jobId: jobId ?? null,
-      ...lateFeeTerms(settings, dueDate),
     },
   });
   await tx.invoiceItem.createMany({

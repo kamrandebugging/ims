@@ -109,7 +109,7 @@ model TenantSettings {
   invoiceDay      Int      @default(1) @map("invoice_day")
   dueDay          Int      @default(10) @map("due_day")
   graceDays       Int      @default(5) @map("grace_days")
-  // In paisa. Empty: no late fee.
+  // Both are not used any more: only the owner adds a fine. Remove them in a later release.
   lateFeePaisa    BigInt?  @map("late_fee_paisa")
   fullFeeUntilDay Int      @default(15) @map("full_fee_until_day")
   lateJoinPercent Int      @default(50) @map("late_join_percent")
@@ -1122,7 +1122,7 @@ model Invoice {
   dueDate      DateTime   @map("due_date") @db.Date
   // unpaid, partial, paid, overdue or cancelled.
   status       String     @default("unpaid")
-  // The late fee and the first day it is charged. Both empty: no late fee.
+  // Not used any more, and empty in new invoices. Remove them in a later release.
   lateFeePaisa BigInt?    @map("late_fee_paisa")
   lateFeeFrom  DateTime?  @map("late_fee_from") @db.Date
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1148,7 +1148,8 @@ model InvoiceItem {
   tenant        Tenant       @relation(fields: [tenantId], references: [id])
   invoiceId     String       @map("invoice_id") @db.Uuid
   invoice       Invoice      @relation(fields: [tenantId, invoiceId], references: [tenantId, id])
-  // fee, admission, exam, books, discount or late_fee. One late fee for each invoice.
+  // fee, admission, exam, books, discount or late_fee. late_fee is a fine of the owner:
+  // its lines together are the amount.
   kind          String
   // Below zero for a discount.
   amountPaisa   BigInt       @map("amount_paisa")

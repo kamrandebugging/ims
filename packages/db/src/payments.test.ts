@@ -121,15 +121,13 @@ describe('the unpaid invoices', () => {
   };
 
   it('come the oldest first, with what is left to pay', async () => {
-    const { tx, locked } = setUp();
-    const found = await openInvoices(tx, tenantId, ['s1'], '2026-06-20');
+    const { tx } = setUp();
+    const found = await openInvoices(tx, tenantId, ['s1']);
     expect(found.map(({ id, remainingPaisa }) => [id, remainingPaisa])).toEqual([
       ['a', 300n],
       ['c', 50n],
       ['b', 50n],
     ]);
-    // Each one is checked for a late fee, always in the same order.
-    expect(locked).toEqual(['a', 'b', 'c']);
   });
 
   it('are locked by student in one order', async () => {
