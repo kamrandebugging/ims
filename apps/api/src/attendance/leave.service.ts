@@ -189,7 +189,29 @@ export class LeaveService {
       const verb = status === 'approved' ? 'approve' : 'reject';
       await this.audit.record(tx, principal, `leave_request.${verb}`, id, { status, note });
       const row = await tx.leaveRequest.findFirst({ where: { tenantId, id } });
+      await this.tellGuardian(tx, tenantId, student.name, row!);
       return (await this.shown(tx, tenantId, [row!]))[0]!;
+    });
+  }
+
+  /** The decision goes to the main guardian, like every message only with consent. */
+  private async tellGuardian(
+    tx: Transaction,
+    tenantId: string,
+    studentName: string,
+    { studentId, status, note, ...row }: Row,
+  ): Promise<void> {
+    const link = await tx.studentGuardian.findFirst({
+      where: { tenantId, studentId, isMain: true },
+    });
+    const guardian =
+      link && (await tx.guardian.findFirst({ where: { tenantId, id: link.guardianId } }));
+    if (!guardian?.whatsappConsentedAt) return;
+    const dates = { fromDate: dayOf(row.fromDate), toDate: dayOf(row.toDate) };
+    await queueMessage(tx, this.keys, tenantId, 'leave.decided', {
+      to: { phone: guardian.phone },
+      template: status === 'approved' ? 'leave_approved' : 'leave_rejected',
+      values: { studentName, ...dates, ...(note && { note }) },
     });
   }
 
