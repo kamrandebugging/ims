@@ -96,6 +96,8 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `discounts` lowers the fee of one enrolment by an amount or a percentage, from its first to its last day. It does not touch admission, exam or books. Only an `approved` one counts: an owner's or admin's is approved at once, and an accountant's waits as `pending`. The application can write the decision and nothing else of a discount. `discountFits` refuses one that is more than the fee, together with the other approved ones, on any of its days. It needs the enrolment locked (`lockEnrollment`). If the fee falls later, `discountsOn` still never takes more than the fee.
 
+`installments` holds the parts of a course or semester fee, for one enrolment. They always add up to the whole fee before discounts, and `splitEvenly` gives the paisa that are left over to the first parts. A discount is taken off when the invoice of a part is made. Once a fee is split, its total stays, also when the price changes. Removing the split is possible while no part is paid. A part with `paid_at` can never be changed or removed; a trigger refuses it.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.

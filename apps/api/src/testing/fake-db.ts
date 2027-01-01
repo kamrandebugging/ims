@@ -302,6 +302,7 @@ export class FakeDb {
     decidedAt: null,
     note: null,
   });
+  readonly installment = new Table({ paidAt: null });
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',
     'enrollmentId',

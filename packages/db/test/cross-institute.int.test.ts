@@ -114,6 +114,10 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
        ends_on, requested_by)
      SELECT '${school}', b.id, e.id, 'percent', 10, 'Test', '2026-01-01', '2026-12-31', m.user_id
      FROM branches b, enrollments e, memberships m LIMIT 1`,
+  installments: () =>
+    `INSERT INTO installments (tenant_id, enrollment_id, due_date, amount_paisa)
+     SELECT '${school}', e.id, date '2026-01-01' + (random() * 100000)::int, 100
+     FROM enrollments e LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -144,6 +148,7 @@ const ONE_EACH = [
   'fee_plans',
   'fee_plan_items',
   'discounts',
+  'installments',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

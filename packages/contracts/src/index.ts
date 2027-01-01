@@ -392,3 +392,10 @@ export {
   type DiscountListQuery,
   type RejectDiscount,
 } from './discount.js';
+export {
+  installmentsSchema,
+  MAX_INSTALLMENTS,
+  setInstallmentsSchema,
+  type Installments,
+  type SetInstallments,
+} from './installment.js';

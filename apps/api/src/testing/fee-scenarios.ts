@@ -4,6 +4,7 @@ import type {
   Enrollment,
   FeePlan,
   FeePlanList,
+  Installments,
   StudentFee,
 } from '@ims/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -398,6 +399,168 @@ export function discountScenarios(world: InstituteWorld): void {
       expect((await list(at.cookie, '?status=approved')).data).toEqual([]);
       expect((await list(at.cookie, `?branch_id=${northId}`)).data).toEqual([]);
       expect((await list(at.cookie, `?enrollment_id=${at.enrollmentId}`)).data).toHaveLength(1);
+    });
+  });
+}
+
+export function installmentScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const { classroom, addPlan, parentOf, person, post, put, get, inDatabase } = feeClient(world);
+
+  /** A student whose course costs Rs 10,000. */
+  const withFee = async (amountPaisa = 1_000_000, frequency = 'course') => {
+    const at = await classroom();
+    await addPlan(at.cookie, { courseId: at.courseId, amountPaisa, frequency });
+    return at;
+  };
+  const due = (...days: number[]) => days.map((day) => ({ dueDate: daysFromNow(day) }));
+  const split = async (cookie: string, id: string, parts: object[]) => {
+    const { status, body } = await put(`enrollments/${id}/installments`, { parts }, cookie);
+    return { status, body: body as unknown as Installments & { code?: string } };
+  };
+  const read = async (cookie: string, id: string) => {
+    const answer = await get(`enrollments/${id}/installments`, cookie);
+    return { status: answer.status, body: answer.body as Installments };
+  };
+  const amounts = ({ body }: { body: Installments }) => body.parts.map((p) => p.amountPaisa);
+  /** As story 21 will do when the money arrives. */
+  const pay = (tenantId: string, id: string) =>
+    inDatabase(tenantId, (tx) =>
+      tx.installment.updateMany({ where: { tenantId, id }, data: { paidAt: new Date() } }),
+    );
+
+  describe('installments', () => {
+    it('add up to the exact fee when it cannot be divided', async () => {
+      const at = await withFee();
+      const { status, body } = await split(at.cookie, at.enrollmentId, due(60, 0, 30));
+      expect(status).toBe(200);
+      expect(body).toMatchObject({
+        totalPaisa: 1_000_000,
+        paidPaisa: 0,
+        remainingPaisa: 1_000_000,
+        parts: [
+          { number: 1, dueDate: daysFromNow(0), amountPaisa: 333_334, status: 'unpaid' },
+          { number: 2, dueDate: daysFromNow(30), amountPaisa: 333_333 },
+          { number: 3, dueDate: daysFromNow(60), amountPaisa: 333_333 },
+        ],
+      });
+      expect((await read(at.cookie, at.enrollmentId)).body).toEqual(body);
+      expect((await world.auditRows(at.id)).at(-1)).toMatchObject({
+        action: 'enrollment.set_installments',
+        recordId: at.enrollmentId,
+      });
+    });
+
+    it('take own amounts only when they add up', async () => {
+      const { cookie, enrollmentId } = await withFee();
+      const parts = (...all: number[]) =>
+        due(...all.map((_, i) => i * 30)).map((p, i) => ({ ...p, amountPaisa: all[i] }));
+      const wrong = await split(cookie, enrollmentId, parts(500_000, 499_999));
+      expect(wrong).toMatchObject({ status: 422, body: { code: 'WRONG_TOTAL' } });
+      expect((await read(cookie, enrollmentId)).body.parts).toEqual([]);
+      expect(amounts(await split(cookie, enrollmentId, parts(700_000, 300_000)))).toEqual([
+        700_000, 300_000,
+      ]);
+    });
+
+    it('show what is paid, and never change a paid part', async () => {
+      const at = await withFee();
+      const { cookie, enrollmentId } = at;
+      const first = (await split(cookie, enrollmentId, due(0, 30, 60))).body.parts[0]!;
+      await pay(at.id, first.id);
+      expect((await read(cookie, enrollmentId)).body).toMatchObject({
+        paidPaisa: 333_334,
+        remainingPaisa: 666_666,
+        parts: [{ status: 'paid' }, { status: 'unpaid' }, { status: 'unpaid' }],
+      });
+      const paid = { dueDate: first.dueDate };
+      for (const parts of [
+        [],
+        due(30, 60),
+        [
+          { ...paid, amountPaisa: 400_000 },
+          { ...due(30)[0], amountPaisa: 600_000 },
+        ],
+      ]) {
+        expect((await split(cookie, enrollmentId, parts)).body.code).toBe('INSTALLMENT_PAID');
+      }
+      // The rest can be split again, and the sum stays.
+      const again = await split(cookie, enrollmentId, [paid, ...due(20, 40, 50, 70)]);
+      expect(again.body.parts[0]).toMatchObject({ id: first.id, status: 'paid' });
+      expect(amounts(again)).toEqual([333_334, 166_667, 166_667, 166_666, 166_666]);
+      expect(again.body.totalPaisa).toBe(1_000_000);
+    });
+
+    it('keep the total when the price changes, until the split is removed', async () => {
+      const { cookie, enrollmentId, courseId } = await withFee();
+      await split(cookie, enrollmentId, due(0, 30));
+      await addPlan(cookie, { courseId, amountPaisa: 2_000_000, startsOn: daysFromNow(0) });
+      expect((await split(cookie, enrollmentId, due(0, 40))).body.totalPaisa).toBe(1_000_000);
+      expect((await split(cookie, enrollmentId, [])).body).toMatchObject({
+        totalPaisa: 0,
+        parts: [],
+      });
+      expect((await split(cookie, enrollmentId, due(0, 40))).body.totalPaisa).toBe(2_000_000);
+    });
+
+    it('are for a course or semester fee only', async () => {
+      const code = async (at: { cookie: string; enrollmentId: string }) =>
+        (await split(at.cookie, at.enrollmentId, due(0, 30))).body.code;
+      expect(await code(await withFee(5_000, 'monthly'))).toBe('NOT_FOR_MONTHLY');
+      expect(await code(await withFee(5_000, 'semester'))).toBeUndefined();
+      expect(await code(await classroom())).toBe('NO_FEE_PLAN');
+      // One paisa cannot be two parts.
+      expect(await code(await withFee(1))).toBe('WRONG_TOTAL');
+    });
+
+    it('refuse a wrong list', async () => {
+      const { cookie, enrollmentId } = await withFee();
+      for (const parts of [
+        due(0),
+        due(5, 5),
+        [{ dueDate: daysFromNow(0), amountPaisa: 1_000_000 }, ...due(5)],
+        due(...Array.from({ length: 25 }, (_, i) => i)),
+      ]) {
+        expect((await split(cookie, enrollmentId, parts)).status).toBe(400);
+      }
+      expect((await split(cookie, enrollmentId, due(-51, 5))).body.code).toBe('INSTALLMENT_DATES');
+      await post(`enrollments/${enrollmentId}/leave`, { reason: 'Moved away' }, cookie);
+      expect((await split(cookie, enrollmentId, due(0, 5))).body.code).toBe('ENROLLMENT_ENDED');
+    });
+
+    it('are set by the office and seen by the parents of the child', async () => {
+      const at = await withFee();
+      await split(at.cookie, at.enrollmentId, due(0, 30));
+      const branch = await post('branches', { name: 'North' }, at.cookie);
+      const people = {
+        accountant: await person(at.id, 'accountant'),
+        teacher: await person(at.id, 'teacher'),
+        parent: await parentOf(at.id, at.studentId),
+        stranger: await person(at.id, 'parent'),
+        north: await person(at.id, 'admin', [branch.body['id'] as string]),
+        otherOwner: await classroom(),
+      };
+      const answers: Record<string, number[]> = {};
+      for (const [name, { cookie }] of Object.entries(people)) {
+        answers[name] = [
+          (await read(cookie, at.enrollmentId)).status,
+          (await split(cookie, at.enrollmentId, due(0, 9))).status,
+        ];
+      }
+      expect(answers).toEqual({
+        accountant: [200, 403],
+        teacher: [403, 403],
+        parent: [200, 403],
+        stranger: [404, 403],
+        north: [404, 404],
+        otherOwner: [404, 404],
+      });
+      await world.setFeature(at.id, 'installments', false);
+      expect((await split(at.cookie, at.enrollmentId, due(0, 9))).body.code).toBe(
+        'FEATURE_DISABLED',
+      );
     });
   });
 }

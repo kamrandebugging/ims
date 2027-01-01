@@ -27,3 +27,30 @@ export const discountDecided = refusal(
   'Already decided',
   'Somebody has approved or rejected this discount already. Load the page again.',
 );
+
+export const notForMonthly = refusal(
+  422,
+  'NOT_FOR_MONTHLY',
+  'A monthly fee has no installments',
+  'Only the fee of a course or a semester can be paid in parts.',
+);
+export const installmentPaid = refusal(
+  409,
+  'INSTALLMENT_PAID',
+  'A part is paid already',
+  'A paid part keeps its date and amount. Change only the other parts.',
+);
+export const installmentDates = refusal(
+  422,
+  'INSTALLMENT_DATES',
+  'Dates not accepted',
+  'A part cannot be due before the student joined.',
+);
+/** Names the amount, so that the office can correct the parts. */
+export const wrongTotal = (totalPaisa: bigint) =>
+  new AppError({
+    status: 422,
+    code: 'WRONG_TOTAL',
+    title: 'The parts do not add up',
+    detail: `The parts must add up to ${totalPaisa} paisa, and each must have an amount.`,
+  });

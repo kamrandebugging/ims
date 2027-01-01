@@ -82,6 +82,7 @@ model Tenant {
   feePlans          FeePlan[]
   feePlanItems      FeePlanItem[]
   discounts         Discount[]
+  installments      Installment[]
 
   @@map("tenants")
 }
@@ -765,21 +766,22 @@ model Batch {
 
 // A student in a batch.
 model Enrollment {
-  id         String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  tenantId   String             @map("tenant_id") @db.Uuid
-  tenant     Tenant             @relation(fields: [tenantId], references: [id])
-  studentId  String             @map("student_id") @db.Uuid
-  student    Student            @relation(fields: [tenantId, studentId], references: [tenantId, id])
-  batchId    String             @map("batch_id") @db.Uuid
-  batch      Batch              @relation(fields: [tenantId, batchId], references: [tenantId, id])
+  id           String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId     String             @map("tenant_id") @db.Uuid
+  tenant       Tenant             @relation(fields: [tenantId], references: [id])
+  studentId    String             @map("student_id") @db.Uuid
+  student      Student            @relation(fields: [tenantId, studentId], references: [tenantId, id])
+  batchId      String             @map("batch_id") @db.Uuid
+  batch        Batch              @relation(fields: [tenantId, batchId], references: [tenantId, id])
   // active, transferred or left. Attendance and fees keep the enrolment they began with.
-  status     String             @default("active")
-  startedOn  DateTime           @map("started_on") @db.Date
-  endedOn    DateTime?          @map("ended_on") @db.Date
-  reason     String?
-  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  attendance AttendanceRecord[]
-  discounts  Discount[]
+  status       String             @default("active")
+  startedOn    DateTime           @map("started_on") @db.Date
+  endedOn      DateTime?          @map("ended_on") @db.Date
+  reason       String?
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  attendance   AttendanceRecord[]
+  discounts    Discount[]
+  installments Installment[]
 
   @@unique([tenantId, id])
   @@index([tenantId, batchId, status])
@@ -1041,4 +1043,23 @@ model Discount {
   @@index([tenantId, enrollmentId])
   @@index([tenantId, status, id])
   @@map("discounts")
+}
+
+// One part of a course or semester fee. The parts of an enrolment add up to the whole fee,
+// before discounts.
+model Installment {
+  id           String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  tenant       Tenant     @relation(fields: [tenantId], references: [id])
+  enrollmentId String     @map("enrollment_id") @db.Uuid
+  enrollment   Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id])
+  dueDate      DateTime   @map("due_date") @db.Date
+  amountPaisa  BigInt     @map("amount_paisa")
+  // Set when the part is paid in full. From then on it cannot change.
+  paidAt       DateTime?  @map("paid_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, enrollmentId, dueDate])
+  @@map("installments")
 }

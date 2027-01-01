@@ -86,4 +86,24 @@ describe('fee rules in the database', () => {
       }
     });
   });
+
+  it('keep a paid installment as it was', async () => {
+    await inClassroom(async (tx, { tenantId, enrollmentId }) => {
+      const part = { tenantId, enrollmentId, amountPaisa: 100n };
+      const [first, second] = [new Date('2026-05-01'), new Date('2026-06-01')];
+      const paid = await tx.installment.create({ data: { ...part, dueDate: first } });
+      await tx.installment.create({ data: { ...part, dueDate: second } });
+      await tx.installment.update({ where: { id: paid.id }, data: { paidAt: new Date() } });
+      await refused(tx, 'UPDATE installments SET amount_paisa = 1', /permission denied/);
+      await refused(tx, 'DELETE FROM installments', /paid installment/);
+      await tx.$executeRawUnsafe('DELETE FROM installments WHERE paid_at IS NULL');
+      expect(await tx.installment.findMany()).toMatchObject([{ id: paid.id, amountPaisa: 100n }]);
+      await refused(
+        tx,
+        `INSERT INTO installments (tenant_id, enrollment_id, due_date, amount_paisa)
+         VALUES ('${tenantId}', '${enrollmentId}', '2026-05-01', 5)`,
+        /installments_tenant_id_enrollment_id_due_date_key|already exists/,
+      );
+    });
+  });
 });
