@@ -62,6 +62,8 @@ export function admissionClient(world: InstituteWorld) {
   };
   const reject = (cookie: string, id: string, reason = 'No free place') =>
     client.post(`applications/${id}/reject`, { reason }, cookie);
+  const reopen = (cookie: string, id: string, reason = 'A place is free now') =>
+    client.post(`applications/${id}/reopen`, { reason }, cookie);
   const people = (tenantId: string) =>
     inDatabase(tenantId, async (tx) => {
       const page = { where: { tenantId }, orderBy: { id: 'asc' as const } };
@@ -84,6 +86,7 @@ export function admissionClient(world: InstituteWorld) {
     enter,
     approve,
     reject,
+    reopen,
     people,
     inDatabase,
     stored,
@@ -497,6 +500,7 @@ export function decisionScenarios(world: InstituteWorld): void {
     enter,
     approve,
     reject,
+    reopen,
     people,
     owner,
     member,
@@ -625,7 +629,7 @@ export function decisionScenarios(world: InstituteWorld): void {
       expect(body.student.studentNo).toBe('A-0001');
     });
 
-    it('to reject needs a reason, keeps it, and is final', async () => {
+    it('to reject needs a reason, and keeps it', async () => {
       const { id, branchId, cookie } = await owner();
       const application = (await enter(cookie, branchId)).body;
       expect((await reject(cookie, application.id, ' ')).status).toBe(400);
@@ -649,6 +653,36 @@ export function decisionScenarios(world: InstituteWorld): void {
       expect((await people(id)).students).toHaveLength(1);
     });
 
+    it('to reject can be taken back with a reason, and the history keeps both', async () => {
+      const { id, branchId, cookie } = await owner();
+      const application = (await enter(cookie, branchId)).body;
+      const early = await reopen(cookie, application.id);
+      expect(early).toMatchObject({ status: 409, body: { code: 'NOT_REJECTED' } });
+      await reject(cookie, application.id);
+      expect((await reopen(cookie, application.id, ' ')).status).toBe(400);
+
+      const both = await Promise.all([
+        reopen(cookie, application.id),
+        reopen(cookie, application.id),
+      ]);
+      expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+      expect(await seen(cookie, application.id)).toMatchObject({ status: 'new', decision: null });
+      const opened = (await world.auditRows(id)).filter(
+        ({ action }) => action === 'application.reopen',
+      );
+      expect(opened).toMatchObject([
+        {
+          oldValue: { status: 'rejected', reason: 'No free place' },
+          newValue: { status: 'new', reason: 'A place is free now' },
+        },
+      ]);
+
+      // Now it can be approved. That made a student, so it is final.
+      expect((await approve(cookie, application.id)).status).toBe(200);
+      expect((await reopen(cookie, application.id)).status).toBe(409);
+      expect((await people(id)).students).toHaveLength(1);
+    });
+
     it('is made only by those who manage this branch', async () => {
       const boss = await owner();
       const application = (await enter(boss.cookie, boss.branchId)).body;
@@ -662,6 +696,7 @@ export function decisionScenarios(world: InstituteWorld): void {
       for (const [cookie, expected] of cases) {
         expect((await approve(cookie, application.id)).status).toBe(expected);
         expect((await reject(cookie, application.id)).status).toBe(expected);
+        expect((await reopen(cookie, application.id)).status).toBe(expected);
       }
       const admin = await member(boss.id, 'admin', [boss.branchId]);
       expect((await approve(admin, application.id)).status).toBe(200);

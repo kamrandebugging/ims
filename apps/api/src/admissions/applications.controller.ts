@@ -25,6 +25,9 @@ import {
   officeApplicationSchema,
   type RejectApplication,
   rejectApplicationSchema,
+  type ReopenApplication,
+  reopenApplicationSchema,
+  reopenedApplicationSchema,
   rejectedApplicationSchema,
   uploadLinkSchema,
 } from '@ims/contracts';
@@ -130,5 +133,18 @@ export class ApplicationsController {
   ) {
     await this.decisions.reject(principal, access, id, body);
     return { status: 'rejected' as const };
+  }
+
+  @Post(':id/reopen')
+  @HttpCode(200)
+  @ApiOkResponse({ standardSchema: reopenedApplicationSchema })
+  async reopen(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @Body({ schema: reopenApplicationSchema }) body: ReopenApplication,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    await this.decisions.reopen(principal, access, id, body);
+    return { status: 'new' as const };
   }
 }

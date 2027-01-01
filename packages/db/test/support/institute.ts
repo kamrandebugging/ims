@@ -27,11 +27,15 @@ export async function inRollback(
   work: (tx: Prisma.TransactionClient) => unknown,
 ): Promise<void> {
   await db
-    .$transaction(async (tx) => {
-      await actAs(tx, tenantId);
-      await work(tx);
-      throw rollback;
-    })
+    .$transaction(
+      async (tx) => {
+        await actAs(tx, tenantId);
+        await work(tx);
+        throw rollback;
+        // A busy computer needs more than the usual 5 seconds for so many rows.
+      },
+      { timeout: 20_000 },
+    )
     .catch((error: unknown) => {
       if (error !== rollback) throw error;
     });
