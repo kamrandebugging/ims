@@ -83,6 +83,8 @@ model Tenant {
   feePlanItems      FeePlanItem[]
   discounts         Discount[]
   installments      Installment[]
+  invoices          Invoice[]
+  invoiceItems      InvoiceItem[]
 
   @@map("tenants")
 }
@@ -369,6 +371,7 @@ model Branch {
   batches      Batch[]
   jobs         Job[]
   discounts    Discount[]
+  invoices     Invoice[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -782,6 +785,7 @@ model Enrollment {
   attendance   AttendanceRecord[]
   discounts    Discount[]
   installments Installment[]
+  invoices     Invoice[]
 
   @@unique([tenantId, id])
   @@index([tenantId, batchId, status])
@@ -1062,4 +1066,49 @@ model Installment {
   @@unique([tenantId, id])
   @@unique([tenantId, enrollmentId, dueDate])
   @@map("installments")
+}
+
+// What an enrolment owes for a period. It copies the rules of the day when it is made, so a
+// later change of the rules does not touch it. Story 20 makes the invoices.
+model Invoice {
+  id           String     @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  tenant       Tenant     @relation(fields: [tenantId], references: [id])
+  branchId     String     @map("branch_id") @db.Uuid
+  branch       Branch     @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  enrollmentId String     @map("enrollment_id") @db.Uuid
+  enrollment   Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id])
+  // The first day of the month that it is for.
+  period       DateTime   @db.Date
+  dueDate      DateTime   @map("due_date") @db.Date
+  // unpaid, partial, paid, overdue or cancelled.
+  status       String     @default("unpaid")
+  // The late fee and the first day it is charged. Both empty: no late fee.
+  lateFeePaisa BigInt?    @map("late_fee_paisa")
+  lateFeeFrom  DateTime?  @map("late_fee_from") @db.Date
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  items InvoiceItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, dueDate])
+  @@index([tenantId, enrollmentId])
+  @@map("invoices")
+}
+
+// One line of an invoice. Lines are only added.
+model InvoiceItem {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  invoice     Invoice  @relation(fields: [tenantId, invoiceId], references: [tenantId, id])
+  // fee, admission, exam, books, discount or late_fee. One late fee for each invoice.
+  kind        String
+  // Below zero for a discount.
+  amountPaisa BigInt   @map("amount_paisa")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tenantId, invoiceId])
+  @@map("invoice_items")
 }

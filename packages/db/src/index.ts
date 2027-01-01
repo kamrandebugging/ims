@@ -19,6 +19,7 @@ export { addOutboxEvent } from './outbox.js';
 export { placesLeft } from './enroll.js';
 export { discountFits, discountsOn, lockEnrollment } from './discounts.js';
 export { splitEvenly } from './installments.js';
+export { addLateFee, findLateInvoices, lateFeeTerms } from './late-fees.js';
 export { type Fee, feeOn } from './fees.js';
 export { nextStudentNo } from './student-no.js';
 export { admitStudent, type NewGuardian, type NewStudent, reuseGuardian } from './admit-student.js';
