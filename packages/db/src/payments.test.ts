@@ -108,6 +108,13 @@ describe('the unpaid invoices', () => {
       installment: save('installment'),
       payment: save('payment'),
       outboxEvent: save('event'),
+      account: rows(['cash', 'fees', 'advance'].map((code) => ({ id: `account-${code}`, code }))),
+      ledgerEntry: {
+        createMany: ({ data }: { data: object[] }) => {
+          calls.push(...data.map((one): [string, unknown] => ['ledger', one]));
+          return Promise.resolve({ count: data.length });
+        },
+      },
       tenantSettings: { update: () => Promise.resolve({ lastReceiptNo: 12 }) },
     };
     return { calls, locked: tx.locked, tx: tx as unknown as Prisma.TransactionClient };
@@ -157,6 +164,10 @@ describe('the unpaid invoices', () => {
     expect(of('installment')).toHaveLength(1);
     expect(of('advance')).toEqual([]);
     expect(of('event')).toMatchObject([{ type: 'receipt.create' }]);
+    expect(of('ledger')).toMatchObject([
+      { accountId: 'account-cash', debitPaisa: 320n, creditPaisa: 0n, paymentId: 'payment-1' },
+      { accountId: 'account-fees', debitPaisa: 0n, creditPaisa: 320n },
+    ]);
 
     const all = await savePayment(tx, payment, sharePayment(1000n, found));
     expect(all.id).toBe('payment-1');

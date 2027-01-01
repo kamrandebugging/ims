@@ -4,6 +4,7 @@ import { discountsOn, lockEnrollment } from './discounts.js';
 import { feeOn } from './fees.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { lateFeeTerms } from './late-fees.js';
+import { postEntries } from './ledger.js';
 
 type Transaction = Prisma.TransactionClient;
 type EnrollmentRow = Prisma.EnrollmentGetPayload<object>;
@@ -221,6 +222,10 @@ export async function createInvoice(
     await tx.advanceEntry.create({
       data: { tenantId, studentId, invoiceId, amountPaisa: -usedPaisa },
     });
+    await postEntries(tx, tenantId, batch.branchId, { invoiceId }, [
+      { account: 'advance', side: 'debit', amountPaisa: usedPaisa },
+      { account: 'fees', side: 'credit', amountPaisa: usedPaisa },
+    ]);
   }
   const parts = lines.flatMap(({ installmentId }) => installmentId ?? []);
   if (status === 'paid' && parts.length > 0) {

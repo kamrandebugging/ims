@@ -28,8 +28,10 @@ export async function readReceipt(
       branch: true,
       student: true,
       receiver: { select: { name: true } },
-      advance: true,
+      advance: { where: { refundId: null } },
+      // The receipt shows what was received, also after a refund.
       allocations: {
+        where: { refundId: null },
         include: { invoice: { include: { enrollment: { include: { student: true } } } } },
         orderBy: { id: 'asc' },
       },

@@ -37,6 +37,9 @@ export {
   sharePayment,
   type Shared,
 } from './payments.js';
+export { ACCOUNTS, type AccountCode, entriesOf, postEntries } from './ledger.js';
+export { checkMoney, type MoneyCheckResult } from './money-check.js';
+export { lockPayment, payBack, refundableOf } from './refunds.js';
 export { INVOICE_JOB, runsOf, startDailyInvoices, startInvoices } from './invoice-jobs.js';
 export { type Fee, feeOn } from './fees.js';
 export { nextStudentNo } from './student-no.js';

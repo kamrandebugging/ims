@@ -140,6 +140,18 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   idempotency_keys: () =>
     `INSERT INTO idempotency_keys (tenant_id, user_id, key, operation, request_hash)
      SELECT '${school}', m.user_id, gen_random_uuid()::text, 'test', 'x' FROM memberships m LIMIT 1`,
+  accounts: () =>
+    `INSERT INTO accounts (tenant_id, code, name) VALUES ('${school}', 'cash', 'Cash')`,
+  ledger_entries: () =>
+    `INSERT INTO ledger_entries (tenant_id, branch_id, account_id, debit_paisa, credit_paisa, payment_id)
+     SELECT '${school}', p.branch_id, a.id, 1, 0, p.id FROM payments p, accounts a LIMIT 1`,
+  refunds: () =>
+    `INSERT INTO refunds (tenant_id, branch_id, payment_id, amount_paisa, reason, requested_by)
+     SELECT '${school}', branch_id, id, 1, 'Test', received_by FROM payments LIMIT 1`,
+  money_checks: () =>
+    `INSERT INTO money_checks (tenant_id, branch_id, day, payments_paisa, refunds_paisa,
+       allocated_paisa, advance_paisa, ledger_paisa, difference_count, differences)
+     SELECT '${school}', id, '2026-05-01', 0, 0, 0, 0, 0, 0, '[]' FROM branches LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -177,6 +189,10 @@ const ONE_EACH = [
   'payments',
   'payment_allocations',
   'idempotency_keys',
+  'accounts',
+  'ledger_entries',
+  'refunds',
+  'money_checks',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

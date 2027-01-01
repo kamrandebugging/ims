@@ -118,6 +118,22 @@ Everything that moves money locks in one order: first the students (`lockStudent
 
 `idempotency_keys` holds the answer to each request with an `Idempotency-Key`. It is saved in the same transaction as the work, so a repeated request gets the same answer, and a failed one can be tried again.
 
+### Ledger, refunds and the daily check
+
+`ledger_entries` has both sides of every movement, in the same transaction as its source: a payment, a refund, or an invoice that uses the advance. The accounts are `cash`, `fees` (what is really paid, not what is invoiced) and `advance` (what the institute owes to students).
+
+| Movement                 | Debit             | Credit                          |
+| ------------------------ | ----------------- | ------------------------------- |
+| Payment                  | cash              | fees, and advance for the extra |
+| Invoice uses the advance | advance           | fees                            |
+| Refund                   | fees, and advance | cash                            |
+
+A refund is asked for by the office and counts only after the owner approved it. It adds rows with its `refund_id` and the opposite amount to `payment_allocations`, `advance_entries` and `ledger_entries`, and `reverses_id` names the original entry. It takes the unused advance first, then the newest invoices of the payment, and then later invoices that had used the advance. A receipt that was written by mistake is corrected in the same way.
+
+Three rules are checked at the end of each transaction by deferred triggers: the two sides of a source are equal, a payment has its parts and its entries, and so has an approved refund, within the payment. In a test that rolls back, run `SET CONSTRAINTS ALL IMMEDIATE` to check them.
+
+`money_checks` has one row for each branch and day. The worker compares the payments, their parts, the refunds and the ledger over all time, stores every difference with its source, and tells the owners and accountants of the branch.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.
