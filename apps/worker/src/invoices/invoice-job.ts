@@ -99,7 +99,9 @@ export const invoiceProcessor = (db: PrismaClient, key: Buffer) =>
         where,
         data: {
           result,
+          // Both, because another run of this job can have stored a smaller total.
           done: todo.length,
+          total: todo.length,
           status: count.failed > 0 ? 'failed' : 'done',
           finishedAt: new Date(),
         },
