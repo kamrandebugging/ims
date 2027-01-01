@@ -356,3 +356,23 @@ export {
   type LeaveListQuery,
   type RequestLeave,
 } from './leave.js';
+export {
+  amountSchema,
+  createFeePlanSchema,
+  FEE_FREQUENCIES,
+  FEE_ITEMS,
+  feePlanListQuerySchema,
+  feePlanListSchema,
+  feePlanSchema,
+  MAX_FEE_PAISA,
+  studentFeeQuerySchema,
+  studentFeeSchema,
+  type CreateFeePlan,
+  type FeeFrequency,
+  type FeeItem,
+  type FeePlan,
+  type FeePlanList,
+  type FeePlanListQuery,
+  type StudentFee,
+  type StudentFeeQuery,
+} from './fee-plan.js';

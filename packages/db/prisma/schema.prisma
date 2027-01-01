@@ -79,6 +79,8 @@ model Tenant {
   classSessions     ClassSession[]
   attendanceRecords AttendanceRecord[]
   leaveRequests     LeaveRequest[]
+  feePlans          FeePlan[]
+  feePlanItems      FeePlanItem[]
 
   @@map("tenants")
 }
@@ -409,6 +411,7 @@ model User {
   jobs                Job[]
   leaveRequested      LeaveRequest[]    @relation("LeaveRequester")
   leaveDecided        LeaveRequest[]    @relation("LeaveDecider")
+  feePlans            FeePlan[]
 
   @@map("users")
 }
@@ -713,6 +716,7 @@ model Course {
 
   batches  Batch[]
   subjects CourseSubject[]
+  feePlans FeePlan[]
 
   @@unique([tenantId, id])
   @@map("courses")
@@ -745,6 +749,7 @@ model Batch {
   enrollments   Enrollment[]
   times         BatchTime[]
   classSessions ClassSession[]
+  feePlans      FeePlan[]
   // A person said that the same teacher takes this batch together with another one.
   combined      Boolean        @default(false)
 
@@ -959,4 +964,43 @@ model LeaveRequest {
   @@index([tenantId, studentId, fromDate])
   @@index([tenantId, status, id])
   @@map("leave_requests")
+}
+
+// What a course costs from a day on. A new price is a new row, so this table also is the
+// history. A plan of a batch counts before the one of its course.
+model FeePlan {
+  id          String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  courseId    String   @map("course_id") @db.Uuid
+  course      Course   @relation(fields: [tenantId, courseId], references: [tenantId, id])
+  batchId     String?  @map("batch_id") @db.Uuid
+  batch       Batch?   @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  // monthly, course or semester.
+  frequency   String
+  // For a month, the whole course or a semester. In paisa.
+  amountPaisa BigInt   @map("amount_paisa")
+  startsOn    DateTime @map("starts_on") @db.Date
+  createdBy   String   @map("created_by") @db.Uuid
+  creator     User     @relation(fields: [createdBy], references: [id])
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  items FeePlanItem[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, courseId, startsOn])
+  @@map("fee_plans")
+}
+
+// What is charged once beside the fee: admission, exam or books.
+model FeePlanItem {
+  tenantId    String  @map("tenant_id") @db.Uuid
+  tenant      Tenant  @relation(fields: [tenantId], references: [id])
+  feePlanId   String  @map("fee_plan_id") @db.Uuid
+  feePlan     FeePlan @relation(fields: [tenantId, feePlanId], references: [tenantId, id])
+  kind        String
+  amountPaisa BigInt  @map("amount_paisa")
+
+  @@id([tenantId, feePlanId, kind])
+  @@map("fee_plan_items")
 }

@@ -90,6 +90,10 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected. An approved request makes "leave" of "absent" on its days, in lists that are saved later and in lists that are saved already, and no alert goes out. A student who was present or late stays so. The main guardian is told about a yes and a no (`leave.decided`), with consent for WhatsApp.
 
+## Fees
+
+`fee_plans` says what a course costs from a day on, and `fee_plan_items` what is charged once beside it (admission, exam, books). A plan is never changed: a new price is a new row with its own start, and the application has no right to change or remove one. A plan of a batch counts before the one of its course, then the latest start counts, then the one that was added last. `feeOn` in `packages/db` answers what an enrolment pays on a day. Use it for everything that charges a fee.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.
