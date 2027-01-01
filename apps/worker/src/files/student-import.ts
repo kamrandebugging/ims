@@ -141,16 +141,8 @@ async function importRow(
     },
   });
   if (here) return { code: 'already_here' };
-  // Nobody was asked about a student who came after the check. Twins in this file are fine.
-  const maybe =
-    !otherChild &&
-    (await tx.studentGuardian.findFirst({
-      where: {
-        tenantId,
-        guardian: { phone: guardian.phone },
-        student: { dateOfBirth, deletedAt: null, importRows: { none: { jobId } } },
-      },
-    }));
+  // Nobody was asked about a student who came after the check.
+  const maybe = !otherChild && (await cameFromOutside(tx, tenantId, jobId, guardian, dateOfBirth));
   if (maybe) return { code: 'maybe_here' };
   if (batchId && (await placesLeft(tx, tenantId, batchId)) < 1) return { code: 'batch_full' };
 
@@ -167,6 +159,41 @@ async function importRow(
     await tx.enrollment.create({ data: { tenantId, studentId: added.id, batchId, startedOn } });
   }
   return { studentId: added.id };
+}
+
+/**
+ * A student with this birth date and guardian phone who is not from this import. Twins in
+ * one file are fine. Small steps that use an index: this runs for every row.
+ */
+async function cameFromOutside(
+  tx: Transaction,
+  tenantId: string,
+  jobId: string,
+  { phone }: { phone: string },
+  dateOfBirth: Date,
+): Promise<boolean> {
+  const guardians = await tx.guardian.findMany({
+    where: { tenantId, phone },
+    select: { id: true },
+  });
+  if (guardians.length === 0) return false;
+  const links = await tx.studentGuardian.findMany({
+    where: { tenantId, guardianId: { in: guardians.map(({ id }) => id) } },
+    select: { studentId: true },
+  });
+  const students = await tx.student.findMany({
+    where: {
+      tenantId,
+      id: { in: links.map(({ studentId }) => studentId) },
+      dateOfBirth,
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+  if (students.length === 0) return false;
+  const ids = students.map(({ id }) => id);
+  const own = await tx.importRow.count({ where: { tenantId, jobId, studentId: { in: ids } } });
+  return own < ids.length;
 }
 
 const problem = (row: number, code: Reason): ImportProblem => ({
