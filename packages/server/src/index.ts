@@ -4,6 +4,19 @@ export { cleanText } from './logging/clean.js';
 export { LogContext, type LogBindings } from './logging/log-context.js';
 export type { LoggerOptions, LogLevel, Service } from './logging/logger.js';
 export {
+  type Callback,
+  GATEWAY_STATUSES,
+  GatewayError,
+  type GatewayEvent,
+  type GatewayResult,
+  type GatewayStatus,
+  type Merchant,
+  type PaymentProvider,
+  PaymentProviders,
+  type PaymentRequest,
+  type RefundRequest,
+} from './payments/provider.js';
+export {
   deriveKey,
   isUsableSecret,
   keyedHash,
