@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
-import { LogContext } from '@ims/server';
+import { LogContext, MerchantKeys, PaymentProviders } from '@ims/server';
 import { AuditTrail } from '../academics/audit-trail.js';
 import { AuthModule } from '../auth/auth.module.js';
+import { ENV, type Env } from '../env.js';
 import { FilesModule } from '../files/files.module.js';
+import { MerchantAccountsController } from './merchant-accounts.controller.js';
+import { MerchantAccountsService } from './merchant-accounts.service.js';
 import { PaymentsController, StudentBalanceController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 import {
@@ -21,7 +24,20 @@ import { RefundsService } from './refunds.service.js';
     PaymentRefundsController,
     RefundsController,
     MoneyChecksController,
+    MerchantAccountsController,
   ],
-  providers: [PaymentsService, RefundsService, AuditTrail, LogContext],
+  providers: [
+    PaymentsService,
+    RefundsService,
+    MerchantAccountsService,
+    AuditTrail,
+    LogContext,
+    {
+      provide: MerchantKeys,
+      inject: [ENV],
+      useFactory: (env: Env) => new MerchantKeys(env.PAYMENT_SECRET),
+    },
+    { provide: PaymentProviders, useFactory: () => new PaymentProviders([]) },
+  ],
 })
 export class PaymentsModule {}

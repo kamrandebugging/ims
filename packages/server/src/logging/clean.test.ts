@@ -95,3 +95,14 @@ it('keeps a log line valid JSON', () => {
   expect(JSON.parse(line)).toEqual({ level: 30, msg: 'Called [phone ***567]', n: [1, null] });
   expect(line.endsWith('\n')).toBe(true);
 });
+
+describe('the keys of a payment gateway', () => {
+  it('are never written, whatever their names are', () => {
+    const line = clean({
+      keys: { salt: 'abc', store: 'def' },
+      hashKey: 'ghi',
+      merchantKeys: 'jkl',
+    });
+    expect(JSON.stringify(line)).not.toMatch(/abc|def|ghi|jkl/);
+  });
+});

@@ -5,7 +5,7 @@
 
 /** Never stored, under any field name that contains one of these. */
 const SECRET =
-  /password|passwd|passcode|secret|token|salt|hash|credential|otp|(api|private|merchant|gateway)_?keys?|(login|verification|reset)_?code|^pin$/i;
+  /password|passwd|passcode|secret|token|^keys$|salt|hash|credential|otp|(api|private|merchant|gateway)_?keys?|(login|verification|reset)_?code|^pin$/i;
 /** CNIC, B-Form, passport and phone numbers: only the last 4 digits are stored. */
 const PERSONAL = /cnic|b_?form|passport|identity|phone|mobile|whatsapp/i;
 

@@ -74,6 +74,7 @@ const MESSAGES = {
   not_found: 'The payment gateway does not know this payment.',
   refused: 'The payment gateway refused the request.',
   unavailable: 'The payment gateway cannot be reached.',
+  wrong_keys: 'The keys of the merchant account cannot be used.',
   unknown_gateway: 'This payment gateway is not available.',
 } as const;
 

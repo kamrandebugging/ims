@@ -11,6 +11,8 @@ const schema = z
       .default('info'),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     QUEUE_REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+    /** Encrypts the gateway keys of the institutes. The same value in the API and the worker. */
+    PAYMENT_SECRET: z.string(),
     /** Reads the content of queued messages. The same value as in the API. */
     MESSAGE_SECRET: z.string(),
     /** Unset: queued messages wait. "mock" sends nothing and never runs in production. */
@@ -24,7 +26,7 @@ const schema = z
     CHROME_PATH: z.string().min(1).optional(),
   })
   .superRefine((env, context) => {
-    for (const name of ['MESSAGE_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {
+    for (const name of ['MESSAGE_SECRET', 'PAYMENT_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {
       if (isUsableSecret(env[name], env.NODE_ENV)) continue;
       context.addIssue({
         code: 'custom',

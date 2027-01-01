@@ -16,6 +16,8 @@ const schema = z
     AUTH_SECRET: z.string(),
     /** Encrypts the content of messages on their way to the worker. */
     MESSAGE_SECRET: z.string(),
+    /** Encrypts the gateway keys of the institutes. The worker needs the same value. */
+    PAYMENT_SECRET: z.string(),
     /** Cloudflare R2, through its S3 API. On a developer's computer: the storage service. */
     R2_ENDPOINT: z.url({ protocol: /^https?$/ }),
     R2_BUCKET: z.string().min(3),
@@ -25,7 +27,12 @@ const schema = z
     WEB_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
   })
   .superRefine((env, context) => {
-    for (const name of ['AUTH_SECRET', 'MESSAGE_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {
+    for (const name of [
+      'AUTH_SECRET',
+      'MESSAGE_SECRET',
+      'PAYMENT_SECRET',
+      'R2_SECRET_ACCESS_KEY',
+    ] as const) {
       if (!isUsableSecret(env[name], env.NODE_ENV)) {
         context.addIssue({
           code: 'custom',

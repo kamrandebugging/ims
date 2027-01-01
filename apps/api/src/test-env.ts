@@ -6,6 +6,7 @@ export const testEnv = {
   CACHE_REDIS_URL: 'redis://127.0.0.1:1',
   AUTH_SECRET: 'unit-test-auth-secret-0123456789abcdef',
   MESSAGE_SECRET: 'unit-test-message-secret-0123456789abc',
+  PAYMENT_SECRET: 'unit-test-payment-secret-0123456789abc',
   R2_ENDPOINT: 'http://127.0.0.1:1',
   R2_BUCKET: 'test',
   R2_ACCESS_KEY_ID: 'unit-test',

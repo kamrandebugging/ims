@@ -35,6 +35,7 @@ describe('message settings', () => {
 
   it('refuses a short secret', () => {
     expect(() => readEnv({ ...testEnv, MESSAGE_SECRET: 'short' })).toThrow(/MESSAGE_SECRET/);
+    expect(() => readEnv({ ...testEnv, PAYMENT_SECRET: 'short' })).toThrow(/PAYMENT_SECRET/);
   });
 });
 

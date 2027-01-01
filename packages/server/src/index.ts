@@ -3,6 +3,7 @@ export { REQUEST_ID_HEADER } from './http/request-id.js';
 export { cleanText } from './logging/clean.js';
 export { LogContext, type LogBindings } from './logging/log-context.js';
 export type { LoggerOptions, LogLevel, Service } from './logging/logger.js';
+export { MerchantKeys } from './payments/merchant-keys.js';
 export {
   type Callback,
   GATEWAY_STATUSES,

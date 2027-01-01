@@ -134,6 +134,10 @@ Three rules are checked at the end of each transaction by deferred triggers: the
 
 `money_checks` has one row for each branch and day. The worker compares the payments, their parts, the refunds and the ledger over all time, stores every difference with its source, and tells the owners and accountants of the branch.
 
+### Online payments
+
+`merchant_accounts` holds the account of an institute at each payment gateway. The keys are encrypted with a key from `PAYMENT_SECRET`, which only the API and the worker have, together with the institute and the gateway, so they do not open in another row. `MerchantKeys` in `packages/server` is the only code that opens them, and no answer, audit entry or log line has them. Changing `PAYMENT_SECRET` makes every saved key useless. A merchant number belongs to one institute, because a callback is matched to an institute by it. An account is disabled and never deleted.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.

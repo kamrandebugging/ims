@@ -343,6 +343,9 @@ export class FakeDb {
   readonly account = new Table();
   readonly ledgerEntry = new Table({ paymentId: null, refundId: null, invoiceId: null });
   readonly moneyCheck = new Table();
+  readonly merchantAccount = new UniqueTable({ status: 'active', updatedAt: new Date() }, [
+    'gateway',
+  ]);
   readonly idempotencyKey = new KeyTable();
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',

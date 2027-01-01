@@ -7,7 +7,7 @@ const REMOVED = '[removed]';
 
 /** Field names whose value is never written. */
 const SECRET_FIELD =
-  /pass(word|wd)|secret|token|otp|credential|authorization|cookie|api[-_]?key|^pin$/i;
+  /pass(word|wd)|secret|token|otp|credential|authorization|cookie|salt|^keys$|(api|hash|merchant|gateway)[-_]?keys?|^pin$/i;
 
 /** Field names that hold a phone number, whatever its format. */
 const PHONE_FIELD = /phone|mobile|msisdn|whatsapp|contact_?(no|number)/i;

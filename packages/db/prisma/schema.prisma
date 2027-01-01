@@ -93,6 +93,7 @@ model Tenant {
   ledgerEntries      LedgerEntry[]
   refunds            Refund[]
   moneyChecks        MoneyCheck[]
+  merchantAccounts   MerchantAccount[]
 
   @@map("tenants")
 }
@@ -1367,4 +1368,30 @@ model MoneyCheck {
   @@unique([tenantId, branchId, day])
   @@index([tenantId, day])
   @@map("money_checks")
+}
+
+// The account of an institute at a payment gateway. Only the payment code of the API and the
+// worker opens the keys.
+model MerchantAccount {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  // The name of the gateway, as in PaymentProvider.
+  gateway    String
+  // test or live.
+  mode       String
+  // The number of the institute at the gateway. A callback names it.
+  merchantId String   @map("merchant_id")
+  // Encrypted with a key from PAYMENT_SECRET.
+  keysSealed String   @map("keys_sealed")
+  // active or disabled. A disabled account starts no payments.
+  status     String   @default("active")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, gateway])
+  // So a callback belongs to one institute.
+  @@unique([gateway, merchantId])
+  @@map("merchant_accounts")
 }

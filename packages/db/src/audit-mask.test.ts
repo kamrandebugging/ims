@@ -13,6 +13,7 @@ describe('masking before an audit entry is saved', () => {
     'hashKey',
     'apiKey',
     'gateway_keys',
+    'keys',
     'merchantKey',
     'otp',
     'loginCode',

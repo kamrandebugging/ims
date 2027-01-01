@@ -24,7 +24,7 @@ describe('readEnv', () => {
 describe('secrets', () => {
   const example = 'local_only_auth_secret_0123456789abcdef';
 
-  it.each(['AUTH_SECRET', 'MESSAGE_SECRET'])('%s must be long enough', (name) => {
+  it.each(['AUTH_SECRET', 'MESSAGE_SECRET', 'PAYMENT_SECRET'])('%s must be long enough', (name) => {
     expect(() => readEnv({ ...testEnv, [name]: 'short' })).toThrow(new RegExp(name));
   });
 

@@ -57,3 +57,15 @@ export const refundDecided = refusal(
   'Already decided',
   'This refund is approved or rejected already.',
 );
+export const merchantKeysWrong = refusal(
+  422,
+  'MERCHANT_KEYS_WRONG',
+  'Keys not complete',
+  'Enter every key that the gateway gave you, and no other. A new account needs its own keys.',
+);
+export const merchantAccountTaken = refusal(
+  409,
+  'MERCHANT_ACCOUNT_TAKEN',
+  'Account in use',
+  'This merchant account is used already. Please contact our team.',
+);

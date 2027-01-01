@@ -152,6 +152,9 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
     `INSERT INTO money_checks (tenant_id, branch_id, day, payments_paisa, refunds_paisa,
        allocated_paisa, advance_paisa, ledger_paisa, difference_count, differences)
      SELECT '${school}', id, '2026-05-01', 0, 0, 0, 0, 0, 0, '[]' FROM branches LIMIT 1`,
+  merchant_accounts: () =>
+    `INSERT INTO merchant_accounts (tenant_id, gateway, mode, merchant_id, keys_sealed)
+     VALUES ('${school}', 'test_gateway', 'test', '${randomUUID()}', 'x')`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -193,6 +196,7 @@ const ONE_EACH = [
   'ledger_entries',
   'refunds',
   'money_checks',
+  'merchant_accounts',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);
