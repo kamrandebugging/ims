@@ -6,6 +6,7 @@ import {
   familyScenarios,
   identityScenarios,
   importCheckScenarios,
+  importNumberScenarios,
   importStartScenarios,
   studentClient,
   studentScenarios,
@@ -63,3 +64,4 @@ it('leaves no identity number anywhere in the database', async () => {
 });
 importCheckScenarios(world);
 importStartScenarios(world);
+importNumberScenarios(world);

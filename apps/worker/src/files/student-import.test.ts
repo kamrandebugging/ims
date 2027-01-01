@@ -15,7 +15,7 @@ interface Row {
   row: number;
   status: string;
   data: object | null;
-  problems?: { code: string }[];
+  problems?: { code: string; reason?: string }[];
 }
 
 const processor = (db: PrismaClient) => documentProcessor(db, { remove: () => Promise.resolve() });
@@ -33,7 +33,7 @@ function setUp(names: string[], capacity = 100) {
     },
   }));
   const students: string[] = [];
-  const state = { failAt: -1 };
+  const state = { failAt: -1, family: false };
   const waiting = () => rows.filter(({ status }) => status === 'waiting');
   const tx = {
     $queryRaw: () => Promise.resolve([]),
@@ -63,7 +63,10 @@ function setUp(names: string[], capacity = 100) {
     },
     tenantSettings: { update: () => Promise.resolve({ studentNoPrefix: 'A', lastStudentNo: 1 }) },
     guardian: { findFirst: () => Promise.resolve({ id: 'g' }) },
-    studentGuardian: { create: () => Promise.resolve() },
+    studentGuardian: {
+      create: () => Promise.resolve(),
+      findFirst: () => Promise.resolve(state.family ? {} : null),
+    },
     batch: { findUniqueOrThrow: () => Promise.resolve({ capacity }) },
     enrollment: { count: () => Promise.resolve(students.length), create: () => Promise.resolve() },
   };
@@ -102,6 +105,15 @@ describe('an import of students', () => {
       undefined,
       'batch_full',
     ]);
+  });
+
+  it('leaves out a child who may be here since the check, until a person has answered', async () => {
+    const { rows, students, state, run } = setUp(['One', 'Two']);
+    state.family = true;
+    Object.assign(rows[1]!.data!, { otherChild: true });
+    await run();
+    expect(students).toEqual(['Two']);
+    expect(rows[0]!.problems?.[0]).toMatchObject({ code: 'already_here', reason: 'maybe_here' });
   });
 
   it('is marked as failed, and goes on from there when it starts again', async () => {

@@ -45,7 +45,13 @@ function matches(row: Row, where: Where): boolean {
     if (!isPlainObject(wanted)) return value === wanted;
     if (Array.isArray(value)) return matchesList(value as Row[], wanted);
     return Object.entries(wanted).every(([test, limit]) => {
-      if (test === 'in') return (limit as unknown[]).includes(value);
+      if (test === 'in') {
+        // Two dates are equal when their time is.
+        const time = value instanceof Date ? value.getTime() : value;
+        return (limit as unknown[]).some(
+          (one) => (one instanceof Date ? one.getTime() : one) === time,
+        );
+      }
       if (test === 'gt') return (value as Date) > (limit as Date);
       if (test === 'not') return value !== limit;
       if (test === 'gte') return (value as Date) >= (limit as Date);

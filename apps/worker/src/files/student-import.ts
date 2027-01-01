@@ -85,7 +85,12 @@ export async function importGroup(tx: Transaction, tenantId: string, jobId: stri
     take: GROUP,
   });
   for (const { row, data } of rows) {
-    const result = await importRow(tx, tenantId, job.branchId, importDataSchema.parse(data));
+    const result = await importRow(
+      tx,
+      { tenantId, jobId },
+      job.branchId,
+      importDataSchema.parse(data),
+    );
     await tx.importRow.updateMany({
       where: { tenantId, jobId, row },
       data:
@@ -114,14 +119,14 @@ export async function importGroup(tx: Transaction, tenantId: string, jobId: stri
   return finished ? 0 : rows.length;
 }
 
-type Reason = 'already_here' | 'batch_full';
+type Reason = 'already_here' | 'maybe_here' | 'batch_full';
 
 /** The check was some time ago, so what can have changed since then is checked again. */
 async function importRow(
   tx: Transaction,
-  tenantId: string,
+  { tenantId, jobId }: { tenantId: string; jobId: string },
   branchId: string,
-  { student, guardian, batchId }: ImportData,
+  { student, guardian, batchId, otherChild }: ImportData,
 ): Promise<{ studentId: string } | { code: Reason }> {
   const { name, identityHash } = student;
   const dateOfBirth = new Date(student.dateOfBirth);
@@ -136,6 +141,17 @@ async function importRow(
     },
   });
   if (here) return { code: 'already_here' };
+  // Nobody was asked about a student who came after the check. Twins in this file are fine.
+  const maybe =
+    !otherChild &&
+    (await tx.studentGuardian.findFirst({
+      where: {
+        tenantId,
+        guardian: { phone: guardian.phone },
+        student: { dateOfBirth, deletedAt: null, importRows: { none: { jobId } } },
+      },
+    }));
+  if (maybe) return { code: 'maybe_here' };
   if (batchId && (await placesLeft(tx, tenantId, batchId)) < 1) return { code: 'batch_full' };
 
   const studentNo = await nextStudentNo(tx, tenantId);
@@ -156,6 +172,6 @@ async function importRow(
 const problem = (row: number, code: Reason): ImportProblem => ({
   row,
   column: code === 'batch_full' ? 'batch' : null,
-  code,
+  ...(code === 'maybe_here' ? { code: 'already_here', reason: code } : { code }),
   message: IMPORT_MESSAGES[code],
 });
