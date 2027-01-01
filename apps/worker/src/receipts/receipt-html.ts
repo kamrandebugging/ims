@@ -110,7 +110,7 @@ export function receiptHtml(
   }
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${receipt.receiptNo}</title><style>
-body { font: 13px/1.5 'Noto Sans', 'Noto Nastaliq Urdu', 'Urdu Typesetting', sans-serif; color: #1a1a1a; }
+body { font: 13px/2.2 'Noto Sans', 'Noto Nastaliq Urdu', 'Urdu Typesetting', sans-serif; color: #1a1a1a; }
 header { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #1a1a1a; padding-bottom: 12px; }
 header img { max-width: 72px; max-height: 72px; }
 h1 { font-size: 20px; margin: 0; }
