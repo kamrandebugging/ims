@@ -41,6 +41,20 @@ function prisma(args, { database, config, input }) {
 const sql = (statement) =>
   prisma(['db', 'execute', '--stdin'], { database: address.pathname.slice(1), input: statement });
 
+/**
+ * PostgreSQL may be cleaning the new tables at this moment (autovacuum), and this user may
+ * not stop that. It takes a moment, so the next try works.
+ */
+function drop(database, tries = 10) {
+  try {
+    sql(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+  } catch (error) {
+    if (tries === 1) throw error;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000);
+    drop(database, tries - 1);
+  }
+}
+
 const throwaway = [];
 function emptyDatabase(name) {
   const database = `ims_check_${name}_${process.pid}`;
@@ -125,5 +139,5 @@ try {
   console.error(error.stdout || error.message);
 } finally {
   rmSync(temp, { recursive: true, force: true });
-  for (const database of throwaway) sql(`DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
+  for (const database of throwaway) drop(database);
 }
