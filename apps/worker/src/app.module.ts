@@ -4,6 +4,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { ENV, type Env } from './env.js';
 import { DocumentsModule } from './files/unused-files.js';
 import { HealthController } from './health/health.controller.js';
+import { InvoicesModule } from './invoices/invoice.worker.js';
 import { MaintenanceModule } from './maintenance/login-cleanup.js';
 import { MessagesModule } from './messages/messages.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
@@ -22,6 +23,7 @@ export class AppModule {
         OutboxModule,
         MessagesModule,
         DocumentsModule,
+        InvoicesModule,
         MaintenanceModule,
       ],
       controllers: [HealthController],
