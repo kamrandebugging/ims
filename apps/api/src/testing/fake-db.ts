@@ -52,6 +52,7 @@ function matches(row: Row, where: Where): boolean {
           (one) => (one instanceof Date ? one.getTime() : one) === time,
         );
       }
+      if (test === 'notIn') return !(limit as unknown[]).includes(value);
       if (test === 'gt') return (value as Date) > (limit as Date);
       if (test === 'not') return value !== limit;
       if (test === 'gte') return (value as Date) >= (limit as Date);
@@ -277,6 +278,7 @@ export class FakeDb {
     collectIdentity: false,
     studentNoPrefix: 'A',
     lastStudentNo: 0,
+    lastInvoiceNo: 0,
   });
   readonly course = new UniqueTable({ status: 'active' }, ['name']);
   readonly subject = new UniqueTable({ status: 'active' }, ['name']);
@@ -303,6 +305,9 @@ export class FakeDb {
     note: null,
   });
   readonly installment = new Table({ paidAt: null });
+  readonly invoice = new Table();
+  readonly invoiceItem = new Table({ percent: null, discountId: null, installmentId: null });
+  readonly advanceEntry = new Table({ invoiceId: null });
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',
     'enrollmentId',
@@ -318,7 +323,13 @@ export class FakeDb {
     },
     ['batchId', 'date', 'startsAt'],
   );
-  readonly job = new Table({ status: 'waiting', done: 0, finishedAt: null });
+  readonly job = new Table({
+    result: null,
+    day: null,
+    status: 'waiting',
+    done: 0,
+    finishedAt: null,
+  });
   readonly importRow = new Table({ data: null, studentId: null });
   readonly enrollment = new Table({ status: 'active', endedOn: null, reason: null });
   readonly student = new StudentTable({

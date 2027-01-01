@@ -114,7 +114,7 @@ export class EnrollmentsService {
       }
       const day = await this.end(tx, old, 'transferred', reason, date);
       if (day < batch.firstDay || day > batch.lastDay) throw wrongDay();
-      const row = await this.join(tx, batch, student, day);
+      const row = await this.join(tx, batch, student, day, id);
       if (batch.branchId !== student.branchId) {
         const { branchId } = batch;
         await tx.student.updateMany({ where: { tenantId, id: student.id }, data: { branchId } });
@@ -149,13 +149,14 @@ export class EnrollmentsService {
     { tenantId, id: batchId }: BatchRow,
     { id: studentId }: StudentRow,
     day: string,
+    previousId: string | null = null,
   ): Promise<Row> {
     const free = await placesLeft(tx, tenantId, batchId);
     const where = { tenantId, batchId, studentId, status: 'active' };
     if (await tx.enrollment.findFirst({ where })) throw alreadyEnrolled();
     if (free < 1) throw batchFull();
     const startedOn = new Date(day);
-    return tx.enrollment.create({ data: { tenantId, batchId, studentId, startedOn } });
+    return tx.enrollment.create({ data: { tenantId, batchId, studentId, startedOn, previousId } });
   }
 
   private async end(

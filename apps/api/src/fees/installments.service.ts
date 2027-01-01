@@ -18,8 +18,9 @@ import { AuditTrail } from '../academics/audit-trail.js';
 import { notActive } from '../academics/errors.js';
 import type { Principal, RequestAccess } from '../session/principal.js';
 import {
+  feeInvoiced,
   installmentDates,
-  installmentPaid,
+  installmentFixed,
   noFeePlan,
   notForMonthly,
   wrongTotal,
@@ -59,17 +60,21 @@ export class InstallmentsService {
       if (enrollment.status !== 'active') throw notActive();
       const joined = dayOf(enrollment.startedOn);
       const before = await this.stored(tx, tenantId, id);
-      const paid = before.filter((row) => row.paidAt !== null);
+      const invoiced = await this.invoiced(tx, tenantId, id);
+      // The whole fee is on an invoice, so there is nothing left to split.
+      if (before.length === 0 && invoiced.whole) throw feeInvoiced();
+      // A part that is paid, or that the parents have an invoice for, stays as it is.
+      const fixed = before.filter((row) => row.paidAt !== null || invoiced.parts.has(row.id));
       const keeps = (row: Row) =>
         parts.some(
           ({ dueDate, amountPaisa }) =>
             dueDate === dayOf(row.dueDate) &&
             (amountPaisa === undefined || BigInt(amountPaisa) === row.amountPaisa),
         );
-      if (!paid.every(keeps)) throw installmentPaid();
+      if (!fixed.every(keeps)) throw installmentFixed();
 
       const open = parts
-        .filter(({ dueDate }) => !paid.some((row) => dayOf(row.dueDate) === dueDate))
+        .filter(({ dueDate }) => !fixed.some((row) => dayOf(row.dueDate) === dueDate))
         .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
       if (open.some(({ dueDate }) => dueDate < joined)) throw installmentDates();
       if (parts.length > 0) {
@@ -78,13 +83,13 @@ export class InstallmentsService {
           before.length > 0
             ? sum(before.map((row) => row.amountPaisa))
             : await this.feeToSplit(tx, tenantId, enrollment, joined);
-        const rest = total - sum(paid.map((row) => row.amountPaisa));
+        const rest = total - sum(fixed.map((row) => row.amountPaisa));
         const even = splitEvenly(rest, open.length);
         const amounts = open.map(({ amountPaisa }, i) =>
           amountPaisa === undefined ? even[i]! : BigInt(amountPaisa),
         );
         if (sum(amounts) !== rest || amounts.some((one) => one < 1n)) throw wrongTotal(total);
-        await this.removeOpen(tx, tenantId, id);
+        await this.removeAll(tx, tenantId, id, fixed);
         await tx.installment.createMany({
           data: open.map(({ dueDate }, i) => ({
             tenantId,
@@ -94,7 +99,7 @@ export class InstallmentsService {
           })),
         });
       } else {
-        await this.removeOpen(tx, tenantId, id);
+        await this.removeAll(tx, tenantId, id, fixed);
       }
       const after = shown(id, await this.stored(tx, tenantId, id));
       const [now, old] = [{ parts: after.parts }, { parts: shown(id, before).parts }];
@@ -120,8 +125,21 @@ export class InstallmentsService {
     return rows.sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
   }
 
-  private removeOpen(tx: Transaction, tenantId: string, enrollmentId: string) {
-    return tx.installment.deleteMany({ where: { tenantId, enrollmentId, paidAt: null } });
+  private removeAll(tx: Transaction, tenantId: string, enrollmentId: string, except: Row[]) {
+    const kept = except.map(({ id }) => id);
+    return tx.installment.deleteMany({ where: { tenantId, enrollmentId, id: { notIn: kept } } });
+  }
+
+  /** What the invoices of this enrolment charge of its fee already. */
+  private async invoiced(tx: Transaction, tenantId: string, enrollmentId: string) {
+    const invoices = await tx.invoice.findMany({ where: { tenantId, enrollmentId } });
+    const fees = await tx.invoiceItem.findMany({
+      where: { tenantId, kind: 'fee', invoiceId: { in: invoices.map(({ id }) => id) } },
+    });
+    return {
+      whole: fees.some(({ installmentId }) => installmentId === null),
+      parts: new Set(fees.map(({ installmentId }) => installmentId)),
+    };
   }
 }
 

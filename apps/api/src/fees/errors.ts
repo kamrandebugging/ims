@@ -34,11 +34,17 @@ export const notForMonthly = refusal(
   'A monthly fee has no installments',
   'Only the fee of a course or a semester can be paid in parts.',
 );
-export const installmentPaid = refusal(
+export const installmentFixed = refusal(
   409,
-  'INSTALLMENT_PAID',
-  'A part is paid already',
-  'A paid part keeps its date and amount. Change only the other parts.',
+  'INSTALLMENT_FIXED',
+  'A part is paid or has an invoice',
+  'Such a part keeps its date and amount. Change only the other parts.',
+);
+export const feeInvoiced = refusal(
+  409,
+  'FEE_INVOICED',
+  'The fee has an invoice already',
+  'The whole fee is on an invoice, so it cannot be split any more.',
 );
 export const installmentDates = refusal(
   422,

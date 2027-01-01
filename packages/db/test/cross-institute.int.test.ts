@@ -119,12 +119,16 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
      SELECT '${school}', e.id, date '2026-01-01' + (random() * 100000)::int, 100
      FROM enrollments e LIMIT 1`,
   invoices: () =>
-    `INSERT INTO invoices (tenant_id, branch_id, enrollment_id, period, due_date)
-     SELECT '${school}', b.id, e.id, '2026-05-01', '2026-05-10'
+    `INSERT INTO invoices (tenant_id, branch_id, enrollment_id, invoice_no, period, due_date)
+     SELECT '${school}', b.id, e.id, gen_random_uuid()::text,
+       date '2026-05-01' + (floor(random() * 9000) || ' months')::interval, '2026-05-10'
      FROM branches b, enrollments e LIMIT 1`,
   invoice_items: () =>
     `INSERT INTO invoice_items (tenant_id, invoice_id, kind, amount_paisa)
      SELECT '${school}', i.id, 'fee', 100 FROM invoices i LIMIT 1`,
+  advance_entries: () =>
+    `INSERT INTO advance_entries (tenant_id, student_id, amount_paisa)
+     SELECT '${school}', s.id, 100 FROM students s LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -158,6 +162,7 @@ const ONE_EACH = [
   'installments',
   'invoices',
   'invoice_items',
+  'advance_entries',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

@@ -15,7 +15,7 @@ export class JobsService {
 
   progress({ tenantId }: Principal, access: RequestAccess, id: string): Promise<JobProgress> {
     return withInstitute(this.db, tenantId, async (tx) => {
-      const job = await tx.job.findFirst({ where: { tenantId, id } });
+      const job = await tx.job.findFirst({ where: { tenantId, id, kind: 'student.import' } });
       // Work for the whole institute is for people who see all of it.
       const open = job?.branchId ? canSee(access, job.branchId) : access.allBranches;
       if (!job || !open) throw notFound();
