@@ -281,8 +281,11 @@ export class PaymentsService {
 
   private async shown(tx: Transaction, tenantId: string, rows: Row[]): Promise<Payment[]> {
     const where = { tenantId, paymentId: { in: rows.map(({ id }) => id) } };
-    const parts = await tx.paymentAllocation.findMany({ where, orderBy: { id: 'asc' } });
-    const advance = await tx.advanceEntry.findMany({ where });
+    // As on the receipt. What was given back later is a sum of its own.
+    const received = { ...where, refundId: null };
+    const parts = await tx.paymentAllocation.findMany({ where: received, orderBy: { id: 'asc' } });
+    const advance = await tx.advanceEntry.findMany({ where: received });
+    const refunds = await tx.refund.findMany({ where: { ...where, status: 'approved' } });
     const invoices = await tx.invoice.findMany({
       where: { tenantId, id: { in: parts.map(({ invoiceId }) => invoiceId) } },
     });
@@ -306,6 +309,12 @@ export class PaymentsService {
           return { id, invoiceNo, studentId, month, paidPaisa: Number(amountPaisa) };
         });
       const named = [...new Set([row.studentId, ...own.map(({ studentId }) => studentId)])];
+      const sumOf = (entries: { paymentId: string | null; amountPaisa: bigint }[]) =>
+        Number(
+          entries
+            .filter(({ paymentId }) => paymentId === row.id)
+            .reduce((sum, { amountPaisa }) => sum + amountPaisa, 0n),
+        );
       return paymentSchema.parse({
         ...row,
         method: row.provider,
@@ -314,11 +323,8 @@ export class PaymentsService {
         receivedBy: people.find(({ id }) => id === row.receivedBy)!.name,
         students: named.map((id) => students.find((one) => one.id === id)),
         invoices: own,
-        advancePaisa: Number(
-          advance
-            .filter(({ paymentId }) => paymentId === row.id)
-            .reduce((sum, { amountPaisa }) => sum + amountPaisa, 0n),
-        ),
+        advancePaisa: sumOf(advance),
+        refundedPaisa: sumOf(refunds),
         createdAt: row.createdAt.toISOString(),
       });
     });
