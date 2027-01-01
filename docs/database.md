@@ -114,3 +114,7 @@ Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only 
 - An institute's table has `tenant_id`, with Row-Level Security enabled and forced, a policy and an isolation test, in the migration that creates the table.
 - A reference between two institute tables covers both `tenant_id` and `id`, so a row can never point to another institute's record. The referred table needs a unique key on (`tenant_id`, `id`).
 - Common indexes start with `tenant_id`.
+
+## Combined lectures
+
+A teacher can have two batches at the same time only when a person says that it is a combined lecture. Without `combined: true`, the API refuses the batch with `TEACHER_BUSY` and saves nothing. `batches.combined` keeps the answer.

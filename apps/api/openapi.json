@@ -9497,12 +9497,16 @@
                                     "startsAt",
                                     "endsAt"
                                   ]
+                                },
+                                "combined": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "code",
                                 "batch",
-                                "time"
+                                "time",
+                                "combined"
                               ]
                             }
                           }
@@ -9654,6 +9658,9 @@
                       "section",
                       "semester"
                     ]
+                  },
+                  "combined": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -9861,12 +9868,16 @@
                               "startsAt",
                               "endsAt"
                             ]
+                          },
+                          "combined": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
                           "batch",
-                          "time"
+                          "time",
+                          "combined"
                         ]
                       }
                     }
@@ -10119,12 +10130,16 @@
                               "startsAt",
                               "endsAt"
                             ]
+                          },
+                          "combined": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
                           "batch",
-                          "time"
+                          "time",
+                          "combined"
                         ]
                       }
                     }
@@ -10245,6 +10260,9 @@
                       "active",
                       "inactive"
                     ]
+                  },
+                  "combined": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -10445,12 +10463,16 @@
                               "startsAt",
                               "endsAt"
                             ]
+                          },
+                          "combined": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
                           "batch",
-                          "time"
+                          "time",
+                          "combined"
                         ]
                       }
                     }
