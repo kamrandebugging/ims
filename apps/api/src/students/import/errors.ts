@@ -14,6 +14,18 @@ export const wrongColumns = refusal(
   'The first sheet does not have the headings of the template. Download the template again.',
 );
 
+export const answersNeeded = refusal(
+  'ANSWERS_NEEDED',
+  'Is it the same child?',
+  'Some rows look like students who are here. Check the file, and say for each if it is the same child.',
+);
+export const importNotFinished = () =>
+  new AppError({
+    status: 409,
+    code: 'IMPORT_NOT_FINISHED',
+    title: 'Not finished',
+    detail: 'The import is still running. Try again when it is done.',
+  });
 export const nothingToImport = refusal(
   'NOTHING_TO_IMPORT',
   'Nothing to import',

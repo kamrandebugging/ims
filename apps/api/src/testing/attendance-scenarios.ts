@@ -587,6 +587,22 @@ export function leaveDecisionScenarios(world: InstituteWorld): void {
       expect((await askLeave(parent.cookie, at.children[0]!)).status).toBe(201);
     });
 
+    it('is told to the main guardian, a yes and a no, only with consent', async () => {
+      const at = await room();
+      for (const [index, what] of (['approve', 'reject'] as const).entries()) {
+        const { id } = (await askLeave(at.cookie, at.children[index]!)).body;
+        expect((await decide(at.teacher.cookie, id, what, 'A note')).status).toBe(200);
+        expect(await sent(at.id, 'leave.decided')).toBe(index + 1);
+        // A second decision is refused, so it tells nobody.
+        await decide(at.cookie, id, 'approve');
+        expect(await sent(at.id, 'leave.decided')).toBe(index + 1);
+      }
+      const silent = await room(1, false);
+      const { id } = (await askLeave(silent.cookie, silent.children[0]!)).body;
+      expect((await decide(silent.cookie, id, 'approve')).status).toBe(200);
+      expect(await sent(silent.id, 'leave.decided')).toBe(0);
+    });
+
     it('is made once, by the teacher of the child or the office', async () => {
       const at = await room();
       const parent = await parentOf(at.id, at.children[0]!);

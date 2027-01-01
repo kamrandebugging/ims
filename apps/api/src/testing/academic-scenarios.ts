@@ -192,27 +192,63 @@ export function batchScenarios(world: InstituteWorld): void {
       expect((await addBatch(at, { name: 'MORNING' })).body.code).toBe('NAME_TAKEN');
     });
 
-    it('warn when the teacher has another batch at that time, and allow it', async () => {
+    it('ask about a combined lecture when the teacher has another batch then', async () => {
       const at = await school();
       const teacherId = (await person(at.id, 'teacher')).id;
       const first = (await addBatch(at, { name: 'One', teacherId, times: [monday] })).body;
       const free = { weekday: 1, startsAt: '10:00', endsAt: '11:00' };
-      const next = await addBatch(at, { name: 'Two', teacherId, times: [free] });
-      expect(next.body.warnings).toEqual([]);
+      const next = await addBatch(at, { name: 'Two', teacherId, times: [free], combined: true });
+      // Nothing is combined when there is no other batch.
+      expect(next).toMatchObject({ status: 201, body: { warnings: [] } });
       const clash = { weekday: 1, startsAt: '09:30', endsAt: '10:30' };
-      const { status, body } = await addBatch(at, { name: 'Three', teacherId, times: [clash] });
+      const three = { name: 'Three', teacherId, times: [clash] };
+      for (const more of [three, { ...three, combined: false }]) {
+        const { status, body } = await addBatch(at, more);
+        expect({ status, body }).toMatchObject({ status: 409, body: { code: 'TEACHER_BUSY' } });
+        expect(JSON.stringify(body)).toMatch(/One.*Two|Two.*One/);
+      }
+      expect((await batchNames(at.cookie)).sort()).toEqual(['One', 'Two']);
+
+      const { status, body } = await addBatch(at, { ...three, combined: true });
       expect({ status, warnings: body.warnings }).toEqual({
         status: 201,
-        warnings: ['Two', 'One']
-          .map((name) => ({
-            code: 'TEACHER_BUSY',
-            batch: { id: name === 'One' ? first.id : next.body.id, name },
-            time: clash,
-          }))
+        warnings: [
+          { name: 'One', id: first.id },
+          { name: 'Two', id: next.body.id },
+        ]
+          .map((batch) => ({ code: 'TEACHER_BUSY', batch, time: clash, combined: true }))
           .sort((a, b) => a.batch.id.localeCompare(b.batch.id)),
       });
+      const audit = (await world.auditRows(at.id)).at(-1)!.newValue as { combinedWith: string[] };
+      expect(audit.combinedWith.sort()).toEqual(['One', 'Two']);
+      // The other batch says so too.
+      expect((await readBatch(at.cookie, first.id)).warnings).toMatchObject([{ combined: true }]);
       await patch(`batches/${body.id}`, { status: 'inactive' }, at.cookie);
       expect((await readBatch(at.cookie, first.id)).warnings).toEqual([]);
+    });
+
+    it('ask again only when the teacher, the times or the status change', async () => {
+      const at = await school();
+      const [one, two] = [await person(at.id, 'teacher'), await person(at.id, 'teacher')];
+      await addBatch(at, { name: 'One', teacherId: one.id, times: [monday] });
+      const { id } = (await addBatch(at, { name: 'Two', teacherId: two.id, times: [monday] })).body;
+      const change = async (input: object) => {
+        const answer = await patch(`batches/${id}`, input, at.cookie);
+        return { status: answer.status, warnings: (answer.body as unknown as Batch).warnings };
+      };
+      expect((await change({ teacherId: one.id })).status).toBe(409);
+      expect((await readBatch(at.cookie, id)).teacher!.id).toBe(two.id);
+      expect(await change({ teacherId: one.id, combined: true })).toMatchObject({
+        status: 200,
+        warnings: [{ combined: true }],
+      });
+      // The form sends everything again, with another room.
+      const same = { teacherId: one.id, times: [monday], room: 'Hall' };
+      expect(await change(same)).toMatchObject({ status: 200, warnings: [{ combined: true }] });
+      const longer = { weekday: 1, startsAt: '09:00', endsAt: '10:30' };
+      expect((await change({ times: [longer] })).status).toBe(409);
+      expect((await change({ status: 'inactive' })).status).toBe(200);
+      expect((await change({ status: 'active' })).status).toBe(409);
     });
 
     it('take only a course, session, branch and teacher that fit', async () => {

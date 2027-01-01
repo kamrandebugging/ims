@@ -3,7 +3,9 @@ import type { ImportCheck, PublicForm, Student, StudentList, UploadLink } from '
 import type { Prisma } from '@ims/db';
 import { beforeEach, describe, expect, it } from 'vitest';
 import writeExcel from 'write-excel-file/node';
-import { readRows, template } from '../students/import/workbook.js';
+import type { Principal, RequestAccess } from '../session/principal.js';
+import { ImportService } from '../students/import/import.service.js';
+import { readRows, studentList, template } from '../students/import/workbook.js';
 import { admissionClient, form, IDENTITY } from './admission-scenarios.js';
 import { png } from './images.js';
 import type { InstituteWorld } from './institute-scenarios.js';
@@ -495,7 +497,10 @@ export function importCheckScenarios(world: InstituteWorld): void {
       const { branchId, cookie } = await owner();
       expect((await get('students/import/template', cookie)).status).toBe(200);
       const { headings, rows } = await readRows(await template());
-      expect({ headings, rows }).toEqual({ headings: HEADINGS, rows: [] });
+      expect({ headings, rows }).toEqual({
+        headings: ['Admission number', ...HEADINGS],
+        rows: [],
+      });
       const empty = await check(cookie, branchId, await template());
       expect(empty).toMatchObject({ status: 200, body: { rows: 0, problems: [] } });
     });
@@ -595,7 +600,7 @@ export function importCheckScenarios(world: InstituteWorld): void {
       ]);
       const { status, body } = await check(boss.cookie, boss.branchId, file);
       expect(status).toBe(200);
-      expect(body).toMatchObject({ rows: 8, ready: 2, invalid: 3, duplicates: 3 });
+      expect(body).toMatchObject({ rows: 8, ready: 2, invalid: 3, duplicates: 3, doubtful: 0 });
       expect(body.problems.map(({ row, column, code }) => [row, column, code])).toEqual([
         [4, 'student_name', 'required'],
         [4, 'date_of_birth', 'date_not_valid'],
@@ -733,6 +738,171 @@ export function importStartScenarios(world: InstituteWorld): void {
       const teacher = await person(boss.id, 'teacher');
       expect((await get(`jobs/${jobId}`, teacher.cookie)).status).toBe(403);
       expect((await post('students/import', body, teacher.cookie)).status).toBe(403);
+    });
+  });
+}
+
+export function importNumberScenarios(world: InstituteWorld): void {
+  beforeEach(async () => {
+    await world.resetLimits();
+  });
+  const client = importClient(world);
+  const { add, excel, upload, check, owner, person, batch, enrol, get, post, inDatabase } = client;
+  const NUMBERED = ['Admission number', ...HEADINGS];
+  const PHONE = '03000000009';
+  const line = (number: string | null, name: string, phone = PHONE): ExcelRow => [
+    number,
+    name,
+    '25/04/2015',
+    null,
+    null,
+    'Parent Test',
+    'father',
+    phone,
+  ];
+  const known = async (boss: { cookie: string; branchId: string }) =>
+    (
+      await add(boss.cookie, boss.branchId, '', {
+        student: { name: 'Ali Raza', dateOfBirth: '2015-04-25' },
+        guardian: { name: 'Parent Test', relation: 'father', phone: PHONE },
+      })
+    ).body;
+  const problems = (body: ImportCheck) =>
+    body.problems.map(({ row, code, reason }) => [row, reason ?? code]);
+
+  describe('the admission number in an Excel file', () => {
+    it('says that the student is here, whatever else the row has', async () => {
+      const boss = await owner();
+      const { studentNo } = await known(boss);
+      const file = await excel(
+        [
+          line(studentNo.toLowerCase(), 'علی رضا'),
+          [studentNo, null, 'wrong'],
+          line('A-9999', 'Somebody Else'),
+          line(null, 'Sana Test', '03000000008'),
+        ],
+        NUMBERED,
+      );
+      const { body } = await check(boss.cookie, boss.branchId, file);
+      expect(body).toMatchObject({ rows: 4, ready: 1, duplicates: 2, invalid: 1, doubtful: 0 });
+      expect(problems(body)).toEqual([
+        [2, 'already_here'],
+        [3, 'already_here'],
+        [4, 'number_unknown'],
+      ]);
+      // The number of another institute says nothing here.
+      const other = await owner();
+      const theirs = await excel([line(studentNo, 'Ali Raza')], NUMBERED);
+      const elsewhere = await check(other.cookie, other.branchId, theirs);
+      expect(problems(elsewhere.body)).toEqual([[2, 'number_unknown']]);
+    });
+
+    it('is missing for a child who may be here, so a person has to answer', async () => {
+      const boss = await owner();
+      const { studentNo } = await known(boss);
+      const rows = [line(null, 'علی رضا'), line(null, 'Hamza Raza')];
+      const file = await excel(rows, NUMBERED);
+      const checked = (await check(boss.cookie, boss.branchId, file)).body;
+      expect(checked).toMatchObject({ ready: 0, duplicates: 0, invalid: 0, doubtful: 2 });
+      expect(checked.problems).toMatchObject([
+        {
+          row: 2,
+          code: 'already_here',
+          reason: 'maybe_here',
+          match: { studentNo, name: 'Ali Raza' },
+        },
+        {
+          row: 3,
+          code: 'already_here',
+          reason: 'maybe_here',
+          match: { studentNo, name: 'Ali Raza' },
+        },
+      ]);
+
+      const request = { fileId: await upload(boss.cookie, file), branchId: boss.branchId };
+      const start = (answers?: object[]) =>
+        post('students/import', { ...request, answers }, boss.cookie);
+      const same = { row: 2, sameChild: true };
+      for (const answers of [undefined, [same]]) {
+        expect(await start(answers)).toMatchObject({
+          status: 422,
+          body: { code: 'ANSWERS_NEEDED' },
+        });
+      }
+      const started = await start([same, { row: 3, sameChild: false }]);
+      expect(started.status).toBe(202);
+      const { jobId } = started.body as { jobId: string };
+      const saved = await inDatabase(boss.id, (tx) =>
+        tx.importRow.findMany({ where: { tenantId: boss.id, jobId } }),
+      );
+      expect(saved.sort((a, b) => a.row - b.row)).toMatchObject([
+        { row: 2, status: 'skipped', problems: [{ code: 'already_here' }] },
+        { row: 3, status: 'waiting', data: { otherChild: true } },
+      ]);
+      // What is saved about a skipped row has no name in it.
+      expect(JSON.stringify(saved[0]!.problems)).not.toContain('Raza');
+    });
+
+    it('comes back in a list after the import, which can be sent again', async () => {
+      const boss = await owner();
+      const student = await known(boss);
+      const { id: batchId } = await batch(boss.id, boss.branchId);
+      await enrol(boss.id, student.id, batchId);
+      const job = (status: string) =>
+        inDatabase(boss.id, async (tx) => {
+          const tenantId = boss.id;
+          const member = await tx.membership.findFirst({ where: { tenantId } });
+          const { id } = await tx.job.create({
+            data: {
+              tenantId,
+              kind: 'student.import',
+              branchId: boss.branchId,
+              status,
+              total: 1,
+              createdBy: member!.userId,
+            },
+          });
+          const row = { tenantId, jobId: id, row: 2, problems: [] };
+          await tx.importRow.createMany({
+            data: [{ ...row, status: 'imported', studentId: student.id }],
+          });
+          return id;
+        });
+      const at = async (cookie: string, id: string) =>
+        (await get(`students/import/${id}/students`, cookie)).status;
+      const done = await job('done');
+      expect(await at(boss.cookie, done)).toBe(200);
+      expect((await world.auditRows(boss.id)).at(-1)).toMatchObject({
+        action: 'student.import_list',
+        newValue: { students: 1 },
+      });
+      expect(await at(boss.cookie, await job('running'))).toBe(409);
+      const outside = [(await owner()).cookie, (await person(boss.id, 'admin', [])).cookie];
+      for (const cookie of outside) expect(await at(cookie, done)).toBe(404);
+      expect(await at((await person(boss.id, 'teacher')).cookie, done)).toBe(403);
+
+      // The file has the number, the class and the form of the template. Sent again, it adds nobody.
+      const imports = world.app().get(ImportService);
+      const { userId } = await person(boss.id, 'admin');
+      const principal = { tenantId: boss.id, userId } as Principal;
+      const access = {
+        allBranches: true,
+        branchIds: [],
+        permissions: [],
+      } as unknown as RequestAccess;
+      const list = await imports.added(principal, access, done);
+      expect(list).toMatchObject([
+        {
+          admission_number: student.studentNo,
+          student_name: 'Ali Raza',
+          date_of_birth: '25/04/2015',
+          guardian_name: 'Parent Test',
+          guardian_phone: '+923000000009',
+          batch: 'Morning',
+        },
+      ]);
+      const again = await check(boss.cookie, boss.branchId, await studentList(list));
+      expect(again.body).toMatchObject({ rows: 1, ready: 0, duplicates: 1, invalid: 0 });
     });
   });
 }

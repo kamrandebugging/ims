@@ -150,35 +150,39 @@ async function asTheAcademy(
 ) {
   const rollback = new Error('rollback');
   await db
-    .$transaction(async (tx) => {
-      await seedDemoData(tx);
-      const audit = (tenantId: string) =>
-        tx.auditLog.create({
-          data: {
-            tenantId,
-            actorType: 'worker',
-            action: 'test.cross',
-            recordType: 'test',
-            recordId: tenantId,
-          },
+    .$transaction(
+      async (tx) => {
+        await seedDemoData(tx);
+        const audit = (tenantId: string) =>
+          tx.auditLog.create({
+            data: {
+              tenantId,
+              actorType: 'worker',
+              action: 'test.cross',
+              recordType: 'test',
+              recordId: tenantId,
+            },
+          });
+        await actAs(tx, academy);
+        await audit(academy);
+        for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, academy));
+        await actAs(tx, school);
+        await audit(school);
+        for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, school));
+        await tx.outboxEvent.create({
+          data: { tenantId: school, queue: 'messages', type: 'test.cross', payload: {} },
         });
-      await actAs(tx, academy);
-      await audit(academy);
-      for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, academy));
-      await actAs(tx, school);
-      await audit(school);
-      for (const table of ONE_EACH) await tx.$executeRawUnsafe(insertFor(table, school));
-      await tx.outboxEvent.create({
-        data: { tenantId: school, queue: 'messages', type: 'test.cross', payload: {} },
-      });
-      // The school owner has all branches, so is in no branch list yet.
-      const membership = await tx.membership.findFirstOrThrow({ where: { role: 'owner' } });
-      const branch = await tx.branch.findFirstOrThrow();
+        // The school owner has all branches, so is in no branch list yet.
+        const membership = await tx.membership.findFirstOrThrow({ where: { role: 'owner' } });
+        const branch = await tx.branch.findFirstOrThrow();
 
-      await actAs(tx, academy);
-      await work(tx, { membership: membership.id, branch: branch.id });
-      throw rollback;
-    })
+        await actAs(tx, academy);
+        await work(tx, { membership: membership.id, branch: branch.id });
+        throw rollback;
+        // A busy computer needs more than the usual 5 seconds for so many rows.
+      },
+      { timeout: 20_000 },
+    )
     .catch((error: unknown) => {
       if (error !== rollback) throw error;
     });

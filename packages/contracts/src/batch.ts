@@ -44,6 +44,12 @@ const fields = {
   times,
 };
 
+/**
+ * Yes to "Is this a combined lecture?". Without it, a batch whose teacher has another batch
+ * at the same time is refused with TEACHER_BUSY.
+ */
+const combined = z.boolean();
+
 export const createBatchSchema = z.strictObject({
   ...fields,
   courseId: z.uuid(),
@@ -51,6 +57,7 @@ export const createBatchSchema = z.strictObject({
   branchId: z.uuid(),
   /** Without it, the kind that fits the institute. */
   kind: z.enum(BATCH_KINDS).optional(),
+  combined: combined.optional(),
   teacherId: fields.teacherId.default(null),
   room: fields.room.default(null),
   times: times.default([]),
@@ -58,7 +65,7 @@ export const createBatchSchema = z.strictObject({
 
 /** The course, session and branch never change: old records need them. */
 export const updateBatchSchema = z
-  .strictObject({ ...fields, status })
+  .strictObject({ ...fields, status, combined })
   .partial()
   .refine((change) => Object.keys(change).length > 0, { message: 'Send at least one field.' });
 
@@ -85,13 +92,15 @@ export const batchSchema = z.object({
   capacity: z.number().int(),
   places: z.object({ used: z.number().int(), free: z.number().int() }),
   times: z.array(batchTimeSchema),
-  /** Not an error: the office decides. */
+  /** Times at which the teacher has another batch too. */
   warnings: z.array(
     z.object({
       code: z.literal('TEACHER_BUSY'),
       /** The other batch. Null when it is in a branch that this person does not see. */
       batch: named.nullable(),
       time: batchTimeSchema,
+      /** A person said that the two are taught together. */
+      combined: z.boolean(),
     }),
   ),
 });

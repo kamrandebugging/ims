@@ -6080,10 +6080,137 @@
         ]
       }
     },
+    "/api/v1/applications/{id}/reopen": {
+      "post": {
+        "operationId": "ApplicationsController_reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "new"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Applications"
+        ]
+      }
+    },
     "/api/v1/students/import/template": {
       "get": {
         "operationId": "ImportController_template",
         "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "default": {
+            "description": "Any error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Import"
+        ]
+      }
+    },
+    "/api/v1/students/import/{id}/students": {
+      "get": {
+        "operationId": "ImportController_students",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6242,6 +6369,28 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "answers": {
+                    "maxItems": 2000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sameChild": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "sameChild"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
@@ -6277,6 +6426,11 @@
                       "maximum": 9007199254740991
                     },
                     "duplicates": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "doubtful": {
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
@@ -6323,8 +6477,30 @@
                               "already_here"
                             ]
                           },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "number_unknown",
+                              "maybe_here"
+                            ]
+                          },
                           "message": {
                             "type": "string"
+                          },
+                          "match": {
+                            "type": "object",
+                            "properties": {
+                              "studentNo": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "studentNo",
+                              "name"
+                            ]
                           }
                         },
                         "required": [
@@ -6341,6 +6517,7 @@
                     "ready",
                     "invalid",
                     "duplicates",
+                    "doubtful",
                     "problems"
                   ]
                 }
@@ -6388,6 +6565,28 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "answers": {
+                    "maxItems": 2000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "row": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sameChild": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "row",
+                        "sameChild"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
@@ -9298,12 +9497,16 @@
                                     "startsAt",
                                     "endsAt"
                                   ]
+                                },
+                                "combined": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "code",
                                 "batch",
-                                "time"
+                                "time",
+                                "combined"
                               ]
                             }
                           }
@@ -9455,6 +9658,9 @@
                       "section",
                       "semester"
                     ]
+                  },
+                  "combined": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -9662,12 +9868,16 @@
                               "startsAt",
                               "endsAt"
                             ]
+                          },
+                          "combined": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
                           "batch",
-                          "time"
+                          "time",
+                          "combined"
                         ]
                       }
                     }
@@ -9920,12 +10130,16 @@
                               "startsAt",
                               "endsAt"
                             ]
+                          },
+                          "combined": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
                           "batch",
-                          "time"
+                          "time",
+                          "combined"
                         ]
                       }
                     }
@@ -10046,6 +10260,9 @@
                       "active",
                       "inactive"
                     ]
+                  },
+                  "combined": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": false
@@ -10246,12 +10463,16 @@
                               "startsAt",
                               "endsAt"
                             ]
+                          },
+                          "combined": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "code",
                           "batch",
-                          "time"
+                          "time",
+                          "combined"
                         ]
                       }
                     }
@@ -13657,8 +13878,30 @@
                                   "already_here"
                                 ]
                               },
+                              "reason": {
+                                "type": "string",
+                                "enum": [
+                                  "number_unknown",
+                                  "maybe_here"
+                                ]
+                              },
                               "message": {
                                 "type": "string"
+                              },
+                              "match": {
+                                "type": "object",
+                                "properties": {
+                                  "studentNo": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "studentNo",
+                                  "name"
+                                ]
                               }
                             },
                             "required": [

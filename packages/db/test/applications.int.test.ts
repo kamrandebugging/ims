@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPrismaClient, findInstituteBySlug, type PrismaClient } from '../src/index.js';
-import { createInstitute, inRollback } from './support/institute.js';
+import { createInstitute, createUser, inRollback } from './support/institute.js';
 
 const url = process.env['DATABASE_URL'];
 if (!url) throw new Error('Start the local services first: pnpm services:up');
@@ -69,5 +69,37 @@ describe('the web name of an institute', () => {
       expect(await visible(slug)).toEqual([]);
     });
     expect(await findInstituteBySlug(db, `none-${open}`)).toBeNull();
+  });
+});
+
+it('takes back a rejection, and never an approval', async () => {
+  const tenantId = randomUUID();
+  await inRollback(db, tenantId, async (tx) => {
+    await createInstitute(tx, tenantId);
+    const branch = await tx.branch.create({ data: { tenantId, name: 'North' } });
+    const { id: decidedBy } = await createUser(tx);
+    const { id } = await tx.application.create({
+      data: {
+        tenantId,
+        branchId: branch.id,
+        reference: 'A',
+        source: 'online',
+        course: 'Class 1',
+        studentName: 'Child',
+        dateOfBirth: new Date('2020-01-01'),
+        guardianName: 'Parent',
+        guardianRelation: 'father',
+        guardianPhone: '+920000000001',
+        consentVersion: '2026-12-31',
+        consentLanguage: 'en',
+        consentedAt: new Date(),
+      },
+    });
+    const change = (data: object) => tx.application.updateMany({ where: { tenantId, id }, data });
+    const open = { status: 'new', decidedBy: null, decidedAt: null, rejectionReason: null };
+    await change({ status: 'rejected', decidedBy, decidedAt: new Date(), rejectionReason: 'Full' });
+    expect(await change(open)).toEqual({ count: 1 });
+    await change({ status: 'approved', decidedBy, decidedAt: new Date() });
+    await expect(change(open)).rejects.toThrow(/cannot change its status/);
   });
 });

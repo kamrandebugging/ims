@@ -26,8 +26,8 @@ import {
   type KnownStudent,
   markDuplicates,
 } from './check-rows.js';
-import { nothingToImport } from './errors.js';
-import { readRows } from './workbook.js';
+import { answersNeeded, importNotFinished, nothingToImport } from './errors.js';
+import { type ListedStudent, readRows } from './workbook.js';
 
 type Transaction = Prisma.TransactionClient;
 
@@ -53,8 +53,9 @@ export class ImportService {
     return {
       rows: rows.length,
       ready: count(({ good }) => good !== null),
-      invalid: count(({ good, duplicate }) => good === null && !duplicate),
+      invalid: count(({ good, duplicate, doubtful }) => !good && !duplicate && !doubtful),
       duplicates: count(({ duplicate }) => duplicate),
+      doubtful: count(({ doubtful }) => doubtful),
       problems: rows.flatMap(({ problems }) => problems),
     };
   }
@@ -76,6 +77,7 @@ export class ImportService {
     if (known) return known;
 
     const rows = await this.checkedRows(principal, access, request);
+    if (rows.some(({ doubtful }) => doubtful)) throw answersNeeded();
     const ready = rows.filter(({ good }) => good !== null).length;
     if (ready === 0) throw nothingToImport();
     const work = async (tx: Transaction): Promise<JobStarted> => {
@@ -121,6 +123,75 @@ export class ImportService {
     return started;
   }
 
+  /** The students that an import added, with their numbers, in the order of the file. */
+  async added(
+    { tenantId, userId }: Principal,
+    access: RequestAccess,
+    jobId: string,
+  ): Promise<ListedStudent[]> {
+    return withInstitute(this.db, tenantId, async (tx) => {
+      const job = await tx.job.findFirst({ where: { tenantId, id: jobId } });
+      if (job?.kind !== 'student.import') throw notFound();
+      if (!job.branchId || !canSee(access, job.branchId)) throw notFound();
+      if (job.status !== 'done' && job.status !== 'failed') throw importNotFinished();
+      const imported = await tx.importRow.findMany({
+        where: { tenantId, jobId, status: 'imported' },
+        select: { row: true, studentId: true },
+      });
+      const ids = imported.sort((a, b) => a.row - b.row).map(({ studentId }) => studentId!);
+      const which = { tenantId, studentId: { in: ids } };
+      const students = await tx.student.findMany({ where: { tenantId, id: { in: ids } } });
+      const links = await tx.studentGuardian.findMany({ where: { ...which, isMain: true } });
+      const guardians = await tx.guardian.findMany({
+        where: { tenantId, id: { in: links.map(({ guardianId }) => guardianId) } },
+      });
+      const enrolled = await tx.enrollment.findMany({ where: { ...which, status: 'active' } });
+      const batches = await tx.batch.findMany({
+        where: { tenantId, id: { in: enrolled.map(({ batchId }) => batchId) } },
+      });
+      const courses = await tx.course.findMany({
+        where: { tenantId, id: { in: batches.map(({ courseId }) => courseId) } },
+      });
+      await recordAudit(tx, {
+        tenantId,
+        actor: { type: 'user', userId },
+        action: 'student.import_list',
+        recordType: 'job',
+        recordId: jobId,
+        after: { students: ids.length },
+        requestId: this.logs.requestId(),
+      });
+      const named = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
+      const [student, guardian, batch, course] = [
+        named(students),
+        named(guardians),
+        named(batches),
+        named(courses),
+      ];
+      const linkOf = new Map(links.map((link) => [link.studentId, link]));
+      const batchOf = new Map(enrolled.map((one) => [one.studentId, batch.get(one.batchId)!]));
+      // A student who was removed after the import is not in the list.
+      return ids.flatMap((id) => {
+        const [one, link, its] = [student.get(id), linkOf.get(id), batchOf.get(id)];
+        if (!one || one.deletedAt || !link) return [];
+        const parent = guardian.get(link.guardianId)!;
+        return {
+          admission_number: one.studentNo,
+          student_name: one.name,
+          date_of_birth: day(one.dateOfBirth).split('-').reverse().join('/'),
+          gender: one.gender,
+          guardian_name: parent.name,
+          relation: link.relation,
+          guardian_phone: parent.phone,
+          guardian_email: parent.email,
+          address: one.address,
+          course: its && course.get(its.courseId)!.name,
+          batch: its?.name,
+        };
+      });
+    });
+  }
+
   /** A job that failed goes on where it stopped. */
   private async startedBefore(
     tx: Transaction,
@@ -159,13 +230,14 @@ export class ImportService {
         email: good.guardianEmail?.toLowerCase() ?? null,
       },
       batchId: good.batchId ?? null,
+      ...(good.otherChild && { otherChild: true }),
     };
   }
 
   private async checkedRows(
     { tenantId }: Principal,
     access: RequestAccess,
-    { fileId, branchId }: ImportRequest,
+    { fileId, branchId, answers = [] }: ImportRequest,
   ): Promise<CheckedRow[]> {
     const collectIdentity = await withInstitute(this.db, tenantId, async (tx) => {
       assertInBranch(access, { branchId });
@@ -182,7 +254,8 @@ export class ImportService {
       storedIdentity(this.keys.identity, number).identityHash as string;
     await withInstitute(this.db, tenantId, async (tx) => {
       const known = await this.knownStudents(tx, tenantId, access, checked, hashOf);
-      markDuplicates(checked, known, hashOf);
+      const said = new Map(answers.map(({ row, sameChild }) => [row, sameChild]));
+      markDuplicates(checked, known, hashOf, said);
       findBatches(checked, await this.openBatches(tx, tenantId, branchId));
     });
     return checked;
@@ -207,14 +280,27 @@ export class ImportService {
         OR: [
           { dateOfBirth: { in: births.map((birth) => new Date(birth)) } },
           { identityHash: { in: hashes } },
+          { studentNo: { in: rows.flatMap(({ admissionNumber }) => admissionNumber ?? []) } },
         ],
       },
     });
-    return students.map(({ name, dateOfBirth, identityHash, studentNo, branchId }) => ({
+    const guardians = await tx.guardian.findMany({
+      where: { tenantId, phone: { in: good.map(({ guardianPhone }) => guardianPhone) } },
+      select: { id: true, phone: true },
+    });
+    const phoneOf = new Map(guardians.map(({ id, phone }) => [id, phone]));
+    const links = await tx.studentGuardian.findMany({
+      where: { tenantId, guardianId: { in: [...phoneOf.keys()] } },
+      select: { studentId: true, guardianId: true },
+    });
+    const linksOf = Map.groupBy(links, ({ studentId }) => studentId);
+    return students.map(({ id, name, dateOfBirth, identityHash, studentNo, branchId }) => ({
       name,
       dateOfBirth: day(dateOfBirth),
       identityHash,
-      studentNo: canSee(access, branchId) ? studentNo : null,
+      studentNo,
+      visible: canSee(access, branchId),
+      guardianPhones: (linksOf.get(id) ?? []).map(({ guardianId }) => phoneOf.get(guardianId)!),
     }));
   }
 

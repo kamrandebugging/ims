@@ -21,6 +21,12 @@ export const alreadyDecided = refusal(
   'Already decided',
   'Somebody has already approved or rejected this application.',
 );
+export const notRejected = refusal(
+  409,
+  'NOT_REJECTED',
+  'Nothing to open again',
+  'Only a rejected application can be opened again.',
+);
 export const documentNotReady = refusal(
   422,
   'DOCUMENT_NOT_READY',

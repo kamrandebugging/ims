@@ -88,11 +88,13 @@ Every read of students goes through `visibleStudents` in the API. It applies the
 
 `attendance_records` has one row for each class and enrolment. The attendance of a class is saved in one transaction with its absence alerts (`student.absent` in the outbox), while the class is locked. `alerted_at` says that the alert is on its way, so saving again tells nobody twice. When the list changes from absent to present after an alert, the API offers a correction, and `corrected_at` keeps it from being sent twice. A parent gets an alert only with consent for WhatsApp. `class_sessions.taught_by` keeps who gave the class, because the teacher share counts these. A class with attendance is never changed or removed.
 
-`leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected. An approved request makes "leave" of "absent" on its days, in lists that are saved later and in lists that are saved already, and no alert goes out. A student who was present or late stays so.
+`leave_requests` holds what parents ask for. The database refuses two requests of one student with a day in common, unless one was rejected. An approved request makes "leave" of "absent" on its days, in lists that are saved later and in lists that are saved already, and no alert goes out. A student who was present or late stays so. The main guardian is told about a yes and a no (`leave.decided`), with consent for WhatsApp.
 
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.
+
+The system gives every student the number. A row with an admission number is a student who is here already, and an empty one is a new student. A row without a number, with the birth date and guardian phone of a student but another name, is a question: the name can be in Urdu, or it is a twin. `POST /students/import` refuses the file until `answers` says for each such row if it is the same child. `GET /students/import/{id}/students` gives the added students back as Excel with their numbers, in the form of the template.
 
 A student counts as here already with a similar name and the same birth date, or with the same identity number. Such a row is skipped and listed. An Excel file is unpacked with a limit of 30 MB before it is read.
 
@@ -112,3 +114,7 @@ Call `recordAudit(tx, ...)` inside the transaction of the change. It keeps only 
 - An institute's table has `tenant_id`, with Row-Level Security enabled and forced, a policy and an isolation test, in the migration that creates the table.
 - A reference between two institute tables covers both `tenant_id` and `id`, so a row can never point to another institute's record. The referred table needs a unique key on (`tenant_id`, `id`).
 - Common indexes start with `tenant_id`.
+
+## Combined lectures
+
+A teacher can have two batches at the same time only when a person says that it is a combined lecture. Without `combined: true`, the API refuses the batch with `TEACHER_BUSY` and saves nothing. `batches.combined` keeps the answer.

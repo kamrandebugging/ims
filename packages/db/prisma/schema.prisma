@@ -745,6 +745,8 @@ model Batch {
   enrollments   Enrollment[]
   times         BatchTime[]
   classSessions ClassSession[]
+  // A person said that the same teacher takes this batch together with another one.
+  combined      Boolean        @default(false)
 
   @@unique([tenantId, id])
   @@index([tenantId, branchId])

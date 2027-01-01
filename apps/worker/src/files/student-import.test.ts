@@ -15,7 +15,7 @@ interface Row {
   row: number;
   status: string;
   data: object | null;
-  problems?: { code: string }[];
+  problems?: { code: string; reason?: string }[];
 }
 
 const processor = (db: PrismaClient) => documentProcessor(db, { remove: () => Promise.resolve() });
@@ -33,7 +33,7 @@ function setUp(names: string[], capacity = 100) {
     },
   }));
   const students: string[] = [];
-  const state = { failAt: -1 };
+  const state = { failAt: -1, family: false, born: true, own: 0 };
   const waiting = () => rows.filter(({ status }) => status === 'waiting');
   const tx = {
     $queryRaw: () => Promise.resolve([]),
@@ -50,9 +50,11 @@ function setUp(names: string[], capacity = 100) {
       findMany: ({ take }: { take: number }) => Promise.resolve(waiting().slice(0, take)),
       updateMany: ({ where, data }: { where: { row: number }; data: object }) =>
         Promise.resolve(Object.assign(rows[where.row]!, data)),
-      count: () => Promise.resolve(students.length),
+      count: ({ where }: { where: { studentId?: object } }) =>
+        Promise.resolve(where.studentId ? state.own : students.length),
     },
     student: {
+      findMany: () => Promise.resolve(state.born ? [{ id: 'old' }] : []),
       findFirst: ({ where }: { where: { OR: [{ name: { equals: string } }] } }) =>
         Promise.resolve(students.includes(where.OR[0].name.equals) ? {} : null),
       create: ({ data }: { data: { name: string } }) => {
@@ -62,8 +64,14 @@ function setUp(names: string[], capacity = 100) {
       },
     },
     tenantSettings: { update: () => Promise.resolve({ studentNoPrefix: 'A', lastStudentNo: 1 }) },
-    guardian: { findFirst: () => Promise.resolve({ id: 'g' }) },
-    studentGuardian: { create: () => Promise.resolve() },
+    guardian: {
+      findFirst: () => Promise.resolve({ id: 'g' }),
+      findMany: () => Promise.resolve(state.family ? [{ id: 'g' }] : []),
+    },
+    studentGuardian: {
+      create: () => Promise.resolve(),
+      findMany: () => Promise.resolve([{ studentId: 'old' }]),
+    },
     batch: { findUniqueOrThrow: () => Promise.resolve({ capacity }) },
     enrollment: { count: () => Promise.resolve(students.length), create: () => Promise.resolve() },
   };
@@ -102,6 +110,25 @@ describe('an import of students', () => {
       undefined,
       'batch_full',
     ]);
+  });
+
+  it('leaves out a child who may be here since the check, until a person has answered', async () => {
+    const { rows, students, state, run } = setUp(['One', 'Two']);
+    state.family = true;
+    Object.assign(rows[1]!.data!, { otherChild: true });
+    await run();
+    expect(students).toEqual(['Two']);
+    expect(rows[0]!.problems?.[0]).toMatchObject({ code: 'already_here', reason: 'maybe_here' });
+  });
+
+  it.each([
+    ['a brother or sister with another birth date', { born: false }],
+    ['a twin from the same file', { own: 1 }],
+  ])('adds %s', async (_, different) => {
+    const { students, state, run } = setUp(['One']);
+    Object.assign(state, { family: true }, different);
+    await run();
+    expect(students).toEqual(['One']);
   });
 
   it('is marked as failed, and goes on from there when it starts again', async () => {

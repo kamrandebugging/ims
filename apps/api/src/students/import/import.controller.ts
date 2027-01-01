@@ -5,6 +5,7 @@ import {
   Header,
   HttpCode,
   Inject,
+  Param,
   Post,
   StreamableFile,
 } from '@nestjs/common';
@@ -24,11 +25,12 @@ import {
   jobStartedSchema,
   uploadLinkSchema,
 } from '@ims/contracts';
+import { z } from 'zod';
 import { FilesService } from '../../files/files.service.js';
 import { CurrentAccess, CurrentPrincipal, RequirePermission } from '../../session/decorators.js';
 import type { Principal, RequestAccess } from '../../session/principal.js';
 import { ImportService } from './import.service.js';
-import { template } from './workbook.js';
+import { studentList, template } from './workbook.js';
 
 @Controller('students/import')
 @ApiCookieAuth()
@@ -44,6 +46,21 @@ export class ImportController {
   async template() {
     const disposition = 'attachment; filename="students.xlsx"';
     return new StreamableFile(await template(), { type: EXCEL_TYPE, disposition });
+  }
+
+  /** What an import added, with the number of each student. */
+  @Get(':id/students')
+  @RequirePermission('student.manage')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ content: { [EXCEL_TYPE]: { schema: { type: 'string', format: 'binary' } } } })
+  async students(
+    @Param('id', { schema: z.uuid() }) id: string,
+    @CurrentPrincipal() principal: Principal,
+    @CurrentAccess() access: RequestAccess,
+  ) {
+    const file = await studentList(await this.imports.added(principal, access, id));
+    const disposition = 'attachment; filename="students-with-numbers.xlsx"';
+    return new StreamableFile(file, { type: EXCEL_TYPE, disposition });
   }
 
   @Post('upload-url')
