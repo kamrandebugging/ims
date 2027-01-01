@@ -18,7 +18,13 @@ interface Row {
   problems?: { code: string; reason?: string }[];
 }
 
-const processor = (db: PrismaClient) => documentProcessor(db, { remove: () => Promise.resolve() });
+const unused = () => Promise.reject(new Error('not for an import'));
+const processor = (db: PrismaClient) =>
+  documentProcessor(
+    db,
+    { remove: () => Promise.resolve(), read: unused, write: unused },
+    { print: unused },
+  );
 
 /** Keeps the job, its rows and the names of the students in memory. */
 function setUp(names: string[], capacity = 100) {

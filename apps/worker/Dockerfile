@@ -19,7 +19,7 @@ RUN apt-get update && apt-get upgrade -y \
   && rm -rf /var/lib/apt/lists/* /opt/yarn* /usr/local/lib/node_modules \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
     /usr/local/bin/yarn /usr/local/bin/yarnpkg
-ENV NODE_ENV=production PORT=3002
+ENV NODE_ENV=production PORT=3002 CHROME_PATH=/usr/bin/chromium
 WORKDIR /app
 COPY --from=build /out .
 USER node
