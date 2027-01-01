@@ -84,6 +84,7 @@ describe('secrets', () => {
     ['Body {"password":"hunter2","code":482913}', '482913'],
     ['POST /api/v1/invitations/s3cr3t-value/accept', 's3cr3t-value'],
     ['GET /api/v1/calendar/abcdef.ics', 'abcdef'],
+    ['POST /api/v1/pay/s3cr3t-value/attempts', 's3cr3t-value'],
   ])('removes the secret from "%s"', (text, secret) => {
     expect(cleanText(text)).not.toContain(secret);
     expect(cleanText(text)).toContain('[removed]');

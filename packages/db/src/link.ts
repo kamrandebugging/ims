@@ -18,6 +18,21 @@ export async function findInvitingInstitute(
   });
 }
 
+/** The institute of a payment link, for a parent without a login. */
+export async function findLinkedInstitute(
+  db: PrismaClient,
+  tokenHash: string,
+): Promise<string | null> {
+  return db.$transaction(async (tx) => {
+    // Both end with the transaction.
+    await tx.$executeRaw`SELECT set_config('app.link_hash', ${tokenHash}, true)`;
+    await tx.$executeRaw`SET LOCAL ROLE ims_auth`;
+    const [found] = await tx.$queryRaw<{ tenantId: string }[]>`
+      SELECT tenant_id AS "tenantId" FROM payment_links WHERE token_hash = ${tokenHash}`;
+    return found?.tenantId ?? null;
+  });
+}
+
 /** No person: the other rule of ims_auth, about a person's own institutes, needs a value. */
 const NOBODY = '00000000-0000-0000-0000-000000000000';
 

@@ -346,6 +346,7 @@ export class FakeDb {
   readonly merchantAccount = new UniqueTable({ status: 'active', updatedAt: new Date() }, [
     'gateway',
   ]);
+  readonly paymentLink = new Table({ cancelledAt: null });
   readonly idempotencyKey = new KeyTable();
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',
@@ -454,6 +455,9 @@ export class FakeDb {
   $queryRaw(strings: TemplateStringsArray) {
     if (strings.join('').includes('FROM tenants WHERE slug')) {
       return this.tenant.findMany({ where: { slug: this.person, status: 'active' } });
+    }
+    if (strings.join('').includes('FROM payment_links')) {
+      return this.paymentLink.findMany({ where: { tokenHash: this.person } });
     }
     if (strings.join('').includes('invitations')) {
       return this.staffInvitation.findMany({ where: { tokenHash: this.person } });

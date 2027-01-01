@@ -6,6 +6,8 @@ import { ENV, type Env } from '../env.js';
 import { FilesModule } from '../files/files.module.js';
 import { MerchantAccountsController } from './merchant-accounts.controller.js';
 import { MerchantAccountsService } from './merchant-accounts.service.js';
+import { PaymentLinksController } from './payment-links.controller.js';
+import { PaymentLinksService } from './payment-links.service.js';
 import { PaymentsController, StudentBalanceController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 import {
@@ -25,11 +27,13 @@ import { RefundsService } from './refunds.service.js';
     RefundsController,
     MoneyChecksController,
     MerchantAccountsController,
+    PaymentLinksController,
   ],
   providers: [
     PaymentsService,
     RefundsService,
     MerchantAccountsService,
+    PaymentLinksService,
     AuditTrail,
     LogContext,
     {

@@ -155,6 +155,10 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
   merchant_accounts: () =>
     `INSERT INTO merchant_accounts (tenant_id, gateway, mode, merchant_id, keys_sealed)
      VALUES ('${school}', 'test_gateway', 'test', '${randomUUID()}', 'x')`,
+  payment_links: () =>
+    `INSERT INTO payment_links (tenant_id, invoice_id, token_hash, token_sealed, expires_at, created_by)
+     SELECT '${school}', i.id, gen_random_uuid()::text, 'x', now(), m.user_id
+     FROM invoices i, memberships m LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -197,6 +201,7 @@ const ONE_EACH = [
   'refunds',
   'money_checks',
   'merchant_accounts',
+  'payment_links',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

@@ -29,7 +29,7 @@ const RULES: readonly (readonly [RegExp, string])[] = [
     `$1"${REMOVED}"`,
   ],
   // Addresses whose last part is itself the key.
-  [/(\/(?:invitations|calendar)\/)[^/?\s"]+/g, `$1${REMOVED}`],
+  [/(\/(?:invitations|calendar|pay)\/)[^/?\s"]+/g, `$1${REMOVED}`],
 ];
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';

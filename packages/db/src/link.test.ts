@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { PrismaClient } from './generated/prisma/client.js';
-import { findInstituteBySlug, findInvitingInstitute } from './link.js';
+import { findInstituteBySlug, findInvitingInstitute, findLinkedInstitute } from './link.js';
 
 describe('the institute of a link or a web name', () => {
   it.each([
     ['app.link_hash', findInvitingInstitute],
+    ['app.link_hash', findLinkedInstitute],
     ['app.slug', findInstituteBySlug],
   ])('is read with the limited role, after %s is set', async (setting, find) => {
     const statements: string[] = [];

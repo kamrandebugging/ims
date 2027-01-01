@@ -69,3 +69,9 @@ export const merchantAccountTaken = refusal(
   'Account in use',
   'This merchant account is used already. Please contact our team.',
 );
+export const paymentsNotReady = refusal(
+  409,
+  'ONLINE_PAYMENTS_NOT_READY',
+  'Online payments are not ready',
+  'Your institute has no active account at a payment gateway yet.',
+);

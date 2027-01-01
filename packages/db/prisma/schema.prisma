@@ -94,6 +94,7 @@ model Tenant {
   refunds            Refund[]
   moneyChecks        MoneyCheck[]
   merchantAccounts   MerchantAccount[]
+  paymentLinks       PaymentLink[]
 
   @@map("tenants")
 }
@@ -438,6 +439,7 @@ model User {
   leaveDecided        LeaveRequest[]    @relation("LeaveDecider")
   feePlans            FeePlan[]
   paymentsReceived    Payment[]
+  paymentLinks        PaymentLink[]
   refundsRequested    Refund[]          @relation("RefundRequestedBy")
   refundsDecided      Refund[]          @relation("RefundDecidedBy")
   idempotencyKeys     IdempotencyKey[]
@@ -1132,6 +1134,7 @@ model Invoice {
   advance     AdvanceEntry[]
   allocations PaymentAllocation[]
   ledger      LedgerEntry[]
+  links       PaymentLink[]
 
   @@unique([tenantId, id])
   // One invoice for each enrolment and month, whoever makes it.
@@ -1394,4 +1397,25 @@ model MerchantAccount {
   // So a callback belongs to one institute.
   @@unique([gateway, merchantId])
   @@map("merchant_accounts")
+}
+
+// A private link to one invoice, for a family without a login.
+model PaymentLink {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  invoiceId   String    @map("invoice_id") @db.Uuid
+  invoice     Invoice   @relation(fields: [tenantId, invoiceId], references: [tenantId, id])
+  // Finds the link. The token itself is encrypted beside it, so staff can send it again.
+  tokenHash   String    @unique @map("token_hash")
+  tokenSealed String    @map("token_sealed")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdBy   String    @map("created_by") @db.Uuid
+  creator     User      @relation(fields: [createdBy], references: [id])
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, invoiceId])
+  @@map("payment_links")
 }

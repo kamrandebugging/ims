@@ -470,3 +470,4 @@ export {
   type SaveMerchantAccount,
   saveMerchantAccountSchema,
 } from './merchant-account.js';
+export { type PaymentLink, paymentLinkCancelledSchema, paymentLinkSchema } from './payment-link.js';

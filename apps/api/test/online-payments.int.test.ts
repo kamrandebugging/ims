@@ -3,10 +3,12 @@ import {
   merchantAccountScenarios,
   merchantClient,
 } from '../src/testing/merchant-account-scenarios.js';
+import { paymentLinkScenarios } from '../src/testing/payment-link-scenarios.js';
 import { createRealWorld } from './support/real-world.js';
 
 const world = createRealWorld(15);
 merchantAccountScenarios(world);
+paymentLinkScenarios(world);
 
 /** Only a real database can show this. */
 it('a merchant number belongs to one institute', async () => {
