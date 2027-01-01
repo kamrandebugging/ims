@@ -72,7 +72,8 @@ afterAll(async () => {
   await Promise.all([documents, reports].map((q) => q.close()));
   direct.disconnect();
   await closeDoor();
-});
+  // A busy computer needs more than the usual 10 seconds to stop the whole worker.
+}, 30_000);
 
 async function asInstitute<T>(
   tenantId: string,

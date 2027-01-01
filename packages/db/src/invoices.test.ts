@@ -87,6 +87,8 @@ function setUp(more: Record<string, Row[]> = {}) {
     invoice: [] as Row[],
     invoiceItem: [] as Row[],
     advanceEntry: [] as Row[],
+    account: [] as Row[],
+    ledgerEntry: [] as Row[],
     auditLog: [] as Row[],
     ...more,
   };

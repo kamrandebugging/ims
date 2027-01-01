@@ -18,6 +18,7 @@ export const messageSchema = z.strictObject({
     'leave_approved',
     'leave_rejected',
     'invoice_created',
+    'money_difference',
   ]),
   values: z.record(z.string(), z.string()),
 });

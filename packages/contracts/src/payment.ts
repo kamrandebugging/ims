@@ -68,6 +68,8 @@ export const paymentSchema = z.object({
     }),
   ),
   advancePaisa: z.number().int(),
+  /** Given back since then. The amounts above stay as the receipt shows them. */
+  refundedPaisa: z.number().int(),
   createdAt: z.iso.datetime(),
 });
 

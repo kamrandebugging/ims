@@ -89,6 +89,10 @@ model Tenant {
   payments           Payment[]
   paymentAllocations PaymentAllocation[]
   idempotencyKeys    IdempotencyKey[]
+  accounts           Account[]
+  ledgerEntries      LedgerEntry[]
+  refunds            Refund[]
+  moneyChecks        MoneyCheck[]
 
   @@map("tenants")
 }
@@ -375,14 +379,17 @@ model Branch {
   memberships MembershipBranch[]
 
   // Other tables point here with both columns, so a row cannot name another institute's branch.
-  invitations  StaffInvitationBranch[]
-  applications Application[]
-  students     Student[]
-  batches      Batch[]
-  jobs         Job[]
-  discounts    Discount[]
-  invoices     Invoice[]
-  payments     Payment[]
+  invitations   StaffInvitationBranch[]
+  applications  Application[]
+  students      Student[]
+  batches       Batch[]
+  jobs          Job[]
+  discounts     Discount[]
+  invoices      Invoice[]
+  payments      Payment[]
+  ledgerEntries LedgerEntry[]
+  refunds       Refund[]
+  moneyChecks   MoneyCheck[]
 
   @@unique([tenantId, id])
   @@map("branches")
@@ -430,6 +437,8 @@ model User {
   leaveDecided        LeaveRequest[]    @relation("LeaveDecider")
   feePlans            FeePlan[]
   paymentsReceived    Payment[]
+  refundsRequested    Refund[]          @relation("RefundRequestedBy")
+  refundsDecided      Refund[]          @relation("RefundDecidedBy")
   idempotencyKeys     IdempotencyKey[]
   discountsRequested  Discount[]        @relation("DiscountRequester")
   discountsDecided    Discount[]        @relation("DiscountDecider")
@@ -1121,6 +1130,7 @@ model Invoice {
   items       InvoiceItem[]
   advance     AdvanceEntry[]
   allocations PaymentAllocation[]
+  ledger      LedgerEntry[]
 
   @@unique([tenantId, id])
   // One invoice for each enrolment and month, whoever makes it.
@@ -1169,6 +1179,10 @@ model AdvanceEntry {
   // The payment that brought more than was owed.
   paymentId   String?  @map("payment_id") @db.Uuid
   payment     Payment? @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
+  // A refund took this money back. The amount is then below zero, or above zero
+  // for an invoice that gives back what it used.
+  refundId    String?  @map("refund_id") @db.Uuid
+  refund      Refund?  @relation(fields: [tenantId, refundId], references: [tenantId, id], onDelete: Restrict)
   amountPaisa BigInt   @map("amount_paisa")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -1203,6 +1217,8 @@ model Payment {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   allocations PaymentAllocation[]
+  refunds     Refund[]
+  ledger      LedgerEntry[]
   advance     AdvanceEntry[]
 
   @@unique([tenantId, id])
@@ -1221,6 +1237,9 @@ model PaymentAllocation {
   payment     Payment  @relation(fields: [tenantId, paymentId], references: [tenantId, id])
   invoiceId   String   @map("invoice_id") @db.Uuid
   invoice     Invoice  @relation(fields: [tenantId, invoiceId], references: [tenantId, id])
+  // A refund took this money back. The amount is then below zero.
+  refundId    String?  @map("refund_id") @db.Uuid
+  refund      Refund?  @relation(fields: [tenantId, refundId], references: [tenantId, id], onDelete: Restrict)
   amountPaisa BigInt   @map("amount_paisa")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -1244,4 +1263,107 @@ model IdempotencyKey {
 
   @@id([tenantId, userId, key])
   @@map("idempotency_keys")
+}
+
+// Where money is, for the ledger: cash, fees and advance.
+model Account {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  code      String
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  entries LedgerEntry[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@map("accounts")
+}
+
+// One side of a movement of money. The sides of a source are equal. Entries are only added.
+model LedgerEntry {
+  id          String        @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  branchId    String        @map("branch_id") @db.Uuid
+  branch      Branch        @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  accountId   String        @map("account_id") @db.Uuid
+  account     Account       @relation(fields: [tenantId, accountId], references: [tenantId, id])
+  // One of the two is zero.
+  debitPaisa  BigInt        @map("debit_paisa")
+  creditPaisa BigInt        @map("credit_paisa")
+  // The source: exactly one of these. An invoice is one when it uses the advance.
+  paymentId   String?       @map("payment_id") @db.Uuid
+  payment     Payment?      @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
+  refundId    String?       @map("refund_id") @db.Uuid
+  refund      Refund?       @relation(fields: [tenantId, refundId], references: [tenantId, id], onDelete: Restrict)
+  invoiceId   String?       @map("invoice_id") @db.Uuid
+  invoice     Invoice?      @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  // The entry that this one takes back.
+  reversesId  String?       @map("reverses_id") @db.Uuid
+  reverses    LedgerEntry?  @relation("Reverses", fields: [tenantId, reversesId], references: [tenantId, id], onDelete: Restrict)
+  reversedBy  LedgerEntry[] @relation("Reverses")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, branchId, accountId])
+  @@index([tenantId, paymentId])
+  @@index([tenantId, refundId])
+  @@index([tenantId, invoiceId])
+  @@map("ledger_entries")
+}
+
+// Money that goes back. It counts only when the owner has approved it.
+model Refund {
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  tenant      Tenant    @relation(fields: [tenantId], references: [id])
+  // The branch of the payment.
+  branchId    String    @map("branch_id") @db.Uuid
+  branch      Branch    @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  paymentId   String    @map("payment_id") @db.Uuid
+  payment     Payment   @relation(fields: [tenantId, paymentId], references: [tenantId, id])
+  amountPaisa BigInt    @map("amount_paisa")
+  reason      String
+  // pending, approved or rejected.
+  status      String    @default("pending")
+  requestedBy String    @map("requested_by") @db.Uuid
+  requester   User      @relation("RefundRequestedBy", fields: [requestedBy], references: [id])
+  decidedBy   String?   @map("decided_by") @db.Uuid
+  decider     User?     @relation("RefundDecidedBy", fields: [decidedBy], references: [id], onDelete: Restrict)
+  decidedAt   DateTime? @map("decided_at") @db.Timestamptz(3)
+  note        String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  allocations PaymentAllocation[]
+  advance     AdvanceEntry[]
+  ledger      LedgerEntry[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, paymentId])
+  @@index([tenantId, status, id])
+  @@map("refunds")
+}
+
+// The result of the daily comparison of payments, parts, refunds and ledger of a branch.
+model MoneyCheck {
+  id              String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  tenant          Tenant   @relation(fields: [tenantId], references: [id])
+  branchId        String   @map("branch_id") @db.Uuid
+  branch          Branch   @relation(fields: [tenantId, branchId], references: [tenantId, id])
+  day             DateTime @db.Date
+  paymentsPaisa   BigInt   @map("payments_paisa")
+  refundsPaisa    BigInt   @map("refunds_paisa")
+  allocatedPaisa  BigInt   @map("allocated_paisa")
+  advancePaisa    BigInt   @map("advance_paisa")
+  ledgerPaisa     BigInt   @map("ledger_paisa")
+  differenceCount Int      @map("difference_count")
+  differences     Json     @db.JsonB
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, branchId, day])
+  @@index([tenantId, day])
+  @@map("money_checks")
 }

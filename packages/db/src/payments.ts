@@ -1,5 +1,6 @@
 import { dayOf } from '@ims/contracts';
 import { addLateFee, OPEN_INVOICE } from './late-fees.js';
+import { postEntries } from './ledger.js';
 import { addOutboxEvent } from './outbox.js';
 import type { Prisma } from './generated/prisma/client.js';
 
@@ -144,6 +145,30 @@ export async function settleInvoice(
 }
 
 /**
+ * Sets the status of an invoice again after money was taken back from it. A part of a split
+ * fee is then not paid any more.
+ */
+export async function reopenInvoice(
+  tx: Transaction,
+  tenantId: string,
+  invoiceId: string,
+): Promise<void> {
+  const left = (await remainingOf(tx, tenantId, [invoiceId])).get(invoiceId)!;
+  const items = await tx.invoiceItem.findMany({ where: { tenantId, invoiceId } });
+  const total = items.reduce((sum, { amountPaisa }) => sum + amountPaisa, 0n);
+  if (left === 0n) return;
+  await tx.invoice.updateMany({
+    where: { tenantId, id: invoiceId },
+    data: { status: left === total ? 'unpaid' : 'partial' },
+  });
+  const parts = items.flatMap(({ installmentId }) => installmentId ?? []);
+  await tx.installment.updateMany({
+    where: { tenantId, id: { in: parts } },
+    data: { paidAt: null },
+  });
+}
+
+/**
  * Saves a payment with its receipt number, its parts and the advance, and asks the worker for
  * the PDF. Everything is saved or nothing. The students must be locked since the parts were
  * calculated. Give no amount that a browser has calculated.
@@ -182,6 +207,12 @@ export async function savePayment(
       data: { tenantId, studentId, paymentId, amountPaisa: advancePaisa },
     });
   }
+  const fees = payment.amountPaisa - advancePaisa;
+  await postEntries(tx, tenantId, payment.branchId, { paymentId }, [
+    { account: 'cash', side: 'debit', amountPaisa: payment.amountPaisa },
+    { account: 'fees', side: 'credit', amountPaisa: fees },
+    { account: 'advance', side: 'credit', amountPaisa: advancePaisa },
+  ]);
   await addOutboxEvent(tx, {
     queue: 'documents',
     type: 'receipt.create',

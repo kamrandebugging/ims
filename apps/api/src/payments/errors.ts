@@ -45,3 +45,15 @@ export const receiptNotReady = refusal(
   'The receipt is being made',
   'The PDF is ready in a few seconds. Please try again.',
 );
+export const refundTooLarge = refusal(
+  422,
+  'REFUND_TOO_LARGE',
+  'Refund too large',
+  'This is more than what is left of the payment. Refunds that wait for the owner count too.',
+);
+export const refundDecided = refusal(
+  409,
+  'REFUND_DECIDED',
+  'Already decided',
+  'This refund is approved or rejected already.',
+);

@@ -336,9 +336,13 @@ export class FakeDb {
   readonly installment = new Table({ paidAt: null });
   readonly invoice = new Table();
   readonly invoiceItem = new LineTable(this.invoice);
-  readonly advanceEntry = new Table({ invoiceId: null, paymentId: null });
+  readonly advanceEntry = new Table({ invoiceId: null, paymentId: null, refundId: null });
   readonly payment = new Table({ receiptFileId: null });
-  readonly paymentAllocation = new Table();
+  readonly paymentAllocation = new Table({ refundId: null });
+  readonly refund = new Table({ status: 'pending', note: null, decidedBy: null, decidedAt: null });
+  readonly account = new Table();
+  readonly ledgerEntry = new Table({ paymentId: null, refundId: null, invoiceId: null });
+  readonly moneyCheck = new Table();
   readonly idempotencyKey = new KeyTable();
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
     'sessionId',
