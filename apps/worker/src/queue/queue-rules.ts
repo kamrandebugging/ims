@@ -26,7 +26,11 @@ const RETRIES: Record<QueueName, JobsOptions> = {
  * An upload link works for 10 minutes and a parent fills in the form in one go. After a day
  * a file without an application was left behind.
  */
-const LATER: Record<string, JobsOptions> = { 'file.remove_if_unused': { delay: DAY * 1000 } };
+const LATER: Record<string, JobsOptions> = {
+  'file.remove_if_unused': { delay: DAY * 1000 },
+  // By then the callback of most payments has come, and there is nothing left to do.
+  'payment.check': { delay: 15 * MINUTE },
+};
 
 /** Messages that a person is waiting for right now. */
 const URGENT = new Set(['login.code', 'password.reset']);

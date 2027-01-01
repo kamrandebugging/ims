@@ -16630,8 +16630,17 @@
                           "method": {
                             "type": "string",
                             "enum": [
-                              "cash"
+                              "cash",
+                              "online"
                             ]
+                          },
+                          "gateway": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "transactionId": {
+                            "nullable": true,
+                            "type": "string"
                           },
                           "amountPaisa": {
                             "type": "integer",
@@ -16731,6 +16740,8 @@
                           "id",
                           "receiptNo",
                           "method",
+                          "gateway",
+                          "transactionId",
                           "amountPaisa",
                           "paidOn",
                           "receivedBy",
@@ -17047,8 +17058,17 @@
                     "method": {
                       "type": "string",
                       "enum": [
-                        "cash"
+                        "cash",
+                        "online"
                       ]
+                    },
+                    "gateway": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "nullable": true,
+                      "type": "string"
                     },
                     "amountPaisa": {
                       "type": "integer",
@@ -17148,6 +17168,8 @@
                     "id",
                     "receiptNo",
                     "method",
+                    "gateway",
+                    "transactionId",
                     "amountPaisa",
                     "paidOn",
                     "receivedBy",
@@ -17217,8 +17239,17 @@
                     "method": {
                       "type": "string",
                       "enum": [
-                        "cash"
+                        "cash",
+                        "online"
                       ]
+                    },
+                    "gateway": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "transactionId": {
+                      "nullable": true,
+                      "type": "string"
                     },
                     "amountPaisa": {
                       "type": "integer",
@@ -17318,6 +17349,8 @@
                     "id",
                     "receiptNo",
                     "method",
+                    "gateway",
+                    "transactionId",
                     "amountPaisa",
                     "paidOn",
                     "receivedBy",
@@ -18961,6 +18994,58 @@
         ],
         "tags": [
           "PaymentLinks"
+        ]
+      }
+    },
+    "/api/v1/webhooks/payments/{provider}": {
+      "post": {
+        "operationId": "CallbacksController_receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,29}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "received"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Any error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Callbacks"
         ]
       }
     },

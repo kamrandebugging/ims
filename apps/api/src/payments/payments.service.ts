@@ -294,7 +294,7 @@ export class PaymentsService {
     const studentIds = [...rows, ...enrollments].map(({ studentId }) => studentId);
     const students = await tx.student.findMany({ where: { tenantId, id: { in: studentIds } } });
     const people = await tx.user.findMany({
-      where: { id: { in: rows.map(({ receivedBy }) => receivedBy) } },
+      where: { id: { in: rows.flatMap(({ receivedBy }) => receivedBy ?? []) } },
       select: { id: true, name: true },
     });
     return rows.map((row) => {
@@ -314,12 +314,15 @@ export class PaymentsService {
             .filter(({ paymentId }) => paymentId === row.id)
             .reduce((sum, { amountPaisa }) => sum + amountPaisa, 0n),
         );
+      const cash = row.provider === 'cash';
       return paymentSchema.parse({
         ...row,
-        method: row.provider,
+        method: cash ? 'cash' : 'online',
+        gateway: cash ? null : row.provider,
+        transactionId: row.providerTxnId,
         amountPaisa: Number(row.amountPaisa),
         paidOn: dayOf(row.paidOn),
-        receivedBy: people.find(({ id }) => id === row.receivedBy)!.name,
+        receivedBy: people.find(({ id }) => id === row.receivedBy)?.name ?? 'Online payment',
         students: named.map((id) => students.find((one) => one.id === id)),
         invoices: own,
         advancePaisa: sumOf(advance),

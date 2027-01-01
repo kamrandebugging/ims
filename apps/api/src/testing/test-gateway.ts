@@ -30,8 +30,11 @@ export class TestGateway implements PaymentProvider {
   }
 
   merchantOf({ body }: Callback): string | null {
-    const value = JSON.parse(body.toString()) as { merchant?: string };
-    return value.merchant ?? null;
+    try {
+      return (JSON.parse(body.toString()) as { merchant?: string }).merchant ?? null;
+    } catch {
+      return null;
+    }
   }
 
   verifyCallback(merchant: Merchant, { body, headers }: Callback): GatewayEvent {

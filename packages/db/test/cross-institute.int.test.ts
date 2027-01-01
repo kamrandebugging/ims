@@ -159,6 +159,16 @@ const INSERTS: Record<string, (ids: { membership: string; branch: string }) => s
     `INSERT INTO payment_links (tenant_id, invoice_id, token_hash, token_sealed, expires_at, created_by)
      SELECT '${school}', i.id, gen_random_uuid()::text, 'x', now(), m.user_id
      FROM invoices i, memberships m LIMIT 1`,
+  payment_attempts: () =>
+    `INSERT INTO payment_attempts (tenant_id, invoice_id, merchant_account_id, provider, reference,
+       amount_paisa, expires_at)
+     SELECT '${school}', i.id, a.id, a.gateway, gen_random_uuid()::text, 100, now()
+     FROM invoices i, merchant_accounts a LIMIT 1`,
+  gateway_events: () =>
+    `INSERT INTO gateway_events (tenant_id, merchant_account_id, provider, event_id, body,
+       reference, status, amount_paisa)
+     SELECT '${school}', a.id, a.gateway, gen_random_uuid()::text, '{}', 'x', 'paid', 100
+     FROM merchant_accounts a LIMIT 1`,
   outbox_events: () =>
     `INSERT INTO outbox_events (tenant_id, queue, type, payload)
      VALUES ('${school}', 'messages', 'test.cross', '{}')`,
@@ -202,6 +212,8 @@ const ONE_EACH = [
   'money_checks',
   'merchant_accounts',
   'payment_links',
+  'payment_attempts',
+  'gateway_events',
 ];
 const insertFor = (table: string, institute: string) =>
   INSERTS[table]!({ membership: '', branch: '' }).replaceAll(school, institute);

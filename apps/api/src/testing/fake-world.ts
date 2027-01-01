@@ -36,11 +36,13 @@ export async function createFakeApp(
     .overrideProvider(Redis)
     .useValue(cache)
     .overrideProvider(PaymentProviders)
-    .useValue(new PaymentProviders([new TestGateway()]))
+    .useValue(new PaymentProviders([new TestGateway(), new TestGateway('second_gateway')]))
     .overrideProvider(Storage)
     .useValue(storage)
     .compile();
-  const created = configureApp(module.createNestApplication<INestApplication<Server>>());
+  const created = configureApp(
+    module.createNestApplication<INestApplication<Server>>({ rawBody: true }),
+  );
   await created.init();
   return created;
 }

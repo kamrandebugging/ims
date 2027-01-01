@@ -337,7 +337,7 @@ export class FakeDb {
   readonly invoice = new Table();
   readonly invoiceItem = new LineTable(this.invoice);
   readonly advanceEntry = new Table({ invoiceId: null, paymentId: null, refundId: null });
-  readonly payment = new Table({ receiptFileId: null });
+  readonly payment = new Table({ receiptFileId: null, providerTxnId: null, receivedBy: null });
   readonly paymentAllocation = new Table({ refundId: null });
   readonly refund = new Table({ status: 'pending', note: null, decidedBy: null, decidedAt: null });
   readonly account = new Table();
@@ -346,6 +346,14 @@ export class FakeDb {
   readonly merchantAccount = new UniqueTable({ status: 'active', updatedAt: new Date() }, [
     'gateway',
   ]);
+  readonly paymentAttempt = new Table({
+    status: 'created',
+    startedAt: null,
+    finishedAt: null,
+    providerTxnId: null,
+    paymentId: null,
+  });
+  readonly gatewayEvent = new UniqueTable({ outcome: null, processedAt: null }, ['eventId']);
   readonly paymentLink = new Table({ cancelledAt: null });
   readonly idempotencyKey = new KeyTable();
   readonly attendanceRecord = new UniqueTable({ alertedAt: null, correctedAt: null }, [
@@ -455,6 +463,9 @@ export class FakeDb {
   $queryRaw(strings: TemplateStringsArray) {
     if (strings.join('').includes('FROM tenants WHERE slug')) {
       return this.tenant.findMany({ where: { slug: this.person, status: 'active' } });
+    }
+    if (strings.join('').includes('FROM merchant_accounts')) {
+      return this.merchantAccount.findMany({ where: { merchantId: this.person } });
     }
     if (strings.join('').includes('FROM payment_links')) {
       return this.paymentLink.findMany({ where: { tokenHash: this.person } });

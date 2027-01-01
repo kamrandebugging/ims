@@ -101,6 +101,7 @@ describe('OpenAPI document', () => {
         '/api/v1/money-checks',
         '/api/v1/invoices/{id}/payment-links',
         '/api/v1/invoices/{id}/payment-links/{linkId}',
+        '/api/v1/webhooks/payments/{provider}',
         '/api/v1/merchant-accounts',
         '/api/v1/merchant-accounts/{gateway}',
         '/api/v1/payments/cash/preview',

@@ -75,3 +75,21 @@ export const paymentsNotReady = refusal(
   'Online payments are not ready',
   'Your institute has no active account at a payment gateway yet.',
 );
+export const chooseGateway = refusal(
+  422,
+  'CHOOSE_GATEWAY',
+  'Choose how to pay',
+  'This institute takes payments in several ways. Choose one of them.',
+);
+export const gatewayUnavailable = refusal(
+  409,
+  'GATEWAY_UNAVAILABLE',
+  'The payment service does not answer',
+  'Nothing was paid. Please try again in a few minutes.',
+);
+export const invalidSignature = refusal(
+  401,
+  'INVALID_SIGNATURE',
+  'Not accepted',
+  'The signature of this message is not correct.',
+);

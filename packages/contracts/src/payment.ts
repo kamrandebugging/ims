@@ -51,10 +51,13 @@ export const cashPreviewSchema = z.object({
 export const paymentSchema = z.object({
   id: z.uuid(),
   receiptNo: z.string(),
-  method: z.enum(['cash']),
+  method: z.enum(['cash', 'online']),
+  /** The payment gateway and its transaction number. Null for cash. */
+  gateway: z.string().nullable(),
+  transactionId: z.string().nullable(),
   amountPaisa: z.number().int(),
   paidOn: z.iso.date(),
-  /** The person who took the money. */
+  /** The person who took the money. For an online payment: "Online payment". */
   receivedBy: z.string(),
   branchId: z.uuid(),
   students: z.array(student),

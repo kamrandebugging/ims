@@ -33,6 +33,26 @@ export async function findLinkedInstitute(
   });
 }
 
+/**
+ * The institute that a merchant number belongs to, for a callback of a gateway. The callback
+ * is not checked yet: this only finds whose keys check it.
+ */
+export async function findMerchantInstitute(
+  db: PrismaClient,
+  gateway: string,
+  merchantId: string,
+): Promise<string | null> {
+  return db.$transaction(async (tx) => {
+    // All end with the transaction.
+    await tx.$executeRaw`SELECT set_config('app.merchant_id', ${merchantId}, true), set_config('app.gateway', ${gateway}, true)`;
+    await tx.$executeRaw`SET LOCAL ROLE ims_auth`;
+    const [found] = await tx.$queryRaw<{ tenantId: string }[]>`
+      SELECT tenant_id AS "tenantId" FROM merchant_accounts
+      WHERE gateway = ${gateway} AND merchant_id = ${merchantId}`;
+    return found?.tenantId ?? null;
+  });
+}
+
 /** No person: the other rule of ims_auth, about a person's own institutes, needs a value. */
 const NOBODY = '00000000-0000-0000-0000-000000000000';
 

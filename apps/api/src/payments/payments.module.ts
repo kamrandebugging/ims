@@ -4,8 +4,11 @@ import { AuditTrail } from '../academics/audit-trail.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { ENV, type Env } from '../env.js';
 import { FilesModule } from '../files/files.module.js';
+import { CallbacksController } from './callbacks.controller.js';
+import { CallbackGuard, CallbacksService } from './callbacks.service.js';
 import { MerchantAccountsController } from './merchant-accounts.controller.js';
 import { MerchantAccountsService } from './merchant-accounts.service.js';
+import { OnlinePaymentsService } from './online-payments.service.js';
 import { PaymentLinksController } from './payment-links.controller.js';
 import { PaymentLinksService } from './payment-links.service.js';
 import { PaymentsController, StudentBalanceController } from './payments.controller.js';
@@ -28,12 +31,16 @@ import { RefundsService } from './refunds.service.js';
     MoneyChecksController,
     MerchantAccountsController,
     PaymentLinksController,
+    CallbacksController,
   ],
   providers: [
     PaymentsService,
     RefundsService,
     MerchantAccountsService,
     PaymentLinksService,
+    OnlinePaymentsService,
+    CallbacksService,
+    CallbackGuard,
     AuditTrail,
     LogContext,
     {

@@ -47,8 +47,10 @@ export function merchantAccountScenarios(world: InstituteWorld): void {
     it('is saved with its keys encrypted, and never shows them', async () => {
       const at = await paying();
       await confirm(at.cookie);
+      const other = { gateway: 'second_gateway', keyNames: ['salt'], account: null };
       expect((await gateways(at.cookie)).body.data).toEqual([
         { gateway: GATEWAY, keyNames: ['salt'], account: null },
+        other,
       ]);
       const body = wanted();
       const saved = await save(at.cookie, body);
@@ -61,7 +63,7 @@ export function merchantAccountScenarios(world: InstituteWorld): void {
         },
       });
       const list = await gateways(at.cookie);
-      expect(list.body.data).toEqual([saved.body]);
+      expect(list.body.data).toEqual([saved.body, other]);
 
       const rows = await inDatabase(at.id, (tx) =>
         tx.merchantAccount.findMany({ where: { tenantId: at.id } }),

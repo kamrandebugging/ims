@@ -7,8 +7,11 @@ export interface Receipt {
   branch: string;
   receiptNo: string;
   paidOn: string;
-  method: string;
-  receivedBy: string;
+  method: 'cash' | 'online';
+  /** Who took the cash. Null for an online payment. */
+  receivedBy: string | null;
+  /** The number of the payment at the gateway. Null for cash. */
+  transactionId: string | null;
   amountPaisa: bigint;
   students: { name: string; studentNo: string }[];
   invoices: { invoiceNo: string; student: string; month: string; paidPaisa: bigint }[];
@@ -51,8 +54,9 @@ export async function readReceipt(
     branch: payment.branch.name,
     receiptNo: payment.receiptNo,
     paidOn: dayOf(payment.paidOn),
-    method: payment.provider,
-    receivedBy: payment.receiver.name,
+    method: payment.provider === 'cash' ? 'cash' : 'online',
+    receivedBy: payment.receiver?.name ?? null,
+    transactionId: payment.providerTxnId,
     amountPaisa: payment.amountPaisa,
     students: [...students.values()].map(({ name, studentNo }) => ({ name, studentNo })),
     invoices: parts.map(({ invoice, student, amountPaisa }) => ({
@@ -81,8 +85,8 @@ const ESCAPES: Record<string, string> = {
 /** Names are typed by people, in English or Urdu. Each one keeps its own direction. */
 const text = (value: string) => `<bdi>${value.replace(/[&<>"']/g, (one) => ESCAPES[one]!)}</bdi>`;
 
-const METHODS: Record<string, string> = { cash: 'Cash' };
-const METHODS_URDU: Record<string, string> = { cash: 'نقد' };
+const METHODS = { cash: 'Cash', online: 'Online' };
+const METHODS_URDU = { cash: 'نقد', online: 'آن لائن' };
 
 const label = (english: string, urdu: string) =>
   `<span class="label">${english} <span lang="ur" dir="rtl">${urdu}</span></span>`;
@@ -133,7 +137,7 @@ ${row(label('Receipt number', 'رسید نمبر'), text(receipt.receiptNo))}
 ${row(label('Date', 'تاریخ'), receipt.paidOn)}
 ${row(label('Student', 'طالب علم'), students)}
 ${row(label('Method', 'ادائیگی کا طریقہ'), `${METHODS[receipt.method]} <span lang="ur" dir="rtl">${METHODS_URDU[receipt.method]}</span>`)}
-${row(label('Received by', 'وصول کنندہ'), text(receipt.receivedBy))}
+${receipt.receivedBy === null ? '' : row(label('Received by', 'وصول کنندہ'), text(receipt.receivedBy))}${receipt.transactionId === null ? '' : row(label('Transaction number', 'ٹرانزیکشن نمبر'), text(receipt.transactionId))}
 </table>
 <table class="parts">
 <tr><th>${label('Invoice', 'بل')}</th><th>${label('Student', 'طالب علم')}</th><th>${label('Month', 'مہینہ')}</th><th class="amount">${label('Paid', 'ادا شدہ')}</th></tr>

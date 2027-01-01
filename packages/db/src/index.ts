@@ -18,6 +18,7 @@ export {
   findInstituteBySlug,
   findInvitingInstitute,
   findLinkedInstitute,
+  findMerchantInstitute,
 } from './link.js';
 export { deleteOldLoginData } from './login-cleanup.js';
 export { addOutboxEvent } from './outbox.js';
@@ -44,6 +45,12 @@ export {
   sharePayment,
   type Shared,
 } from './payments.js';
+export {
+  createAttempt,
+  type GatewayAnswer,
+  settleAttempt,
+  type Settled,
+} from './online-payments.js';
 export { ACCOUNTS, type AccountCode, entriesOf, postEntries } from './ledger.js';
 export { checkMoney, type MoneyCheckResult } from './money-check.js';
 export { lockPayment, payBack, refundableOf } from './refunds.js';

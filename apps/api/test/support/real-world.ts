@@ -48,9 +48,9 @@ export function createRealWorld(redisDatabase: number): World {
       controllers: [permissionProbe(), featureProbe()],
     })
       .overrideProvider(PaymentProviders)
-      .useValue(new PaymentProviders([new TestGateway()]))
+      .useValue(new PaymentProviders([new TestGateway(), new TestGateway('second_gateway')]))
       .compile();
-    app = configureApp(module.createNestApplication<INestApplication<Server>>());
+    app = configureApp(module.createNestApplication<INestApplication<Server>>({ rawBody: true }));
     await app.init();
   });
 

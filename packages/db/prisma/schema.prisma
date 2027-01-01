@@ -95,6 +95,8 @@ model Tenant {
   moneyChecks        MoneyCheck[]
   merchantAccounts   MerchantAccount[]
   paymentLinks       PaymentLink[]
+  paymentAttempts    PaymentAttempt[]
+  gatewayEvents      GatewayEvent[]
 
   @@map("tenants")
 }
@@ -1135,6 +1137,7 @@ model Invoice {
   allocations PaymentAllocation[]
   ledger      LedgerEntry[]
   links       PaymentLink[]
+  attempts    PaymentAttempt[]
 
   @@unique([tenantId, id])
   // One invoice for each enrolment and month, whoever makes it.
@@ -1207,15 +1210,17 @@ model Payment {
   // Who paid. For several children, the first one. The others are in the allocations.
   studentId     String   @map("student_id") @db.Uuid
   student       Student  @relation(fields: [tenantId, studentId], references: [tenantId, id])
-  // cash, and later the payment gateways.
+  // cash, or the name of a payment gateway.
   provider      String
+  // The transaction at the gateway. Empty for cash.
+  providerTxnId String?  @map("provider_txn_id")
   // For example REC-0001.
   receiptNo     String   @map("receipt_no")
   amountPaisa   BigInt   @map("amount_paisa")
   paidOn        DateTime @map("paid_on") @db.Date
-  // Who took the cash.
-  receivedBy    String   @map("received_by") @db.Uuid
-  receiver      User     @relation(fields: [receivedBy], references: [id])
+  // Who took the cash. Empty for an online payment.
+  receivedBy    String?  @map("received_by") @db.Uuid
+  receiver      User?    @relation(fields: [receivedBy], references: [id], onDelete: Restrict)
   // The PDF. Empty until the worker has made it.
   receiptFileId String?  @map("receipt_file_id") @db.Uuid
   receiptFile   File?    @relation(fields: [tenantId, receiptFileId], references: [tenantId, id], onDelete: Restrict)
@@ -1225,9 +1230,12 @@ model Payment {
   refunds     Refund[]
   ledger      LedgerEntry[]
   advance     AdvanceEntry[]
+  attempts    PaymentAttempt[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, receiptNo])
+  // One transaction of a gateway is one payment.
+  @@unique([provider, providerTxnId])
   @@index([tenantId, branchId, paidOn])
   @@index([tenantId, studentId])
   @@map("payments")
@@ -1392,6 +1400,9 @@ model MerchantAccount {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  attempts PaymentAttempt[]
+  events   GatewayEvent[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, gateway])
   // So a callback belongs to one institute.
@@ -1418,4 +1429,63 @@ model PaymentLink {
   @@unique([tenantId, id])
   @@index([tenantId, invoiceId])
   @@map("payment_links")
+}
+
+// Each time that somebody starts to pay an invoice at a gateway. It is never deleted.
+model PaymentAttempt {
+  id                String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  tenant            Tenant          @relation(fields: [tenantId], references: [id])
+  invoiceId         String          @map("invoice_id") @db.Uuid
+  invoice           Invoice         @relation(fields: [tenantId, invoiceId], references: [tenantId, id])
+  merchantAccountId String          @map("merchant_account_id") @db.Uuid
+  merchantAccount   MerchantAccount @relation(fields: [tenantId, merchantAccountId], references: [tenantId, id])
+  provider          String
+  // Our number of the payment at the gateway.
+  reference         String          @unique
+  // What was to pay when it started.
+  amountPaisa       BigInt          @map("amount_paisa")
+  // created, pending, paid, failed or expired. A trigger allows only the correct changes.
+  status            String          @default("created")
+  // After this the gateway takes no money for it.
+  expiresAt         DateTime        @map("expires_at") @db.Timestamptz(3)
+  // When the payer was sent to the gateway.
+  startedAt         DateTime?       @map("started_at") @db.Timestamptz(3)
+  finishedAt        DateTime?       @map("finished_at") @db.Timestamptz(3)
+  providerTxnId     String?         @map("provider_txn_id")
+  paymentId         String?         @map("payment_id") @db.Uuid
+  payment           Payment?        @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([provider, providerTxnId])
+  @@index([tenantId, invoiceId])
+  @@index([tenantId, status])
+  @@map("payment_attempts")
+}
+
+// What a gateway sent, exactly as it came, after its signature was checked.
+model GatewayEvent {
+  id                String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  tenant            Tenant          @relation(fields: [tenantId], references: [id])
+  merchantAccountId String          @map("merchant_account_id") @db.Uuid
+  merchantAccount   MerchantAccount @relation(fields: [tenantId, merchantAccountId], references: [tenantId, id])
+  provider          String
+  // The number that the gateway gave to the event.
+  eventId           String          @map("event_id")
+  body              String
+  // What it says. The worker asks the gateway before it believes this.
+  reference         String
+  status            String
+  providerTxnId     String?         @map("provider_txn_id")
+  amountPaisa       BigInt          @map("amount_paisa")
+  // What came of it. Empty until the worker has looked.
+  outcome           String?
+  processedAt       DateTime?       @map("processed_at") @db.Timestamptz(3)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@index([tenantId, reference])
+  @@map("gateway_events")
 }
