@@ -118,12 +118,13 @@ it('delivers an event saved while Redis was stopped, after Redis returns', async
   await openDoor();
 
   await vi.waitFor(async () => expect(await publishedAt(tenantId, id)).not.toBeNull(), {
-    timeout: 15_000,
+    // Older events go first, and other tests may have left some in this database.
+    timeout: 45_000,
     interval: 250,
   });
   const job = await documents.getJob(id);
   expect(job?.data).toEqual({ eventId: id, tenantId, type: 'test.saved', payload: {} });
-}, 30_000);
+}, 60_000);
 
 it('has one effect when an event is sent twice', async () => {
   const tenantId = await institute();
