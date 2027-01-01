@@ -171,7 +171,7 @@ describe('the job', () => {
     await invoiceProcessor(db, key)({ data });
     expect(vi.mocked(findUnbilled).mock.calls[0]![2]).toMatchObject({ branchId: two });
     expect(written).toContainEqual({ done: 25, total: 33 });
-    expect(written.at(-1)).toMatchObject({ status: 'done', done: 33 });
+    expect(written.at(-1)).toMatchObject({ status: 'done', done: 33, total: 33 });
   });
 
   it('does nothing when it is done, and never runs without a known kind', async () => {
