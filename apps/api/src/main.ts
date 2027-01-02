@@ -8,7 +8,9 @@ import { serveDocs } from './openapi/document.js';
 
 loadEnvFile();
 const env = readEnv();
-const app = configureApp(await NestFactory.create(AppModule.register(env), { bufferLogs: true }));
+const app = configureApp(
+  await NestFactory.create(AppModule.register(env), { bufferLogs: true, rawBody: true }),
+);
 serveDocs(app, env.NODE_ENV);
 await app.listen(env.PORT);
 new Logger('Main').log(`API ready on http://localhost:${env.PORT}/api/v1/health`);

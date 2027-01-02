@@ -459,3 +459,15 @@ export {
   type RefundListQuery,
   type RejectRefund,
 } from './refund.js';
+export {
+  type Gateway,
+  type GatewayList,
+  gatewayListSchema,
+  gatewayNameSchema,
+  gatewaySchema,
+  MERCHANT_MODES,
+  MERCHANT_STATUSES,
+  type SaveMerchantAccount,
+  saveMerchantAccountSchema,
+} from './merchant-account.js';
+export { type PaymentLink, paymentLinkCancelledSchema, paymentLinkSchema } from './payment-link.js';

@@ -57,3 +57,39 @@ export const refundDecided = refusal(
   'Already decided',
   'This refund is approved or rejected already.',
 );
+export const merchantKeysWrong = refusal(
+  422,
+  'MERCHANT_KEYS_WRONG',
+  'Keys not complete',
+  'Enter every key that the gateway gave you, and no other. A new account needs its own keys.',
+);
+export const merchantAccountTaken = refusal(
+  409,
+  'MERCHANT_ACCOUNT_TAKEN',
+  'Account in use',
+  'This merchant account is used already. Please contact our team.',
+);
+export const paymentsNotReady = refusal(
+  409,
+  'ONLINE_PAYMENTS_NOT_READY',
+  'Online payments are not ready',
+  'Your institute has no active account at a payment gateway yet.',
+);
+export const chooseGateway = refusal(
+  422,
+  'CHOOSE_GATEWAY',
+  'Choose how to pay',
+  'This institute takes payments in several ways. Choose one of them.',
+);
+export const gatewayUnavailable = refusal(
+  409,
+  'GATEWAY_UNAVAILABLE',
+  'The payment service does not answer',
+  'Nothing was paid. Please try again in a few minutes.',
+);
+export const invalidSignature = refusal(
+  401,
+  'INVALID_SIGNATURE',
+  'Not accepted',
+  'The signature of this message is not correct.',
+);

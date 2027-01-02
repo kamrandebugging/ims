@@ -91,13 +91,30 @@ describe('a payment in the database', () => {
 
   it('cannot be emptied by the migration user either', async () => {
     const migrator = createPrismaClient(migrationUrl);
-    for (const table of ['payments', 'payment_allocations', 'advance_entries']) {
-      await expect(migrator.$executeRawUnsafe(`TRUNCATE ${table} CASCADE`)).rejects.toThrow(
-        /cannot be changed or deleted/,
-      );
+    /**
+     * TRUNCATE locks many tables one after the other, and other tests use them at the same
+     * moment. It gives up before PostgreSQL looks for a deadlock (1 second), then starts again.
+     */
+    const empty = (table: string) =>
+      migrator
+        .$transaction(async (tx) => {
+          await tx.$executeRaw`SET LOCAL lock_timeout = '800ms'`;
+          await tx.$executeRawUnsafe(`TRUNCATE ${table} CASCADE`);
+        })
+        .then(
+          () => 'emptied',
+          (error: unknown) => String(error),
+        );
+    for (const table of [
+      ...['payments', 'payment_allocations', 'advance_entries'],
+      ...['payment_attempts', 'gateway_events'],
+    ]) {
+      let answer = await empty(table);
+      while (answer.includes('lock timeout')) answer = await empty(table);
+      expect(answer).toMatch(/cannot be changed or deleted/);
     }
     await migrator.$disconnect();
-  });
+  }, 60_000);
 
   it('gets its PDF once', async () => {
     await withPayment(async (tx, { tenantId, paymentId: id }) => {

@@ -134,6 +134,22 @@ Three rules are checked at the end of each transaction by deferred triggers: the
 
 `money_checks` has one row for each branch and day. The worker compares the payments, their parts, the refunds and the ledger over all time, stores every difference with its source, and tells the owners and accountants of the branch.
 
+### Online payments
+
+`merchant_accounts` holds the account of an institute at each payment gateway. The keys are encrypted with a key from `PAYMENT_SECRET`, which only the API and the worker have, together with the institute and the gateway, so they do not open in another row. `MerchantKeys` in `packages/server` is the only code that opens them, and no answer, audit entry or log line has them. Changing `PAYMENT_SECRET` makes every saved key useless. A merchant number belongs to one institute, because a callback is matched to an institute by it. An account is disabled and never deleted.
+
+`payment_links` holds the private links of an invoice. A family opens one without a login, so it is found by the hash of its token: `findLinkedInstitute` finds the institute as `ims_auth`, which sees only the row with that hash. The token is also stored encrypted, so the office gets the same link again while it is good for another week. A link works for 30 days or until it is cancelled. It shows what is to pay at that moment, not the amount of the day that it was made.
+
+`payment_attempts` has one row for each time that somebody starts to pay. `OnlinePaymentsService.start` takes the amount from the invoice, saves the attempt together with a `payment.check` job, and only then calls the gateway. So no payment is lost when a process stops or no callback comes. An attempt goes from `created` to `pending` and ends as `paid`, `failed` or `expired`. Money that arrives after all still makes a failed or expired one paid. Paid is the end, and a trigger refuses every other change.
+
+A gateway calls `POST /webhooks/payments/{provider}`. The merchant number in the callback finds the institute (`findMerchantInstitute`, as `ims_auth`), and the keys of that institute check the signature on the original bytes. A correct callback is kept once in `gateway_events`, exactly as it came, and starts a `payment.callback` job. It never makes an invoice paid by itself: the worker asks the gateway with `inquireStatus`, and `settleAttempt` saves only that answer. It is the one place that saves an online payment. Too little leaves the invoice partly open, and too much goes to the advance. While a payment waits, the queue looks again every 15 minutes for 24 hours. One transaction of a gateway is one payment: `payments` has a unique key on `provider` and `provider_txn_id`.
+
+A developer's computer has a mock gateway: set `MOCK_GATEWAY_URL` in the API and the worker, and save a merchant account for the gateway `mock` in test mode, with any merchant number and any secret. Its page lets you choose how the payment goes: paid, failed, slow, five callbacks, too little, too much, or no callback. It signs its callbacks and answers the worker as a real gateway does. Both apps refuse to start with it when `NODE_ENV` is `production`. A real gateway is added in `createProviders` and must pass `providerScenarios`.
+
+A payment says in `source` how the money came. The older field `method` is always `cash` and only stays for clients that know it.
+
+If money comes a second time for a paid attempt, its event gets the outcome `other_payment` and an error goes to the log, because a person has to return it. Story 60 compares our records with the gateway every day.
+
 ## Import from Excel
 
 The office uploads an Excel file straight to storage. `POST /students/import/check` reads it and saves nothing. `POST /students/import` reads it again, saves the good rows in `import_rows` for the worker, removes the file and answers with a job (`jobs`). The worker adds 25 rows in each transaction, and a row changes its status in the same transaction as its student. So a job that runs again skips what is done. The data of a row is emptied when it is done, and identity numbers are encrypted before they are saved.

@@ -10,6 +10,7 @@ import { configureApp } from '../configure-app.js';
 import { readEnv } from '../env.js';
 import { DocumentWorker } from '../files/unused-files.js';
 import { InvoiceWorker } from '../invoices/invoice.worker.js';
+import { PaymentWorker } from '../payments/payment.worker.js';
 import { testEnv } from '../test-env.js';
 
 describe('health', () => {
@@ -49,6 +50,8 @@ describe('readiness', () => {
       .overrideProvider(DocumentWorker)
       .useValue({})
       .overrideProvider(InvoiceWorker)
+      .useValue({})
+      .overrideProvider(PaymentWorker)
       .useValue({})
       .overrideProvider(Redis)
       .useValue({ status: 'ready', ping: () => Promise.resolve('PONG'), disconnect: () => {} })

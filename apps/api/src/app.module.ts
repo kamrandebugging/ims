@@ -11,6 +11,7 @@ import { JobsModule } from './jobs/jobs.module.js';
 import { StudentsModule } from './students/students.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { AcademicsModule } from './academics/academics.module.js';
+import { MockGatewayModule } from './payments/mock-gateway.controller.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { FeesModule } from './fees/fees.module.js';
 import { HealthController } from './health/health.controller.js';
@@ -35,6 +36,7 @@ export class AppModule {
         FeesModule,
         PaymentsModule,
         JobsModule,
+        ...(env.MOCK_GATEWAY_URL ? [MockGatewayModule] : []),
       ],
       controllers: [HealthController],
       providers: [{ provide: ENV, useValue: env }],

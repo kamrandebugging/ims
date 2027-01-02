@@ -35,6 +35,25 @@ describe('message settings', () => {
 
   it('refuses a short secret', () => {
     expect(() => readEnv({ ...testEnv, MESSAGE_SECRET: 'short' })).toThrow(/MESSAGE_SECRET/);
+    expect(() => readEnv({ ...testEnv, PAYMENT_SECRET: 'short' })).toThrow(/PAYMENT_SECRET/);
+  });
+});
+
+describe('the mock payment gateway', () => {
+  const MOCK_GATEWAY_URL = 'http://localhost:3001/api/v1/mock-gateway';
+
+  it('is off unless its address is set', () => {
+    expect(readEnv(testEnv).MOCK_GATEWAY_URL).toBeUndefined();
+    for (const address of [MOCK_GATEWAY_URL, `${MOCK_GATEWAY_URL}/`]) {
+      const env = readEnv({ ...testEnv, MOCK_GATEWAY_URL: address });
+      expect(env.MOCK_GATEWAY_URL).toBe(MOCK_GATEWAY_URL);
+    }
+  });
+
+  it('never runs in production', () => {
+    expect(() => readEnv({ ...testEnv, NODE_ENV: 'production', MOCK_GATEWAY_URL })).toThrow(
+      /MOCK_GATEWAY_URL/,
+    );
   });
 });
 

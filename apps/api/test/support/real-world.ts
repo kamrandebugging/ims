@@ -4,7 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { messageSchema } from '@ims/contracts';
 import { createPrismaClient, type PrismaClient, setFeature, withInstitute } from '@ims/db';
-import { deriveKey, open } from '@ims/server';
+import { deriveKey, open, PaymentProviders } from '@ims/server';
 import { Redis } from 'ioredis';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll } from 'vitest';
@@ -15,6 +15,7 @@ import { readEnv } from '../../src/env.js';
 import { featureProbe } from '../../src/testing/feature-probe.js';
 import type { InstituteWorld } from '../../src/testing/institute-scenarios.js';
 import { permissionProbe } from '../../src/testing/permission-probe.js';
+import { TestGateway } from '../../src/testing/test-gateway.js';
 
 type World = InstituteWorld;
 
@@ -45,8 +46,11 @@ export function createRealWorld(redisDatabase: number): World {
     const module = await Test.createTestingModule({
       imports: [AppModule.register(env)],
       controllers: [permissionProbe(), featureProbe()],
-    }).compile();
-    app = configureApp(module.createNestApplication<INestApplication<Server>>());
+    })
+      .overrideProvider(PaymentProviders)
+      .useValue(new PaymentProviders([new TestGateway(), new TestGateway('second_gateway')]))
+      .compile();
+    app = configureApp(module.createNestApplication<INestApplication<Server>>({ rawBody: true }));
     await app.init();
   });
 

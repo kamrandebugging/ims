@@ -24,7 +24,7 @@ describe('readEnv', () => {
 describe('secrets', () => {
   const example = 'local_only_auth_secret_0123456789abcdef';
 
-  it.each(['AUTH_SECRET', 'MESSAGE_SECRET'])('%s must be long enough', (name) => {
+  it.each(['AUTH_SECRET', 'MESSAGE_SECRET', 'PAYMENT_SECRET'])('%s must be long enough', (name) => {
     expect(() => readEnv({ ...testEnv, [name]: 'short' })).toThrow(new RegExp(name));
   });
 
@@ -32,6 +32,24 @@ describe('secrets', () => {
     expect(readEnv({ ...testEnv, AUTH_SECRET: example }).AUTH_SECRET).toBe(example);
     expect(() => readEnv({ ...testEnv, NODE_ENV: 'production', AUTH_SECRET: example })).toThrow(
       /AUTH_SECRET/,
+    );
+  });
+});
+
+describe('the mock payment gateway', () => {
+  const MOCK_GATEWAY_URL = 'http://localhost:3001/api/v1/mock-gateway';
+
+  it('is off unless its address is set', () => {
+    expect(readEnv(testEnv).MOCK_GATEWAY_URL).toBeUndefined();
+    for (const address of [MOCK_GATEWAY_URL, `${MOCK_GATEWAY_URL}/`]) {
+      const env = readEnv({ ...testEnv, MOCK_GATEWAY_URL: address });
+      expect(env.MOCK_GATEWAY_URL).toBe(MOCK_GATEWAY_URL);
+    }
+  });
+
+  it('never runs in production', () => {
+    expect(() => readEnv({ ...testEnv, NODE_ENV: 'production', MOCK_GATEWAY_URL })).toThrow(
+      /MOCK_GATEWAY_URL/,
     );
   });
 });

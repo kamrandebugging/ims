@@ -8,6 +8,7 @@ import { InvoicesModule } from './invoices/invoice.worker.js';
 import { MaintenanceModule } from './maintenance/login-cleanup.js';
 import { MessagesModule } from './messages/messages.module.js';
 import { OutboxModule } from './outbox/outbox.module.js';
+import { PaymentsModule } from './payments/payment.worker.js';
 import { QueueModule } from './queue/queue.module.js';
 
 @Global()
@@ -24,6 +25,7 @@ export class AppModule {
         MessagesModule,
         DocumentsModule,
         InvoicesModule,
+        PaymentsModule,
         MaintenanceModule,
       ],
       controllers: [HealthController],

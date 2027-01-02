@@ -3,7 +3,7 @@ import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { messageSchema } from '@ims/contracts';
 import { PrismaClient } from '@ims/db';
-import { deriveKey, open, Storage } from '@ims/server';
+import { deriveKey, open, PaymentProviders, Storage } from '@ims/server';
 import { Redis } from 'ioredis';
 import type { Server } from 'node:http';
 import { afterAll, beforeAll } from 'vitest';
@@ -16,6 +16,7 @@ import { FakeDb } from './fake-db.js';
 import { FakeRedis } from './fake-redis.js';
 import { FakeStorage } from './fake-storage.js';
 import type { AuditRow, InstituteWorld } from './institute-scenarios.js';
+import { TestGateway } from './test-gateway.js';
 
 type World = InstituteWorld;
 
@@ -34,10 +35,14 @@ export async function createFakeApp(
     .useValue(db)
     .overrideProvider(Redis)
     .useValue(cache)
+    .overrideProvider(PaymentProviders)
+    .useValue(new PaymentProviders([new TestGateway(), new TestGateway('second_gateway')]))
     .overrideProvider(Storage)
     .useValue(storage)
     .compile();
-  const created = configureApp(module.createNestApplication<INestApplication<Server>>());
+  const created = configureApp(
+    module.createNestApplication<INestApplication<Server>>({ rawBody: true }),
+  );
   await created.init();
   return created;
 }

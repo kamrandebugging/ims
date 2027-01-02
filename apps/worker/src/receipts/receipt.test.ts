@@ -10,6 +10,7 @@ const receipt: Receipt = {
   paidOn: '2027-01-05',
   method: 'cash',
   receivedBy: 'Sana "S" Ahmed',
+  transactionId: null,
   amountPaisa: 620_050n,
   students: [
     { name: 'علی رضا', studentNo: 'A-0001' },
@@ -50,6 +51,21 @@ describe('the page of a receipt', () => {
     }
   });
 
+  it('names the transaction of an online payment, and nobody who took it', () => {
+    const online = {
+      ...receipt,
+      method: 'online',
+      receivedBy: null,
+      transactionId: 'T-77',
+    } as const;
+    const html = receiptHtml(online, null);
+    for (const part of ['Online', 'آن لائن', 'Transaction number', 'T-77']) {
+      expect(html).toContain(part);
+    }
+    expect(html).not.toContain('Received by');
+    expect(receiptHtml(receipt, null)).not.toContain('Transaction number');
+  });
+
   it('never runs what somebody typed, and leaves out what is not there', () => {
     const html = receiptHtml({ ...receipt, advancePaisa: 0n }, null);
     expect(html).toContain('Test &amp; Sons &lt;Academy&gt;');
@@ -73,6 +89,7 @@ function setUp({ logo = false, missing = false } = {}) {
     student,
     receiver: { name: 'Sana' },
     provider: 'cash',
+    providerTxnId: null,
     receiptNo: 'REC-0001',
     paidOn: new Date('2027-01-05'),
     amountPaisa: 700n,

@@ -5,6 +5,7 @@ export const testEnv = {
   DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/test',
   QUEUE_REDIS_URL: 'redis://127.0.0.1:1',
   MESSAGE_SECRET: 'unit-test-message-secret-0123456789abc',
+  PAYMENT_SECRET: 'unit-test-payment-secret-0123456789abc',
   R2_ENDPOINT: 'http://127.0.0.1:1',
   R2_BUCKET: 'test',
   R2_ACCESS_KEY_ID: 'unit-test',

@@ -24,6 +24,7 @@ services:
       R2_ACCESS_KEY_ID: check
       R2_SECRET_ACCESS_KEY: ${CHECK_SECRET:-}
       MESSAGE_SECRET: ${CHECK_SECRET:-}
+      PAYMENT_SECRET: ${CHECK_SECRET:-}
     healthcheck:
       <<: *ready
       test:
@@ -47,6 +48,7 @@ services:
       R2_ACCESS_KEY_ID: check
       R2_SECRET_ACCESS_KEY: ${CHECK_SECRET:-}
       MESSAGE_SECRET: ${CHECK_SECRET:-}
+      PAYMENT_SECRET: ${CHECK_SECRET:-}
     healthcheck:
       <<: *ready
       test:
