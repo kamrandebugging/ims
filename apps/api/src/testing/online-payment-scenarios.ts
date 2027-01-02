@@ -126,14 +126,15 @@ export function onlinePaymentScenarios(world: InstituteWorld): void {
     it('is shown like every other payment, with its transaction', async () => {
       const at = await linked();
       const { reference } = await start(at.token);
-      const answer = { reference, status: 'paid', transactionId: 'T-77', amountPaisa: 620_000n };
+      const transactionId = `T-${reference}`;
+      const answer = { reference, status: 'paid', transactionId, amountPaisa: 620_000n };
       // As the worker does it after the gateway has confirmed.
       await inDatabase(at.id, (tx) => settleAttempt(tx, at.id, answer as never));
       const [attempt] = await attempts(at.id);
       const parent = await parentOf(at.id, at.studentId);
       const { body } = await read<Payment>(parent.cookie, `payments/${attempt!.paymentId}`);
       expect(body).toMatchObject({
-        ...{ source: 'online', gateway: GATEWAY, transactionId: 'T-77' },
+        ...{ source: 'online', gateway: GATEWAY, transactionId },
         ...{ receivedBy: 'Online payment', amountPaisa: 620_000, advancePaisa: 120_000 },
         invoices: [{ id: at.invoiceId, paidPaisa: 500_000 }],
       });
