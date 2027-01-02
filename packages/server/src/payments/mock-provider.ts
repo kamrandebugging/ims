@@ -46,8 +46,8 @@ class MockPaymentProvider implements PaymentProvider {
       amountPaisa: String(request.amountPaisa),
       expiresAt: request.expiresAt.toISOString(),
     };
-    const answer = await this.call('payments', { method: 'POST', body: JSON.stringify(body) });
-    return z.object({ redirectUrl: z.url() }).parse(answer);
+    const init = { method: 'POST', body: JSON.stringify(body) };
+    return this.call('payments', init, z.object({ redirectUrl: z.url() }));
   }
 
   merchantOf(callback: Callback): string | null {
@@ -66,17 +66,17 @@ class MockPaymentProvider implements PaymentProvider {
 
   async inquireStatus(merchant: Merchant, reference: string): Promise<GatewayResult> {
     const headers = { 'x-mock-signature': mockSignature(merchant.keys['secret']!, reference) };
-    return resultSchema.parse(await this.call(`payments/${reference}`, { headers }));
+    return this.call(`payments/${reference}`, { headers }, resultSchema);
   }
 
   async refund(merchant: Merchant, refund: RefundRequest) {
     const body = JSON.stringify({ ...refund, amountPaisa: String(refund.amountPaisa) });
     const headers = { 'x-mock-signature': mockSignature(merchant.keys['secret']!, body) };
-    const answer = await this.call('refunds', { method: 'POST', body, headers });
-    return z.object({ transactionId: z.string() }).parse(answer);
+    const init = { method: 'POST', body, headers };
+    return this.call('refunds', init, z.object({ transactionId: z.string() }));
   }
 
-  private async call(path: string, init: RequestInit): Promise<unknown> {
+  private async call<T>(path: string, init: RequestInit, schema: z.ZodType<T>): Promise<T> {
     let answer: Response;
     try {
       answer = await this.send(`${this.url}/${path}`, {
@@ -89,7 +89,10 @@ class MockPaymentProvider implements PaymentProvider {
     }
     if (answer.status >= 500) throw new GatewayError('unavailable');
     if (!answer.ok) throw new GatewayError(ERRORS[answer.status] ?? 'refused');
-    return answer.json();
+    // For example the page of a proxy. It says nothing about the payment, so we ask again later.
+    const value = schema.safeParse(await answer.json().catch(() => undefined));
+    if (!value.success) throw new GatewayError('unavailable');
+    return value.data;
   }
 }
 

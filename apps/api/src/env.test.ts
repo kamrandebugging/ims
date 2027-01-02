@@ -41,7 +41,10 @@ describe('the mock payment gateway', () => {
 
   it('is off unless its address is set', () => {
     expect(readEnv(testEnv).MOCK_GATEWAY_URL).toBeUndefined();
-    expect(readEnv({ ...testEnv, MOCK_GATEWAY_URL }).MOCK_GATEWAY_URL).toBe(MOCK_GATEWAY_URL);
+    for (const address of [MOCK_GATEWAY_URL, `${MOCK_GATEWAY_URL}/`]) {
+      const env = readEnv({ ...testEnv, MOCK_GATEWAY_URL: address });
+      expect(env.MOCK_GATEWAY_URL).toBe(MOCK_GATEWAY_URL);
+    }
   });
 
   it('never runs in production', () => {
