@@ -28,7 +28,10 @@ const schema = z
      * The mock payment gateway, at /api/v1/mock-gateway of the API. Unset: it does not exist.
      * The same value in the API and the worker. Never in production.
      */
-    MOCK_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
+    MOCK_GATEWAY_URL: z
+      .url({ protocol: /^https?$/ })
+      .transform((url) => url.replace(/\/$/, ''))
+      .optional(),
   })
   .superRefine((env, context) => {
     for (const name of ['MESSAGE_SECRET', 'PAYMENT_SECRET', 'R2_SECRET_ACCESS_KEY'] as const) {

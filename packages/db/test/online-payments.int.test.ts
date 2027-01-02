@@ -181,6 +181,14 @@ describe('the database', () => {
       for (const status of ['created', 'pending', 'failed', 'expired']) {
         await refused(tx, set(status), new RegExp(`cannot go from paid to ${status}`));
       }
+      // What was paid stays tied to its payment.
+      for (const change of [
+        'payment_id = gen_random_uuid()',
+        "provider_txn_id = 'X'",
+        'finished_at = now()',
+      ]) {
+        await refused(tx, `UPDATE payment_attempts SET ${change}`, /cannot be changed/);
+      }
       for (const change of [
         'amount_paisa = 1',
         "reference = 'X'",

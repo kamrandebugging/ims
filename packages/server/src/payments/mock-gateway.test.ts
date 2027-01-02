@@ -127,7 +127,9 @@ describe('the page of the mock gateway', () => {
   it('takes one payment once, and only what it knows', async () => {
     const { begin, choose, page, callbacks } = setUp();
     const { reference } = await begin();
-    expect((await choose(reference, 'something')).status).toBe(400);
+    for (const wrong of ['something', 'constructor', '__proto__']) {
+      expect((await choose(reference, wrong)).status).toBe(400);
+    }
     await choose(reference, 'success');
     expect((await choose(reference, 'success')).status).toBe(409);
     expect(await (await page(reference)).text()).not.toContain('<button');
@@ -157,6 +159,31 @@ describe('the mock gateway', () => {
     await expect(provider.createPayment(merchant, request)).rejects.toMatchObject({
       code: 'refused',
     });
+  });
+
+  it('keeps a payment that is started a second time', async () => {
+    const { provider, choose, ask } = setUp();
+    const request = paymentRequest();
+    const first = await provider.createPayment(merchant, request);
+    await choose(request.reference, 'success');
+    expect(await provider.createPayment(merchant, request)).toEqual(first);
+    expect((await ask(request.reference)).status).toBe('paid');
+  });
+
+  it.each([
+    ['no JSON', () => new Response('<h1>Welcome</h1>')],
+    ['another shape', () => Response.json({ hello: 'world' })],
+  ])('counts an answer with %s as no answer', async (_, answer) => {
+    const env = { NODE_ENV: 'test', MOCK_GATEWAY_URL: url };
+    const provider = createProviders(env, () => Promise.resolve(answer())).get('mock');
+    const refund = { transactionId: 'T-1', amountPaisa: 1n, reference: 'R-1' };
+    for (const call of [
+      provider.createPayment(merchant, paymentRequest()),
+      provider.inquireStatus(merchant, 'R-1'),
+      provider.refund(merchant, refund),
+    ]) {
+      await expect(call).rejects.toMatchObject({ code: 'unavailable', retry: true });
+    }
   });
 
   it('knows a wrong key, and takes no live account', async () => {

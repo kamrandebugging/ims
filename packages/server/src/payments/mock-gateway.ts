@@ -101,7 +101,10 @@ export class MockGateway {
     const ours = new URL(this.options.webUrl).origin;
     if (new URL(request.returnUrl).origin !== ours) return json({}, 422);
     const { reference, amountPaisa: paidPaisa } = request;
-    await this.save({ ...request, status: 'waiting', paidPaisa, knownFrom: 0, refunds: {} });
+    // The same request again: what happened to the payment stays.
+    if (!(await this.load(reference))) {
+      await this.save({ ...request, status: 'waiting', paidPaisa, knownFrom: 0, refunds: {} });
+    }
     return json({ redirectUrl: `${this.options.url}/pay/${reference}` }, 201);
   }
 
@@ -124,7 +127,7 @@ export class MockGateway {
   private async choose(payment: MockPayment, form: FormData): Promise<Response> {
     const { reference, returnUrl } = payment;
     const choice = form.get('choice');
-    if (typeof choice !== 'string' || !(choice in CHOICES)) {
+    if (typeof choice !== 'string' || !Object.hasOwn(CHOICES, choice)) {
       return new Response('Choose one of the buttons.', { status: 400 });
     }
     if (shown(payment).status !== 'pending' || payment.status !== 'waiting') {
